@@ -212,12 +212,17 @@ function zin(tekst: string): string {
  *
  * De spelers worden niet bij naam genoemd: het model hoeft niet te weten wie
  * het zijn, alleen dat het de anderen niet mag veranderen.
+ *
+ * Het kader staat er twee keer in, vooraan en bij de harde eisen: Nano Banana
+ * zoomde anders soms flink in. En de stijl volgt de foto: bij een geschilderde
+ * kerstfoto duwde "photorealistic" het model naar het opnieuw tekenen van het
+ * hele beeld, en dan verschoof ook het kader.
  */
 export function bouwPrompt(input: PromptInput): string {
   const delen: string[] = [];
 
   delen.push(
-    "Make one small, local edit to the first image, a group photo of football players, and leave everything else exactly as it is. Swap exactly one player for the person in the second image: that player's head becomes the head of the person in the second image. The photo keeps the same number of people."
+    "Make one small, local edit to the first image, a group photo of football players, and leave everything else exactly as it is. Swap exactly one player for the person in the second image: that player's head becomes the head of the person in the second image. The photo keeps the same number of people. The output shows the complete first image, edge to edge, with the same field of view: do not crop, zoom in, zoom out or reframe it."
   );
 
   const positie = vindPositie(input.positie) ?? POSITIES[0];
@@ -248,7 +253,7 @@ export function bouwPrompt(input: PromptInput): string {
   if (input.extra?.trim()) delen.push(zin(`Additional wishes: ${input.extra}`));
 
   delen.push(
-    "Hard requirements: only this one player changes. Every other person stays identical to the first image: the same faces, expressions, hair, poses, clothing and positions. Nobody is added and nobody is removed. The background, setting, decorations, lighting, colours, framing and aspect ratio stay identical to the first image. Take nothing from the second image except the person's own appearance: not its background or its lighting. Keep all existing logos, sponsors and text on clothing and in the scene as they are, and do not add any new text, logos or watermarks. Photorealistic result, no illustration style."
+    "Hard requirements: only this one player changes. Every other person stays identical to the first image: the same faces, expressions, hair, poses, clothing and positions. Nobody is added and nobody is removed. The background, setting, decorations, lighting and colours stay identical to the first image. The composition and field of view stay exactly the same: everything at every edge of the first image stays visible in the same place, so no cropping, no zooming and no reframing. Take nothing from the second image except the person's own appearance: not its background, its lighting or its framing. Keep all existing logos, sponsors and text on clothing and in the scene as they are, and do not add any new text, logos or watermarks. Keep the visual style of the first image: a photo stays a photo, an illustration or painting stays in that same style, and the new head is rendered in that style too."
   );
 
   return delen.join(" ");
