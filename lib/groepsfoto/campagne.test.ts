@@ -33,7 +33,7 @@ const PROFIEL: ModelProfiel = {
   referentieVeld: "image_input",
   referentieIsLijst: true,
   verhoudingVeld: "aspect_ratio",
-  verhoudingOpties: ["match_input_image", "1:1", "4:3"],
+  verhoudingOpties: ["match_input_image", "1:1", "4:3", "16:9", "9:16"],
   formaatVeld: "output_format",
   formaatOpties: ["jpg", "png"],
   levertBestand: true,
@@ -170,16 +170,17 @@ test("bouwConfig: per foto de standaardprompt of de eigen prompt", () => {
   assert.equal(c.fotos[1].voorbeeld, "campagnes/kerst-2026/fotos/m2def-a1b2c-voorbeeld.jpg");
 });
 
-test("bouwConfig: vaste invoer per foto zonder prompt en beelden, met match_input_image", () => {
+test("bouwConfig: vaste invoer per foto zonder prompt en beelden, met de verhouding van de foto (niet match_input_image)", () => {
   const c = config();
   assert.equal(c.replicate.pad, "/models/google/nano-banana/predictions");
   assert.equal(c.replicate.promptVeld, "prompt");
   assert.equal(c.replicate.referentieVeld, "image_input");
-  assert.deepEqual(c.fotos[0].vasteInvoer, { aspect_ratio: "match_input_image", output_format: "png" });
+  assert.deepEqual(c.fotos[0].vasteInvoer, { aspect_ratio: "4:3", output_format: "png" });
+  assert.equal(c.fotos[1].vasteInvoer.aspect_ratio, "1:1");
 });
 
-test("bouwConfig: zonder match_input_image de verhouding van elke foto zelf", () => {
-  const c = config({ ...PROFIEL, verhoudingOpties: ["1:1", "4:3"] });
+test("bouwConfig: een liggende foto blijft liggend, ook als het model staande opties kent", () => {
+  const c = config({ ...PROFIEL, verhoudingOpties: ["match_input_image", "9:16", "3:4", "4:3", "1:1"] });
   assert.equal(c.fotos[0].vasteInvoer.aspect_ratio, "4:3");
   assert.equal(c.fotos[1].vasteInvoer.aspect_ratio, "1:1");
 });

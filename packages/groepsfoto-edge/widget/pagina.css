@@ -199,6 +199,8 @@
 }
 
 #psvk-app #psvk-gf-canvas { display: block; width: 100%; height: auto; }
+/* Met een kaart: het vak past zich aan de kaart aan, zonder zwarte randen. */
+#psvk-app .psvk-gf-stage.psvk-gf-stage-klaar { min-height: 0; display: block; background: transparent; }
 #psvk-app #psvk-gf-canvas[hidden] { display: none; }
 
 @media (max-width: 820px) {

@@ -318,7 +318,9 @@ export interface ConfigArgs {
 
 /**
  * Bouwt de config met dezelfde onderdelen als `POST /api/groepsfoto`: de
- * velden uit `bouwInput()`, en `match_input_image` als het model dat kent. De
+ * velden uit `bouwInput()`, met de verhouding van de foto zelf. Bewust niet
+ * `match_input_image`: met twee beelden nam het model soms de verhouding van de
+ * staande selfie over in plaats van die van de foto. De
  * prompt per foto is de eigen prompt, of anders de standaardprompt. Zo maakt de
  * campagne dezelfde foto als de interne tool, zonder vrij tekstveld voor fans.
  */
@@ -351,9 +353,6 @@ export function bouwConfig({ campagne, fotos, profiel, nu }: ConfigArgs): Campag
       });
       delete vasteInvoer[promptVeld];
       delete vasteInvoer[referentieVeld];
-      if (profiel.verhoudingVeld && profiel.verhoudingOpties.includes("match_input_image")) {
-        vasteInvoer[profiel.verhoudingVeld] = "match_input_image";
-      }
       return {
         id: f.basisfoto.id,
         label: f.basisfoto.label,

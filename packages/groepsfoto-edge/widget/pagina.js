@@ -11,9 +11,7 @@ var PSVK_GF = {
   /* De sleutel van de campagne in PSV Tools (tabblad Campagnes). */
   campagne: 'kerstkaart-2026',
   turnstileSiteKey: '0x4AAAAAAGSEje6q0YHijq2a',
-  kaarttekst: 'Fijne feestdagen en een sportief 2027!',
   aiLabel: 'Gemaakt met AI',
-  logo: '/files/4075/uploads/16747a71-3f29-4df4-9e77-9590a956f8ec.png',
   /* Lange kant van de selfie; groter wordt hij niet, kleiner als de camera minder geeft. */
   selfieZijde: 1280,
   pollMs: 1500,
@@ -107,57 +105,36 @@ var PSVK_GF = {
     });
   }
 
-  /* Tekst die in de breedte past, in PSV Condensed. */
-  function pasTekst(ctx, tekst, maxBreedte, maxGrootte) {
-    var grootte = maxGrootte;
-    do {
-      ctx.font = '700 ' + grootte + 'px "PSV Condensed", "Arial Narrow", sans-serif';
-      if (ctx.measureText(tekst).width <= maxBreedte) break;
-      grootte -= 2;
-    } while (grootte > 12);
-  }
-
-  /* De kaart: foto met witte rand, AI-label op de foto, rode band met tekst en logo. */
-  function tekenKaart(canvas, foto, logo) {
-    var b = Math.min(foto.naturalWidth, 2048);
-    var h = Math.round(foto.naturalHeight * (b / foto.naturalWidth));
-    var rand = Math.round(b * 0.035);
-    var band = Math.round(b * 0.16);
-    canvas.width = b + rand * 2;
-    canvas.height = h + rand * 2 + band;
-    var ctx = canvas.getContext('2d');
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(foto, rand, rand, b, h);
-
-    var labelGrootte = Math.max(12, Math.round(b * 0.018));
-    ctx.font = '400 ' + labelGrootte + 'px "PSV Sans", Arial, sans-serif';
-    var lw = ctx.measureText(PSVK_GF.aiLabel).width + labelGrootte * 1.4;
-    var lh = labelGrootte * 1.9;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.fillRect(rand + b - lw - labelGrootte, rand + h - lh - labelGrootte, lw, lh);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(PSVK_GF.aiLabel, rand + b - lw - labelGrootte * 0.3, rand + h - lh / 2 - labelGrootte);
-
-    var bandY = h + rand * 2;
-    ctx.fillStyle = '#EE2523';
-    ctx.fillRect(0, bandY, canvas.width, band);
-
-    var tekstX = rand;
-    if (logo) {
-      var lhoogte = band * 0.6;
-      var lbreedte = logo.naturalWidth * (lhoogte / logo.naturalHeight);
-      ctx.drawImage(logo, canvas.width - rand - lbreedte, bandY + (band - lhoogte) / 2, lbreedte, lhoogte);
-      var ruimte = canvas.width - rand * 3 - lbreedte;
-      pasTekst(ctx, PSVK_GF.kaarttekst.toUpperCase(), ruimte, Math.round(band * 0.38));
-    } else {
-      pasTekst(ctx, PSVK_GF.kaarttekst.toUpperCase(), canvas.width - rand * 2, Math.round(band * 0.38));
+  /* De kaart is de foto zelf, in precies de verhouding van de gekozen foto,
+     met het label "Gemaakt met AI" rechtsonder. Wijkt het model iets af van
+     die verhouding, dan snijden we het midden eruit. */
+  function tekenKaart(canvas, foto, verhouding) {
+    var fb = foto.naturalWidth;
+    var fh = foto.naturalHeight;
+    var sb = fb;
+    var sh = fh;
+    if (verhouding && Math.abs(fb / fh - verhouding) > 0.005) {
+      if (fb / fh > verhouding) sb = Math.round(fh * verhouding);
+      else sh = Math.round(fb / verhouding);
     }
+    var schaal = Math.min(1, 2048 / Math.max(sb, sh));
+    canvas.width = Math.round(sb * schaal);
+    canvas.height = Math.round(sh * schaal);
+    var b = canvas.width;
+    var h = canvas.height;
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(foto, (fb - sb) / 2, (fh - sh) / 2, sb, sh, 0, 0, b, h);
+
+    var grootte = Math.max(12, Math.round(Math.min(b, h) * 0.028));
+    ctx.font = '400 ' + grootte + 'px "PSV Sans", Arial, sans-serif';
+    var lw = ctx.measureText(PSVK_GF.aiLabel).width + grootte * 1.4;
+    var lh = grootte * 1.9;
+    var marge = grootte;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(b - lw - marge, h - lh - marge, lw, lh);
     ctx.fillStyle = '#FFFFFF';
     ctx.textBaseline = 'middle';
-    ctx.fillText(PSVK_GF.kaarttekst.toUpperCase(), tekstX, bandY + band / 2);
+    ctx.fillText(PSVK_GF.aiLabel, b - lw - marge + grootte * 0.7, h - lh / 2 - marge);
   }
 
   function start(root) {
@@ -190,6 +167,8 @@ var PSVK_GF = {
 
     var selfie = null;
     var gekozenFoto = null;
+    /* Verhouding (breedte / hoogte) per foto-id, voor de kaart. */
+    var verhoudingen = {};
     var gesloten = false;
     var token = '';
     var widget = null;
@@ -239,6 +218,7 @@ var PSVK_GF = {
         }
         fotoKeuzes.textContent = '';
         b.fotos.forEach(function (f) {
+          if (f.breedte > 0 && f.hoogte > 0) verhoudingen[f.id] = f.breedte / f.hoogte;
           var k = document.createElement('button');
           k.type = 'button';
           k.className = 'psvk-gf-foto';
@@ -355,7 +335,9 @@ var PSVK_GF = {
 
     akkoord.addEventListener('change', werkKnopBij);
 
+    var podium = el('psvk-gf-stage');
     function zetFase(fase) {
+      podium.classList.toggle('psvk-gf-stage-klaar', fase === 'klaar');
       plek.hidden = fase !== 'leeg';
       bezigVak.hidden = fase !== 'bezig';
       canvas.hidden = fase !== 'klaar';
@@ -369,6 +351,7 @@ var PSVK_GF = {
       zetFase('bezig');
       bezigTekst.textContent = 'Je kaart wordt gemaakt…';
       var gebruiktToken = token;
+      var fotoVanKaart = gekozenFoto;
       token = '';
 
       return api('maak', {
@@ -400,14 +383,11 @@ var PSVK_GF = {
       }).then(function (blob) {
         var url = URL.createObjectURL(blob);
         var fonts = document.fonts && document.fonts.load
-          ? document.fonts.load('700 64px "PSV Condensed"').catch(function () {})
+          ? document.fonts.load('400 32px "PSV Sans"').catch(function () {})
           : Promise.resolve();
-        return Promise.all([
-          laadBeeld(url),
-          laadBeeld(PSVK_GF.logo).catch(function () { return null; }),
-          fonts
-        ]).then(function (r) {
-          tekenKaart(canvas, r[0], r[1]);
+        /* Bij het beeld hoort de foto die bij het maken gekozen was. */
+        return Promise.all([laadBeeld(url), fonts]).then(function (r) {
+          tekenKaart(canvas, r[0], verhoudingen[fotoVanKaart]);
           URL.revokeObjectURL(url);
           zetFase('klaar');
           deel.hidden = !(navigator.canShare && window.File && navigator.canShare({

@@ -97,7 +97,6 @@ Bovenaan `pagina.js` staan de instellingen:
 | `campagne` | de sleutel van de campagne in PSV Tools (tabblad Campagnes) |
 | `turnstileSiteKey` | de openbare site key van de Turnstile-widget |
 | `kleding` | de keuzes; moeten passen bij wat de campagne in PSV Tools toestaat |
-| `kaarttekst` | de tekst in de rode band onder de foto |
 
 De widget is een **embed** voor een bestaande Playable-pagina: alleen het
 formulier en de kaart, zonder kop, achtergrond of footer, en met een korte
@@ -107,10 +106,11 @@ Wat de widget doet: eerst **een foto kiezen** uit de foto's van de campagne
 (alleen zichtbaar bij meer dan één foto), dan een selfie **alleen met de camera** (geen upload van
 bestaande foto's), met een ovaal kader in een 3:4-beeld. Wat in beeld is wordt
 de selfie: tot 960×1280 als JPEG (de widget vraagt de camera om 1920 pixels), zonder metadata. De knop "Maak foto" werkt pas na ruim een seconde, als de camera is ingeregeld. De camera gaat uit na de foto en
-als de pagina uit beeld gaat. Daarna kleding kiezen,
+als de pagina uit beeld gaat. Daarna
 toestemming en Turnstile, maken, wachten, en de kaart samenstellen op een
-canvas: foto met witte rand, label "Gemaakt met AI" op de foto, rode band met
-tekst en logo. Downloaden als JPEG, en delen op telefoons die dat kennen.
+canvas: alleen de foto, in exact de verhouding van de gekozen foto (wijkt het
+model iets af, dan wordt het midden uitgesneden), met het label "Gemaakt met AI"
+rechtsonder.
 
 Getest in Chromium (desktop en iPhone-formaat) met een nagebootste camera,
 tegen de echte `handler.ts`, met Replicate en Turnstile nagebootst; ook de

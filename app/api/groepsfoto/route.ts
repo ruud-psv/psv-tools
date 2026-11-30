@@ -108,10 +108,9 @@ export async function POST(req: NextRequest) {
       verhouding: `${basisfoto.breedte}:${basisfoto.hoogte}`,
     });
 
-    // Kan het model het formaat van de eerste foto overnemen, dan is dat exact.
-    if (profiel.verhoudingVeld && profiel.verhoudingOpties.includes("match_input_image")) {
-      input[profiel.verhoudingVeld] = "match_input_image";
-    }
+    // Bewust niet `match_input_image`: met twee beelden nam het model soms de
+    // verhouding van de staande selfie over. `bouwInput()` kiest de verhouding
+    // van de basisfoto uit de opties van het model.
 
     const voorspelling = await startVoorspelling(profiel, input);
     return NextResponse.json({ id: voorspelling.id, prompt, model: gekozen.id });
