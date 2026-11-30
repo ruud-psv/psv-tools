@@ -80,13 +80,40 @@ var MELDING = {
   selfie: "Upload eerst een selfie (jpg, png of webp).",
   teGroot: "Deze foto is te groot. Probeer een kleinere foto.",
   toestemming: "Bevestig eerst dat de foto van jou is, of dat je toestemming hebt.",
-  keuze: "Deze keuze bestaat niet.",
+  keuze: "Deze foto bestaat niet (meer). Ververs de pagina en kies opnieuw.",
   storing: "Er ging iets mis bij het maken van je kaart. Probeer het over een paar minuten opnieuw.",
   ticket: "Deze kaart is niet (meer) te vinden. Maak een nieuwe.",
   geweigerd: "Met deze foto lukte het niet. Probeer een andere selfie: alleen jij in beeld, recht naar de camera.",
   verlopen: "Deze kaart is niet meer beschikbaar. Maak een nieuwe."
 };
 var cache = /* @__PURE__ */ new Map();
+function alsSchema2(ruw) {
+  if (ruw?.schema === 2) return ruw;
+  if (ruw?.schema !== 1 || !ruw.basisfoto) return null;
+  const sleutel = `${ruw.keuzes?.posities?.[0]}|${ruw.keuzes?.kleding?.[0]}`;
+  const { vasteInvoer, ...replicate2 } = ruw.replicate ?? {};
+  return {
+    schema: 2,
+    campagne: ruw.campagne,
+    actief: ruw.actief,
+    gepubliceerdOp: ruw.gepubliceerdOp,
+    replicate: replicate2,
+    fotos: [{
+      id: "foto",
+      label: "Groepsfoto",
+      pad: ruw.basisfoto.pad,
+      contentType: ruw.basisfoto.contentType,
+      breedte: ruw.basisfoto.breedte,
+      hoogte: ruw.basisfoto.hoogte,
+      voorbeeld: ruw.basisfoto.pad,
+      prompt: ruw.prompts?.[sleutel] ?? Object.values(ruw.prompts ?? {})[0],
+      vasteInvoer: vasteInvoer ?? {}
+    }],
+    limieten: ruw.limieten,
+    origins: ruw.origins,
+    label: ruw.label
+  };
+}
 async function laadConfig(slug, omg) {
   const nu = omg.nu();
   const gecacht = cache.get(slug);
@@ -94,25 +121,44 @@ async function laadConfig(slug, omg) {
   const ruw = await omg.opslag.leesTekst(`campagnes/${slug}/config.json`);
   let config = null;
   if (ruw) {
-    const gelezen = JSON.parse(ruw);
-    if (gelezen?.schema === 1 && gelezen.campagne === slug) config = gelezen;
+    const gelezen = alsSchema2(JSON.parse(ruw));
+    if (gelezen && gelezen.campagne === slug && Array.isArray(gelezen.fotos) && gelezen.fotos.length > 0) {
+      config = gelezen;
+    }
   }
-  const basisfoto = gecacht?.config && config && gecacht.config.gepubliceerdOp === config.gepubliceerdOp ? gecacht.basisfoto : void 0;
-  cache.set(slug, { config, basisfoto, op: nu });
+  const zelfde = gecacht?.config && config && gecacht.config.gepubliceerdOp === config.gepubliceerdOp;
+  cache.set(slug, {
+    config,
+    beelden: zelfde ? gecacht.beelden : /* @__PURE__ */ new Map(),
+    voorbeelden: zelfde ? gecacht.voorbeelden : /* @__PURE__ */ new Map(),
+    op: nu
+  });
   return config;
 }
-async function laadBasisfoto(config, omg) {
-  const gecacht = cache.get(config.campagne);
-  if (gecacht?.basisfoto) return gecacht.basisfoto;
-  const bytes = await omg.opslag.leesBytes(config.basisfoto.pad);
-  if (!bytes) throw new Error(`Basisfoto ontbreekt: ${config.basisfoto.pad}`);
+function naarBase64(bytes) {
   let binair = "";
   for (let i = 0; i < bytes.length; i += 32768) {
     binair += String.fromCharCode(...bytes.subarray(i, i + 32768));
   }
-  const dataUrl = `data:${config.basisfoto.contentType};base64,${btoa(binair)}`;
-  if (gecacht) gecacht.basisfoto = dataUrl;
+  return btoa(binair);
+}
+async function laadBasisfoto(config, foto, omg) {
+  const gecacht = cache.get(config.campagne);
+  const al = gecacht?.beelden.get(foto.id);
+  if (al) return al;
+  const bytes = await omg.opslag.leesBytes(foto.pad);
+  if (!bytes) throw new Error(`Basisfoto ontbreekt: ${foto.pad}`);
+  const dataUrl = `data:${foto.contentType};base64,${naarBase64(bytes)}`;
+  gecacht?.beelden.set(foto.id, dataUrl);
   return dataUrl;
+}
+async function laadVoorbeeld(config, foto, omg) {
+  const gecacht = cache.get(config.campagne);
+  const al = gecacht?.voorbeelden.get(foto.id);
+  if (al) return al;
+  const bytes = await omg.opslag.leesBytes(foto.voorbeeld);
+  if (bytes) gecacht?.voorbeelden.set(foto.id, bytes);
+  return bytes;
 }
 async function replicate(omg, pad, init) {
   const res = await omg.fetch(`${omg.replicateBasis ?? "https://api.replicate.com/v1"}${pad}`, {
@@ -188,10 +234,8 @@ async function maak(req, config, origin, omg) {
   if (Math.floor((selfie.length - selfie.indexOf(",") - 1) * 3 / 4) > MAX_SELFIE_BYTES) {
     return fout("te-groot", MELDING.teGroot, 413, origin);
   }
-  const positie = String(body.positie ?? config.keuzes.posities[0]);
-  const kleding = String(body.kleding ?? config.keuzes.kleding[0]);
-  const prompt = config.prompts[`${positie}|${kleding}`];
-  if (!prompt) return fout("keuze", MELDING.keuze, 400, origin);
+  const foto = body.foto === void 0 ? config.fotos[0] : config.fotos.find((f) => f.id === body.foto);
+  if (!foto) return fout("keuze", MELDING.keuze, 400, origin);
   const ip = ipVan(req, omg.ipHeader);
   if (!await controleerTurnstile(body.turnstile, ip, omg)) return fout("robot", MELDING.robot, 403, origin);
   const nu = omg.nu();
@@ -202,11 +246,11 @@ async function maak(req, config, origin, omg) {
     if (!await omg.dagTeller.reserveer(config.campagne, config.limieten.perDag, nu)) {
       return fout("vol", MELDING.vol, 429, origin);
     }
-    const basisfoto = await laadBasisfoto(config, omg);
+    const basisfoto = await laadBasisfoto(config, foto, omg);
     const r = config.replicate;
     const input = {
-      ...r.vasteInvoer,
-      [r.promptVeld]: prompt,
+      ...foto.vasteInvoer,
+      [r.promptVeld]: foto.prompt,
       // De volgorde is vast en de prompt leunt erop: eerst de foto, dan de selfie.
       [r.referentieVeld]: [basisfoto, selfie]
     };
@@ -288,6 +332,36 @@ async function verwerk(req, omg) {
     return fout("herkomst", MELDING.onbekend, 403, null);
   }
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  if (actie === "fotos" && delen.length === 3 && req.method === "GET") {
+    return json(
+      {
+        actief: config.actief,
+        fotos: config.fotos.map((f) => ({ id: f.id, label: f.label, breedte: f.breedte, hoogte: f.hoogte }))
+      },
+      200,
+      origin
+    );
+  }
+  if (actie === "foto" && delen.length === 4 && req.method === "GET") {
+    const foto = config.fotos.find((f) => f.id === delen[3]);
+    if (!foto) return fout("keuze", MELDING.keuze, 404, origin);
+    try {
+      const bytes = await laadVoorbeeld(config, foto, omg);
+      if (!bytes) return fout("keuze", MELDING.keuze, 404, origin);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, max-age=300",
+          "X-Content-Type-Options": "nosniff",
+          ...corsHeaders(origin)
+        }
+      });
+    } catch (err) {
+      omg.log?.("Voorbeeld mislukt", config.campagne, err);
+      return fout("storing", MELDING.storing, 502, origin);
+    }
+  }
   if (actie === "maak" && delen.length === 3 && req.method === "POST") {
     if (!config.actief) return fout("gesloten", MELDING.gesloten, 503, origin);
     return maak(req, config, origin, omg);

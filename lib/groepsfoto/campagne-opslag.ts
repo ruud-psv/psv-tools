@@ -12,6 +12,7 @@
  */
 
 import { del, list, put } from "@vercel/blob";
+import sharp from "sharp";
 
 import { extensieVoor, leesPriveBlob, meldOpslagfout, mimeVanPad } from "@/lib/blob/beelden";
 import { haalProfiel } from "@/lib/replicate/client";
@@ -20,9 +21,12 @@ import {
   bouwConfig,
   bunnyPaden,
   isGeldigeSlug,
+  normaliseerCampagne,
+  standaardPrompt,
   type Campagne,
   type CampagneConfig,
   type CampagneInvoer,
+  type ConfigFotoArgs,
 } from "./campagne";
 import { leesBasisfotoBestand, vindBasisfoto } from "./opslag";
 
@@ -100,7 +104,7 @@ async function leesCampagne(pad: string): Promise<Campagne | null> {
   if (!inhoud) return null;
   try {
     const campagne = JSON.parse(inhoud.toString("utf8")) as Campagne;
-    return isGeldigeSlug(campagne?.slug) && pad === blobPad(campagne.slug) ? campagne : null;
+    return isGeldigeSlug(campagne?.slug) && pad === blobPad(campagne.slug) ? normaliseerCampagne(campagne) : null;
   } catch {
     return null;
   }
@@ -154,8 +158,8 @@ export async function bewaarCampagne(
   if (nieuw && (await lijstCampagnes()).length >= MAX_CAMPAGNES) {
     throw new Error(`Er zijn al ${MAX_CAMPAGNES} campagnes. Verwijder er eerst een.`);
   }
-  if (!(await vindBasisfoto(invoer.basisfotoId))) {
-    throw new Error("Deze foto staat niet (meer) in de bibliotheek.");
+  for (const foto of invoer.fotos) {
+    if (!(await vindBasisfoto(foto.id))) throw new Error("Een gekozen foto staat niet (meer) in de bibliotheek.");
   }
   if (!parseerModelId(invoer.model)) throw new Error("Ongeldig model.");
 
@@ -173,18 +177,21 @@ export async function bewaarCampagne(
   return campagne;
 }
 
+/** Een klein voorbeeld voor de keuze in de widget: 640px breed, JPEG. */
+async function maakVoorbeeld(beeld: Buffer): Promise<Buffer> {
+  return sharp(beeld).rotate().resize({ width: 640, withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+}
+
 /**
- * Zet de campagne op Bunny: eerst de basisfoto, dan de config die ernaar
- * verwijst. Het script ziet zo nooit een config zonder foto.
+ * Zet de campagne op Bunny: eerst per foto het beeld en een voorbeeld, dan de
+ * config die ernaar verwijst. Het script ziet zo nooit een config zonder
+ * beelden. Beelden van een vorige publicatie die niet meer nodig zijn, gaan
+ * daarna weg.
  */
 export async function publiceerCampagne(slug: string, email: string): Promise<Campagne> {
   const campagne = await vindCampagne(slug);
   if (!campagne) throw new Error("Deze campagne bestaat niet (meer).");
-
-  const basisfoto = await vindBasisfoto(campagne.basisfotoId);
-  if (!basisfoto) throw new Error("De foto van deze campagne staat niet meer in de bibliotheek. Kies een andere.");
-  const beeld = await leesBasisfotoBestand(basisfoto.pad);
-  if (!beeld) throw new Error("De foto van deze campagne kon niet worden gelezen.");
+  if (campagne.fotos.length === 0) throw new Error("Kies eerst minstens één foto.");
 
   const model = parseerModelId(campagne.model);
   if (!model) throw new Error("Ongeldig model.");
@@ -192,24 +199,42 @@ export async function publiceerCampagne(slug: string, email: string): Promise<Ca
   const bezwaar = modelBezwaar(profiel);
   if (bezwaar) throw new Error(bezwaar);
 
-  const contentType = mimeVanPad(basisfoto.pad);
-  const extensie = extensieVoor(contentType);
-  if (!extensie) throw new Error("De foto heeft een onbekend beeldtype.");
+  const fotos: (ConfigFotoArgs & { beeld: Buffer })[] = [];
+  for (const keuze of campagne.fotos) {
+    const basisfoto = await vindBasisfoto(keuze.id);
+    if (!basisfoto) throw new Error("Een foto van deze campagne staat niet meer in de bibliotheek. Kies een andere.");
+    const beeld = await leesBasisfotoBestand(basisfoto.pad);
+    if (!beeld) throw new Error(`De foto "${basisfoto.label}" kon niet worden gelezen.`);
+    const contentType = mimeVanPad(basisfoto.pad);
+    const extensie = extensieVoor(contentType);
+    if (!extensie) throw new Error(`De foto "${basisfoto.label}" heeft een onbekend beeldtype.`);
+    fotos.push({
+      basisfoto,
+      beeld,
+      pad: bunnyPaden.foto(slug, basisfoto.id, extensie),
+      contentType,
+      voorbeeld: bunnyPaden.voorbeeld(slug, basisfoto.id),
+      prompt: keuze.prompt?.trim() || standaardPrompt(campagne, basisfoto),
+    });
+  }
 
   const nu = new Date().toISOString();
-  const basisfotoPad = bunnyPaden.basisfoto(slug, extensie);
-  const config = bouwConfig({ campagne, basisfoto, profiel, basisfotoPad, contentType, nu });
+  const config = bouwConfig({ campagne, fotos, profiel, nu });
 
-  // Een eerdere foto met een andere extensie moet weg, anders blijft hij staan.
-  const vorige = campagne.gepubliceerd?.basisfotoPad;
-
-  await zetOpBunny(basisfotoPad, new Uint8Array(beeld), contentType);
+  for (const f of fotos) {
+    await zetOpBunny(f.pad, new Uint8Array(f.beeld), f.contentType);
+    await zetOpBunny(f.voorbeeld, new Uint8Array(await maakVoorbeeld(f.beeld)), "image/jpeg");
+  }
   await zetOpBunny(bunnyPaden.config(slug), JSON.stringify(config), "application/json");
-  if (vorige && vorige !== basisfotoPad) await haalVanBunny(vorige);
+
+  const paden = fotos.flatMap((f) => [f.pad, f.voorbeeld]);
+  for (const oud of campagne.gepubliceerd?.paden ?? []) {
+    if (!paden.includes(oud)) await haalVanBunny(oud);
+  }
 
   const bijgewerkt: Campagne = {
     ...campagne,
-    gepubliceerd: { op: nu, door: email, configPad: bunnyPaden.config(slug), basisfotoPad },
+    gepubliceerd: { op: nu, door: email, configPad: bunnyPaden.config(slug), paden },
   };
   await schrijfCampagne(bijgewerkt);
   return bijgewerkt;
@@ -247,7 +272,7 @@ export async function verwijderCampagne(slug: string): Promise<void> {
 
   if (campagne.gepubliceerd) {
     await haalVanBunny(bunnyPaden.config(slug));
-    await haalVanBunny(campagne.gepubliceerd.basisfotoPad);
+    for (const pad of campagne.gepubliceerd.paden) await haalVanBunny(pad);
   }
   try {
     await del(blobPad(slug));

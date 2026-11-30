@@ -6,7 +6,9 @@ import type { Basisfoto } from "./index";
 import {
   bouwConfig,
   heeftOngepubliceerdeWijzigingen,
+  normaliseerCampagne,
   slugVan,
+  standaardPrompt,
   STANDAARD_LIMIETEN,
   STANDAARD_ORIGINS,
   valideerCampagne,
@@ -17,10 +19,10 @@ import { bunnyCampagneConfig, haalVanBunny, zetOpBunny } from "./campagne-opslag
 const GELDIG = {
   slug: "kerst-2026",
   naam: "Kerst 2026",
-  basisfotoId: "m1abc-x1y2z",
+  fotos: [{ id: "m1abc-x1y2z" }, { id: "m2def-a1b2c", prompt: "  EIGEN PROMPT  " }],
   model: "google/nano-banana",
-  posities: ["automatisch", "links"],
-  kleding: ["passend"],
+  positie: "links",
+  kleding: "passend",
   limieten: { ...STANDAARD_LIMIETEN },
   origins: [...STANDAARD_ORIGINS],
 };
@@ -63,14 +65,21 @@ function campagne(extra: Partial<Campagne> = {}): Campagne {
   };
 }
 
+const TWEEDE: Basisfoto = { ...BASISFOTO, id: "m2def-a1b2c", pad: "groepsfoto/basisfotos/beelden/m2def-a1b2c.png", label: "Op de bus", breedte: 1600, hoogte: 1600 };
+
 function config(profiel = PROFIEL) {
+  const c = campagne();
   return bouwConfig({
-    campagne: campagne(),
-    basisfoto: BASISFOTO,
+    campagne: c,
     profiel,
-    basisfotoPad: "campagnes/kerst-2026/basisfoto.jpg",
-    contentType: "image/jpeg",
     nu: "2026-11-24T12:00:00.000Z",
+    fotos: [BASISFOTO, TWEEDE].map((b, i) => ({
+      basisfoto: b,
+      pad: `campagnes/kerst-2026/fotos/${b.id}.${i ? "png" : "jpg"}`,
+      contentType: i ? "image/png" : "image/jpeg",
+      voorbeeld: `campagnes/kerst-2026/fotos/${b.id}-voorbeeld.jpg`,
+      prompt: c.fotos[i].prompt ?? standaardPrompt(c, b),
+    })),
   });
 }
 
@@ -83,11 +92,37 @@ test("valideerCampagne: geldige invoer komt schoon terug", () => {
   assert.deepEqual(r.campagne.origins, ["https://club.psv.nl"]);
 });
 
-test("valideerCampagne: onbekende keuzes vallen af, en zonder keuze is het een fout", () => {
-  const r = valideerCampagne({ ...GELDIG, posities: ["links", "achterin"] });
+test("valideerCampagne: foto's, eigen prompt en keuzes", () => {
+  const r = valideerCampagne(GELDIG);
   assert.ok("campagne" in r);
-  assert.deepEqual(r.campagne.posities, ["links"]);
-  assert.ok("fout" in valideerCampagne({ ...GELDIG, kleding: ["badpak"] }));
+  assert.deepEqual(r.campagne.fotos, [{ id: "m1abc-x1y2z" }, { id: "m2def-a1b2c", prompt: "EIGEN PROMPT" }]);
+  assert.ok("fout" in valideerCampagne({ ...GELDIG, fotos: [] }));
+  assert.ok("fout" in valideerCampagne({ ...GELDIG, fotos: [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }] }));
+  assert.ok("fout" in valideerCampagne({ ...GELDIG, positie: "achterin" }));
+  assert.ok("fout" in valideerCampagne({ ...GELDIG, kleding: "badpak" }));
+  assert.ok("fout" in valideerCampagne({ ...GELDIG, fotos: [{ id: "a", prompt: "x".repeat(5000) }] }));
+  // Dubbele foto's tellen één keer.
+  const dubbel = valideerCampagne({ ...GELDIG, fotos: [{ id: "a" }, { id: "a" }] });
+  assert.ok("campagne" in dubbel);
+  assert.equal(dubbel.campagne.fotos.length, 1);
+});
+
+test("normaliseerCampagne: een campagne met één basisfoto en lijsten wordt omgezet", () => {
+  const oud = {
+    ...campagne(),
+    fotos: undefined,
+    positie: undefined,
+    basisfotoId: "m1abc-x1y2z",
+    posities: ["vooraan", "links"],
+    kleding: ["shirt", "passend"],
+    gepubliceerd: { op: "x", door: "y", configPad: "c", basisfotoPad: "campagnes/kerst-2026/basisfoto.jpg" },
+  } as unknown as Campagne;
+  const nieuw = normaliseerCampagne(oud) as Campagne & Record<string, unknown>;
+  assert.deepEqual(nieuw.fotos, [{ id: "m1abc-x1y2z" }]);
+  assert.equal(nieuw.positie, "vooraan");
+  assert.equal(nieuw.kleding, "shirt");
+  assert.deepEqual(nieuw.gepubliceerd?.paden, ["campagnes/kerst-2026/basisfoto.jpg"]);
+  assert.equal("basisfotoId" in nieuw, false);
 });
 
 test("valideerCampagne: limieten buiten de grenzen worden geweigerd", () => {
@@ -114,7 +149,7 @@ test("heeftOngepubliceerdeWijzigingen", () => {
     op: "2026-11-21T00:00:00.000Z",
     door: "test@psv.nl",
     configPad: "campagnes/kerst-2026/config.json",
-    basisfotoPad: "campagnes/kerst-2026/basisfoto.jpg",
+    paden: [],
   };
   assert.equal(heeftOngepubliceerdeWijzigingen(campagne({ gepubliceerd })), false);
   assert.equal(
@@ -125,19 +160,28 @@ test("heeftOngepubliceerdeWijzigingen", () => {
 
 /* ---------------- config ---------------- */
 
-test("bouwConfig: één prompt per combinatie, met de kleding van de foto", () => {
+test("bouwConfig: per foto de standaardprompt of de eigen prompt", () => {
   const c = config();
-  assert.deepEqual(Object.keys(c.prompts).sort(), ["automatisch|passend", "links|passend"]);
-  assert.match(c.prompts["links|passend"], /leftmost player/);
-  assert.match(c.prompts["links|passend"], /red Christmas jumper/);
+  assert.equal(c.schema, 2);
+  assert.deepEqual(c.fotos.map((f) => f.id), ["m1abc-x1y2z", "m2def-a1b2c"]);
+  assert.match(c.fotos[0].prompt, /leftmost player/);
+  assert.match(c.fotos[0].prompt, /red Christmas jumper/);
+  assert.equal(c.fotos[1].prompt, "EIGEN PROMPT");
+  assert.equal(c.fotos[1].voorbeeld, "campagnes/kerst-2026/fotos/m2def-a1b2c-voorbeeld.jpg");
 });
 
-test("bouwConfig: vaste invoer zonder prompt en beelden, met match_input_image", () => {
+test("bouwConfig: vaste invoer per foto zonder prompt en beelden, met match_input_image", () => {
   const c = config();
   assert.equal(c.replicate.pad, "/models/google/nano-banana/predictions");
   assert.equal(c.replicate.promptVeld, "prompt");
   assert.equal(c.replicate.referentieVeld, "image_input");
-  assert.deepEqual(c.replicate.vasteInvoer, { aspect_ratio: "match_input_image", output_format: "png" });
+  assert.deepEqual(c.fotos[0].vasteInvoer, { aspect_ratio: "match_input_image", output_format: "png" });
+});
+
+test("bouwConfig: zonder match_input_image de verhouding van elke foto zelf", () => {
+  const c = config({ ...PROFIEL, verhoudingOpties: ["1:1", "4:3"] });
+  assert.equal(c.fotos[0].vasteInvoer.aspect_ratio, "4:3");
+  assert.equal(c.fotos[1].vasteInvoer.aspect_ratio, "1:1");
 });
 
 test("bouwConfig: gepind model via /predictions met versie", () => {

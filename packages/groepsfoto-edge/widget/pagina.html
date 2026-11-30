@@ -11,8 +11,14 @@
     <!-- Links: de stappen -->
     <form class="psvk-gf-form" id="psvk-gf-form" novalidate>
 
+      <!-- Alleen zichtbaar als de campagne meer dan één foto heeft. -->
+      <div class="psvk-gf-step" id="psvk-gf-foto-stap" hidden>
+        <h3 class="psvk-subtitle"><span class="psvk-gf-nr"></span>Kies je foto</h3>
+        <div class="psvk-gf-fotos" id="psvk-gf-fotos" role="radiogroup" aria-label="Kies je foto"></div>
+      </div>
+
       <div class="psvk-gf-step">
-        <h3 class="psvk-subtitle">1. Jouw selfie</h3>
+        <h3 class="psvk-subtitle"><span class="psvk-gf-nr"></span>Jouw selfie</h3>
         <!-- Alleen de camera, met een kader: geen upload van bestaande foto's. -->
         <div class="psvk-gf-camera" id="psvk-gf-camera" hidden>
           <video id="psvk-gf-video" playsinline muted autoplay></video>
@@ -35,7 +41,7 @@
       </div>
 
       <div class="psvk-gf-step">
-        <h3 class="psvk-subtitle">2. Maken</h3>
+        <h3 class="psvk-subtitle"><span class="psvk-gf-nr"></span>Maken</h3>
         <label class="psvk-gf-check">
           <input type="checkbox" id="psvk-gf-ok">
           <span>Dit is een foto van mezelf, of van iemand die daar toestemming voor gaf.</span>

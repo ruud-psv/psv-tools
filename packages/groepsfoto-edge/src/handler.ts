@@ -4,7 +4,9 @@
  *
  * Routes (alles onder `/groepsfoto/<campagne>/`):
  *
- * - `POST maak`            selfie + keuzes → `{ ticket }`
+ * - `GET  fotos`            → `{ actief, fotos: [{ id, label, breedte, hoogte }] }`
+ * - `GET  foto/<id>`        het voorbeeld van een foto, voor de keuze
+ * - `POST maak`            selfie + gekozen foto → `{ ticket }`
  * - `GET  status/<ticket>` → `{ status: "bezig" | "klaar" | "mislukt", melding? }`
  * - `GET  beeld/<ticket>`  → het beeld zelf
  *
@@ -14,7 +16,7 @@
  * logs van Bunny.
  */
 
-import type { CampagneConfig } from "../../../lib/groepsfoto/campagne.ts";
+import type { CampagneConfig, ConfigFoto } from "../../../lib/groepsfoto/campagne.ts";
 import { GeheugenLimiet, type DagTeller } from "./limieten.ts";
 import type { Opslag } from "./opslag.ts";
 import { leesTicket, maakTicket, TICKET_GELDIG_MS } from "./ticket.ts";
@@ -82,7 +84,7 @@ const MELDING = {
   selfie: "Upload eerst een selfie (jpg, png of webp).",
   teGroot: "Deze foto is te groot. Probeer een kleinere foto.",
   toestemming: "Bevestig eerst dat de foto van jou is, of dat je toestemming hebt.",
-  keuze: "Deze keuze bestaat niet.",
+  keuze: "Deze foto bestaat niet (meer). Ververs de pagina en kies opnieuw.",
   storing: "Er ging iets mis bij het maken van je kaart. Probeer het over een paar minuten opnieuw.",
   ticket: "Deze kaart is niet (meer) te vinden. Maak een nieuwe.",
   geweigerd: "Met deze foto lukte het niet. Probeer een andere selfie: alleen jij in beeld, recht naar de camera.",
@@ -95,7 +97,9 @@ const MELDING = {
 
 interface Gecacht {
   config: CampagneConfig | null;
-  basisfoto?: string;
+  /** Per foto-id: het beeld als data-URL voor het model, en het voorbeeld. */
+  beelden: Map<string, string>;
+  voorbeelden: Map<string, Uint8Array>;
   op: number;
 }
 
@@ -106,6 +110,38 @@ export function leegCache(): void {
   cache.clear();
 }
 
+/**
+ * Leest een config van vóór de keuze uit meerdere foto's (schema 1, één
+ * basisfoto en prompts per positie en kleding) als schema 2 met één foto.
+ */
+function alsSchema2(ruw: Record<string, any>): CampagneConfig | null {
+  if (ruw?.schema === 2) return ruw as CampagneConfig;
+  if (ruw?.schema !== 1 || !ruw.basisfoto) return null;
+  const sleutel = `${ruw.keuzes?.posities?.[0]}|${ruw.keuzes?.kleding?.[0]}`;
+  const { vasteInvoer, ...replicate } = ruw.replicate ?? {};
+  return {
+    schema: 2,
+    campagne: ruw.campagne,
+    actief: ruw.actief,
+    gepubliceerdOp: ruw.gepubliceerdOp,
+    replicate,
+    fotos: [{
+      id: "foto",
+      label: "Groepsfoto",
+      pad: ruw.basisfoto.pad,
+      contentType: ruw.basisfoto.contentType,
+      breedte: ruw.basisfoto.breedte,
+      hoogte: ruw.basisfoto.hoogte,
+      voorbeeld: ruw.basisfoto.pad,
+      prompt: ruw.prompts?.[sleutel] ?? Object.values(ruw.prompts ?? {})[0],
+      vasteInvoer: vasteInvoer ?? {},
+    }],
+    limieten: ruw.limieten,
+    origins: ruw.origins,
+    label: ruw.label,
+  } as CampagneConfig;
+}
+
 async function laadConfig(slug: string, omg: Omgeving): Promise<CampagneConfig | null> {
   const nu = omg.nu();
   const gecacht = cache.get(slug);
@@ -114,31 +150,49 @@ async function laadConfig(slug: string, omg: Omgeving): Promise<CampagneConfig |
   const ruw = await omg.opslag.leesTekst(`campagnes/${slug}/config.json`);
   let config: CampagneConfig | null = null;
   if (ruw) {
-    const gelezen = JSON.parse(ruw) as CampagneConfig;
-    if (gelezen?.schema === 1 && gelezen.campagne === slug) config = gelezen;
+    const gelezen = alsSchema2(JSON.parse(ruw));
+    if (gelezen && gelezen.campagne === slug && Array.isArray(gelezen.fotos) && gelezen.fotos.length > 0) {
+      config = gelezen;
+    }
   }
-  // De basisfoto blijft bewaard zolang de publicatie dezelfde is.
-  const basisfoto =
-    gecacht?.config && config && gecacht.config.gepubliceerdOp === config.gepubliceerdOp
-      ? gecacht.basisfoto
-      : undefined;
-  cache.set(slug, { config, basisfoto, op: nu });
+  // De beelden blijven bewaard zolang de publicatie dezelfde is.
+  const zelfde = gecacht?.config && config && gecacht.config.gepubliceerdOp === config.gepubliceerdOp;
+  cache.set(slug, {
+    config,
+    beelden: zelfde ? gecacht.beelden : new Map(),
+    voorbeelden: zelfde ? gecacht.voorbeelden : new Map(),
+    op: nu,
+  });
   return config;
 }
 
-async function laadBasisfoto(config: CampagneConfig, omg: Omgeving): Promise<string> {
-  const gecacht = cache.get(config.campagne);
-  if (gecacht?.basisfoto) return gecacht.basisfoto;
-
-  const bytes = await omg.opslag.leesBytes(config.basisfoto.pad);
-  if (!bytes) throw new Error(`Basisfoto ontbreekt: ${config.basisfoto.pad}`);
+function naarBase64(bytes: Uint8Array): string {
   let binair = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binair += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   }
-  const dataUrl = `data:${config.basisfoto.contentType};base64,${btoa(binair)}`;
-  if (gecacht) gecacht.basisfoto = dataUrl;
+  return btoa(binair);
+}
+
+async function laadBasisfoto(config: CampagneConfig, foto: ConfigFoto, omg: Omgeving): Promise<string> {
+  const gecacht = cache.get(config.campagne);
+  const al = gecacht?.beelden.get(foto.id);
+  if (al) return al;
+
+  const bytes = await omg.opslag.leesBytes(foto.pad);
+  if (!bytes) throw new Error(`Basisfoto ontbreekt: ${foto.pad}`);
+  const dataUrl = `data:${foto.contentType};base64,${naarBase64(bytes)}`;
+  gecacht?.beelden.set(foto.id, dataUrl);
   return dataUrl;
+}
+
+async function laadVoorbeeld(config: CampagneConfig, foto: ConfigFoto, omg: Omgeving): Promise<Uint8Array | null> {
+  const gecacht = cache.get(config.campagne);
+  const al = gecacht?.voorbeelden.get(foto.id);
+  if (al) return al;
+  const bytes = await omg.opslag.leesBytes(foto.voorbeeld);
+  if (bytes) gecacht?.voorbeelden.set(foto.id, bytes);
+  return bytes;
 }
 
 /* ------------------------------------------------------------------ */
@@ -242,10 +296,9 @@ async function maak(req: Request, config: CampagneConfig, origin: string, omg: O
     return fout("te-groot", MELDING.teGroot, 413, origin);
   }
 
-  const positie = String(body.positie ?? config.keuzes.posities[0]);
-  const kleding = String(body.kleding ?? config.keuzes.kleding[0]);
-  const prompt = config.prompts[`${positie}|${kleding}`];
-  if (!prompt) return fout("keuze", MELDING.keuze, 400, origin);
+  // Zonder keuze (of met één foto): de eerste foto.
+  const foto = body.foto === undefined ? config.fotos[0] : config.fotos.find((f) => f.id === body.foto);
+  if (!foto) return fout("keuze", MELDING.keuze, 400, origin);
 
   const ip = ipVan(req, omg.ipHeader);
   if (!(await controleerTurnstile(body.turnstile, ip, omg))) return fout("robot", MELDING.robot, 403, origin);
@@ -261,11 +314,11 @@ async function maak(req: Request, config: CampagneConfig, origin: string, omg: O
       return fout("vol", MELDING.vol, 429, origin);
     }
 
-    const basisfoto = await laadBasisfoto(config, omg);
+    const basisfoto = await laadBasisfoto(config, foto, omg);
     const r = config.replicate;
     const input: Record<string, unknown> = {
-      ...r.vasteInvoer,
-      [r.promptVeld]: prompt,
+      ...foto.vasteInvoer,
+      [r.promptVeld]: foto.prompt,
       // De volgorde is vast en de prompt leunt erop: eerst de foto, dan de selfie.
       [r.referentieVeld]: [basisfoto, selfie],
     };
@@ -364,6 +417,36 @@ export async function verwerk(req: Request, omg: Omgeving): Promise<Response> {
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
 
+  if (actie === "fotos" && delen.length === 3 && req.method === "GET") {
+    return json(
+      {
+        actief: config.actief,
+        fotos: config.fotos.map((f) => ({ id: f.id, label: f.label, breedte: f.breedte, hoogte: f.hoogte })),
+      },
+      200,
+      origin
+    );
+  }
+  if (actie === "foto" && delen.length === 4 && req.method === "GET") {
+    const foto = config.fotos.find((f) => f.id === delen[3]);
+    if (!foto) return fout("keuze", MELDING.keuze, 404, origin);
+    try {
+      const bytes = await laadVoorbeeld(config, foto, omg);
+      if (!bytes) return fout("keuze", MELDING.keuze, 404, origin);
+      return new Response(bytes as unknown as BodyInit, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, max-age=300",
+          "X-Content-Type-Options": "nosniff",
+          ...corsHeaders(origin),
+        },
+      });
+    } catch (err) {
+      omg.log?.("Voorbeeld mislukt", config.campagne, err);
+      return fout("storing", MELDING.storing, 502, origin);
+    }
+  }
   if (actie === "maak" && delen.length === 3 && req.method === "POST") {
     // Uitzetten stopt nieuwe kaarten; wie al bezig is, krijgt zijn kaart nog.
     if (!config.actief) return fout("gesloten", MELDING.gesloten, 503, origin);

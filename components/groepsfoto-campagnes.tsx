@@ -9,12 +9,23 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ModelKiezer } from "@/components/replicate/model-kiezer";
 import { cn } from "@/lib/utils";
-import { AANBEVOLEN_MODELLEN, KLEDING, POSITIES, STANDAARD_MODEL, type Basisfoto } from "@/lib/groepsfoto";
+import {
+  AANBEVOLEN_MODELLEN,
+  KLEDING,
+  POSITIES,
+  STANDAARD_MODEL,
+  type Basisfoto,
+  type Kleding,
+  type Positie,
+} from "@/lib/groepsfoto";
 import {
   heeftOngepubliceerdeWijzigingen,
   isGeldigeSlug,
   LIMIET_GRENZEN,
+  MAX_FOTOS,
+  MAX_PROMPT,
   slugVan,
+  standaardPrompt,
   STANDAARD_LIMIETEN,
   STANDAARD_ORIGINS,
   type Campagne,
@@ -37,15 +48,23 @@ async function vraag<T>(url: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
+/** Een gekozen foto in het formulier, met de prompt zoals hij in het tekstvak staat. */
+interface FormulierFoto {
+  id: string;
+  prompt: string;
+  /** Zelf aangepast; anders volgt de prompt de standaard (en de hints bij de foto). */
+  aangepast: boolean;
+}
+
 interface Formulier {
   nieuw: boolean;
   slugAangepast: boolean;
   slug: string;
   naam: string;
-  basisfotoId: string;
+  fotos: FormulierFoto[];
   model: string;
-  posities: string[];
-  kleding: string[];
+  positie: Positie;
+  kleding: Kleding;
   limieten: Record<keyof CampagneLimieten, string>;
   origins: string;
 }
@@ -56,10 +75,12 @@ function leegFormulier(basisfotos: Basisfoto[]): Formulier {
     slugAangepast: false,
     slug: "",
     naam: "",
-    basisfotoId: basisfotos[0]?.id ?? "",
+    fotos: basisfotos[0]
+      ? [{ id: basisfotos[0].id, prompt: standaardPrompt({ positie: "automatisch", kleding: "passend" }, basisfotos[0]), aangepast: false }]
+      : [],
     model: STANDAARD_MODEL,
-    posities: ["automatisch"],
-    kleding: KLEDING.map((k) => k.waarde),
+    positie: "automatisch",
+    kleding: "passend",
     limieten: {
       perIpPerUur: String(STANDAARD_LIMIETEN.perIpPerUur),
       perDag: String(STANDAARD_LIMIETEN.perDag),
@@ -69,16 +90,20 @@ function leegFormulier(basisfotos: Basisfoto[]): Formulier {
   };
 }
 
-function formulierVan(c: Campagne): Formulier {
+function formulierVan(c: Campagne, basisfotos: Basisfoto[]): Formulier {
   return {
     nieuw: false,
     slugAangepast: true,
     slug: c.slug,
     naam: c.naam,
-    basisfotoId: c.basisfotoId,
+    fotos: c.fotos.map((f) => {
+      const b = basisfotos.find((x) => x.id === f.id);
+      const standaard = b ? standaardPrompt(c, b) : "";
+      return { id: f.id, prompt: f.prompt ?? standaard, aangepast: !!f.prompt && f.prompt !== standaard };
+    }),
     model: c.model,
-    posities: [...c.posities],
-    kleding: [...c.kleding],
+    positie: c.positie,
+    kleding: c.kleding,
     limieten: {
       perIpPerUur: String(c.limieten.perIpPerUur),
       perDag: String(c.limieten.perDag),
@@ -88,8 +113,15 @@ function formulierVan(c: Campagne): Formulier {
   };
 }
 
-function wissel(lijst: string[], waarde: string): string[] {
-  return lijst.includes(waarde) ? lijst.filter((w) => w !== waarde) : [...lijst, waarde];
+/** Zet de prompts die niet zelf zijn aangepast opnieuw op de standaard. */
+function volgStandaard(f: Formulier, basisfotos: Basisfoto[]): Formulier {
+  return {
+    ...f,
+    fotos: f.fotos.map((foto) => {
+      const b = basisfotos.find((x) => x.id === foto.id);
+      return foto.aangepast || !b ? foto : { ...foto, prompt: standaardPrompt(f, b) };
+    }),
+  };
 }
 
 /**
@@ -148,10 +180,10 @@ export function GroepsfotoCampagnes() {
       nieuw: formulier.nieuw,
       slug: formulier.slug,
       naam: formulier.naam,
-      basisfotoId: formulier.basisfotoId,
+      fotos: formulier.fotos.map((f) => (f.aangepast ? { id: f.id, prompt: f.prompt } : { id: f.id })),
       model: formulier.model,
-      posities: formulier.posities as CampagneInvoer["posities"],
-      kleding: formulier.kleding as CampagneInvoer["kleding"],
+      positie: formulier.positie,
+      kleding: formulier.kleding,
       limieten: {
         perIpPerUur: Number(formulier.limieten.perIpPerUur),
         perDag: Number(formulier.limieten.perDag),
@@ -321,59 +353,161 @@ export function GroepsfotoCampagnes() {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <p className="font-heading text-sm uppercase tracking-wide">Foto</p>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {basisfotos.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => setFormulier((f) => f && { ...f, basisfotoId: b.id })}
-                  className={cn(
-                    "overflow-hidden rounded-md border-2 text-left",
-                    formulier.basisfotoId === b.id ? "border-primary" : "border-transparent hover:border-border"
-                  )}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={fotoUrl(b.pad)} alt="" className="aspect-[4/3] w-full object-cover" />
-                  <span className="block truncate px-1 py-0.5 text-xs">{b.label}</span>
-                </button>
-              ))}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="campagne-positie">Welke speler wordt vervangen</Label>
+              <select
+                id="campagne-positie"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={formulier.positie}
+                onChange={(e) =>
+                  setFormulier((f) => f && volgStandaard({ ...f, positie: e.target.value as Positie }, basisfotos))
+                }
+              >
+                {POSITIES.map((p) => (
+                  <option key={p.waarde} value={p.waarde}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
             </div>
-            <p className="text-xs text-muted-foreground">
-              De hints bij de foto (welke speler, welke kleding) gaan mee in de prompt. Pas je die aan op het tabblad
-              Maken, publiceer de campagne dan opnieuw.
+            <div className="space-y-2">
+              <Label htmlFor="campagne-kleding">Kleding</Label>
+              <select
+                id="campagne-kleding"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={formulier.kleding}
+                onChange={(e) =>
+                  setFormulier((f) => f && volgStandaard({ ...f, kleding: e.target.value as Kleding }, basisfotos))
+                }
+              >
+                {KLEDING.map((k) => (
+                  <option key={k.waarde} value={k.waarde}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Deze twee bepalen de standaardprompt. Een prompt die je hieronder zelf aanpast, verandert daar niet meer
+              door.
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <fieldset className="space-y-2">
-              <legend className="mb-1 font-heading text-sm uppercase tracking-wide">Posities die fans kunnen kiezen</legend>
-              {POSITIES.map((p) => (
-                <label key={p.waarde} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={formulier.posities.includes(p.waarde)}
-                    onChange={() => setFormulier((f) => f && { ...f, posities: wissel(f.posities, p.waarde) })}
-                  />
-                  {p.label}
-                </label>
-              ))}
-            </fieldset>
-            <fieldset className="space-y-2">
-              <legend className="mb-1 font-heading text-sm uppercase tracking-wide">Kleding die fans kunnen kiezen</legend>
-              {KLEDING.map((k) => (
-                <label key={k.waarde} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={formulier.kleding.includes(k.waarde)}
-                    onChange={() => setFormulier((f) => f && { ...f, kleding: wissel(f.kleding, k.waarde) })}
-                  />
-                  {k.label}
-                </label>
-              ))}
-            </fieldset>
+          <div className="space-y-2">
+            <p className="font-heading text-sm uppercase tracking-wide">
+              Foto&apos;s waaruit fans kiezen ({formulier.fotos.length}/{MAX_FOTOS})
+            </p>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {basisfotos.map((b) => {
+                const plek = formulier.fotos.findIndex((f) => f.id === b.id);
+                const vol = plek < 0 && formulier.fotos.length >= MAX_FOTOS;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    disabled={vol}
+                    aria-pressed={plek >= 0}
+                    onClick={() =>
+                      setFormulier(
+                        (f) =>
+                          f && {
+                            ...f,
+                            fotos:
+                              plek >= 0
+                                ? f.fotos.filter((x) => x.id !== b.id)
+                                : [...f.fotos, { id: b.id, prompt: standaardPrompt(f, b), aangepast: false }],
+                          }
+                      )
+                    }
+                    className={cn(
+                      "relative overflow-hidden rounded-md border-2 text-left disabled:opacity-40",
+                      plek >= 0 ? "border-primary" : "border-transparent hover:border-border"
+                    )}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={fotoUrl(b.pad)} alt="" className="aspect-[4/3] w-full object-cover" />
+                    {plek >= 0 && (
+                      <span className="absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary font-heading text-xs text-primary-foreground">
+                        {plek + 1}
+                      </span>
+                    )}
+                    <span className="block truncate px-1 py-0.5 text-xs">{b.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Klik om een foto toe te voegen of weg te halen; de nummers zijn de volgorde op de pagina. Met één foto
+              ziet de fan geen keuze.
+            </p>
           </div>
+
+          {formulier.fotos.map((foto, i) => {
+            const b = fotoVan(foto.id);
+            const standaard = b ? standaardPrompt(formulier, b) : "";
+            return (
+              <div key={foto.id} className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  {b && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={fotoUrl(b.pad)} alt="" className="h-12 w-16 rounded object-cover" />
+                  )}
+                  <p className="font-heading text-sm uppercase tracking-wide">
+                    Prompt foto {i + 1}
+                    {b ? `: ${b.label}` : ""}
+                  </p>
+                  {foto.aangepast ? (
+                    <Badge variant="warning">Aangepast</Badge>
+                  ) : (
+                    <Badge variant="outline">Standaard</Badge>
+                  )}
+                </div>
+                <Textarea
+                  rows={8}
+                  maxLength={MAX_PROMPT}
+                  className="font-mono text-xs"
+                  value={foto.prompt}
+                  onChange={(e) => {
+                    const prompt = e.target.value;
+                    setFormulier(
+                      (f) =>
+                        f && {
+                          ...f,
+                          fotos: f.fotos.map((x) =>
+                            x.id === foto.id ? { ...x, prompt, aangepast: prompt.trim() !== standaard } : x
+                          ),
+                        }
+                    );
+                  }}
+                />
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                  <span>
+                    {foto.prompt.length} / {MAX_PROMPT} tekens. Het model krijgt eerst deze foto en dan de selfie.
+                  </span>
+                  {foto.aangepast && (
+                    <button
+                      type="button"
+                      className="font-heading uppercase tracking-wide text-primary hover:underline"
+                      onClick={() =>
+                        setFormulier(
+                          (f) =>
+                            f && {
+                              ...f,
+                              fotos: f.fotos.map((x) =>
+                                x.id === foto.id ? { ...x, prompt: standaard, aangepast: false } : x
+                              ),
+                            }
+                        )
+                      }
+                    >
+                      Standaard terugzetten
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
 
           <ModelKiezer
             apiBasis="/api/groepsfoto"
@@ -441,7 +575,7 @@ export function GroepsfotoCampagnes() {
       )}
 
       {campagnes.map((c) => {
-        const foto = fotoVan(c.basisfotoId);
+        const foto = c.fotos.map((f) => fotoVan(f.id)).find(Boolean);
         const bezig = actie === c.slug;
         const ongepubliceerd = heeftOngepubliceerdeWijzigingen(c);
         return (
@@ -468,7 +602,9 @@ export function GroepsfotoCampagnes() {
                   {c.gepubliceerd && ongepubliceerd && <Badge variant="warning">Wijzigingen niet gepubliceerd</Badge>}
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Sleutel <code className="rounded bg-muted px-1">{c.slug}</code> · {c.model} · max. {c.limieten.perDag}{" "}
+                  Sleutel <code className="rounded bg-muted px-1">{c.slug}</code> · {c.fotos.length}{" "}
+                  {c.fotos.length === 1 ? "foto" : "foto's"}
+                  {c.fotos.some((f) => f.prompt) ? " (eigen prompt)" : ""} · {c.model} · max. {c.limieten.perDag}{" "}
                   per dag, {c.limieten.perIpPerUur} per IP per uur
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -501,7 +637,7 @@ export function GroepsfotoCampagnes() {
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  setFormulier(formulierVan(c));
+                  setFormulier(formulierVan(c, basisfotos));
                   setFormulierFout("");
                 }}
                 disabled={bezig}

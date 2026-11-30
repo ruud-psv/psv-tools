@@ -319,3 +319,23 @@ Playable loader); de instellingen en wat hij doet staan in de README van het
 script. Het label "Gemaakt met AI" zet de widget nu in de browser op de kaart.
 Stap 4 zet het daarnaast op de server op het beeld, zodat het er ook op staat
 als iemand de widget omzeilt.
+
+## 14. Kiezen uit meerdere foto's, prompt per foto
+
+- Een campagne heeft **één tot drie foto's**. In de widget kiest de fan eerst
+  een foto (stap "Kies je foto"); met één foto is er geen keuze.
+- De campagne heeft **één** positie en **één** kleding. Die bepalen de
+  **standaardprompt** per foto, samen met de hints bij de foto.
+- Per foto zie je in PSV Tools de **volledige prompt** en kun je hem aanpassen.
+  Een aangepaste prompt staat bij de campagne (`fotos[].prompt`) en verandert
+  niet meer mee met positie, kleding of hints; "Standaard terugzetten" haalt
+  hem weg.
+- Bij publiceren zet PSV Tools per foto het beeld en een voorbeeld van 640px
+  (met `sharp`) op Bunny, onder `campagnes/<slug>/fotos/`, en daarna de config
+  (schema 2: `fotos[]` met per foto pad, voorbeeld, prompt en vaste invoer).
+  Beelden van een vorige publicatie die niet meer nodig zijn, gaan weg.
+- Het script op Bunny heeft twee nieuwe routes, `fotos` en `foto/<id>`, en
+  `maak` neemt `foto` mee. Een oude config (schema 1) leest het nog als één
+  foto.
+- Campagnes van vóór deze wijziging (één `basisfotoId`, lijsten met posities en
+  kleding) zet PSV Tools bij het lezen om (`normaliseerCampagne()`).

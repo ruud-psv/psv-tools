@@ -11,12 +11,6 @@ var PSVK_GF = {
   /* De sleutel van de campagne in PSV Tools (tabblad Campagnes). */
   campagne: 'kerstkaart-2026',
   turnstileSiteKey: '0x4AAAAAAGSEje6q0YHijq2a',
-  /* De kleding van de kaart: die van de spelers op de foto. Moet in de
-     campagne in PSV Tools aangevinkt staan. Met meer dan één waarde én een
-     element #psvk-gf-kleding in de HTML kan de fan kiezen. */
-  kleding: [
-    { waarde: 'passend', label: 'Kersttrui, net als de spelers' }
-  ],
   kaarttekst: 'Fijne feestdagen en een sportief 2027!',
   aiLabel: 'Gemaakt met AI',
   logo: '/files/4075/uploads/16747a71-3f29-4df4-9e77-9590a956f8ec.png',
@@ -173,6 +167,8 @@ var PSVK_GF = {
     root.setAttribute('data-psvk-gf', 'aan');
 
     var el = function (id) { return root.querySelector('#' + id); };
+    var fotoStap = el('psvk-gf-foto-stap');
+    var fotoKeuzes = el('psvk-gf-fotos');
     var cameraVak = el('psvk-gf-camera');
     var video = el('psvk-gf-video');
     var startKnop = el('psvk-gf-start');
@@ -180,7 +176,6 @@ var PSVK_GF = {
     var opnieuwFoto = el('psvk-gf-retake');
     var selfieVak = el('psvk-gf-selfie');
     var selfieImg = el('psvk-gf-selfie-img');
-    var keuzes = el('psvk-gf-kleding');
     var akkoord = el('psvk-gf-ok');
     var knop = el('psvk-gf-go');
     var bericht = el('psvk-gf-message');
@@ -194,25 +189,12 @@ var PSVK_GF = {
     var opnieuw = el('psvk-gf-again');
 
     var selfie = null;
+    var gekozenFoto = null;
+    var gesloten = false;
     var token = '';
     var widget = null;
     var bezig = false;
 
-    /* Kledingkeuzes; zonder keuzevak of met één keuze is er niets te kiezen. */
-    if (keuzes && PSVK_GF.kleding.length > 1) PSVK_GF.kleding.forEach(function (k, i) {
-      var label = document.createElement('label');
-      label.className = 'psvk-gf-choice';
-      var input = document.createElement('input');
-      input.type = 'radio';
-      input.name = 'psvk-gf-kleding';
-      input.value = k.waarde;
-      input.checked = i === 0;
-      label.appendChild(input);
-      label.appendChild(document.createTextNode(k.label));
-      keuzes.appendChild(label);
-    });
-    var stap = el('psvk-gf-kleding-stap');
-    if (stap && !(keuzes && PSVK_GF.kleding.length > 1)) stap.hidden = true;
 
     function toon(tekst) {
       bericht.textContent = tekst;
@@ -220,8 +202,80 @@ var PSVK_GF = {
     }
 
     function werkKnopBij() {
-      knop.disabled = bezig || !selfie || !akkoord.checked || !token;
+      knop.disabled = bezig || gesloten || !selfie || !gekozenFoto || !akkoord.checked || !token;
     }
+
+    /* Nummers voor de zichtbare stappen: zonder fotokeuze begint het bij de selfie. */
+    function nummer() {
+      var n = 0;
+      Array.prototype.forEach.call(form.querySelectorAll('.psvk-gf-step'), function (stap) {
+        var nr = stap.querySelector('.psvk-gf-nr');
+        if (!nr) return;
+        if (stap.hidden) { nr.textContent = ''; return; }
+        n += 1;
+        nr.textContent = n + '. ';
+      });
+    }
+
+    function kiesFoto(id) {
+      gekozenFoto = id;
+      Array.prototype.forEach.call(fotoKeuzes.children, function (knopFoto) {
+        var aan = knopFoto.getAttribute('data-foto') === id;
+        knopFoto.setAttribute('aria-checked', aan ? 'true' : 'false');
+        knopFoto.tabIndex = aan ? 0 : -1;
+      });
+      werkKnopBij();
+    }
+
+    /* De foto's van de campagne ophalen; de voorbeelden komen als blob,
+       want het script geeft ze alleen aan de campagnepagina. */
+    function laadFotos() {
+      return api('fotos').then(function (res) {
+        return res.ok ? res.json() : leesFout(res);
+      }).then(function (b) {
+        if (!b.actief) {
+          gesloten = true;
+          toon('Deze actie is gesloten. Bedankt voor je interesse!');
+        }
+        fotoKeuzes.textContent = '';
+        b.fotos.forEach(function (f) {
+          var k = document.createElement('button');
+          k.type = 'button';
+          k.className = 'psvk-gf-foto';
+          k.setAttribute('role', 'radio');
+          k.setAttribute('data-foto', f.id);
+          k.setAttribute('aria-label', f.label);
+          var img = document.createElement('img');
+          img.alt = '';
+          k.appendChild(img);
+          k.addEventListener('click', function () { kiesFoto(f.id); });
+          fotoKeuzes.appendChild(k);
+          api('foto/' + encodeURIComponent(f.id)).then(function (res) {
+            return res.ok ? res.blob() : null;
+          }).then(function (blob) {
+            if (blob) img.src = URL.createObjectURL(blob);
+          }).catch(function () {});
+        });
+        fotoStap.hidden = b.fotos.length < 2;
+        nummer();
+        if (b.fotos.length) kiesFoto(b.fotos[0].id);
+      }).catch(function (err) {
+        toon((err && err.melding) || 'De actie kon niet worden geladen. Ververs de pagina.');
+      });
+    }
+
+    /* Pijltjestoetsen binnen de fotokeuze, zoals bij keuzerondjes. */
+    fotoKeuzes.addEventListener('keydown', function (e) {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0) return;
+      var knoppen = Array.prototype.slice.call(fotoKeuzes.children);
+      var i = knoppen.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      var stap = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+      var volgende = knoppen[(i + stap + knoppen.length) % knoppen.length];
+      kiesFoto(volgende.getAttribute('data-foto'));
+      volgende.focus();
+    });
 
     function zetTurnstile() {
       laadTurnstile().then(function (ts) {
@@ -309,7 +363,6 @@ var PSVK_GF = {
     }
 
     function maak() {
-      var kleding = (form.querySelector('input[name="psvk-gf-kleding"]:checked') || {}).value || PSVK_GF.kleding[0].waarde;
       bezig = true;
       werkKnopBij();
       toon('');
@@ -321,7 +374,7 @@ var PSVK_GF = {
       return api('maak', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selfie: selfie, toestemming: true, kleding: kleding, turnstile: gebruiktToken })
+        body: JSON.stringify({ selfie: selfie, toestemming: true, foto: gekozenFoto, turnstile: gebruiktToken })
       }).then(function (res) {
         return res.ok ? res.json() : leesFout(res);
       }).then(function (b) {
@@ -410,6 +463,8 @@ var PSVK_GF = {
     });
 
     zetFase('leeg');
+    nummer();
+    laadFotos();
     zetTurnstile();
     werkKnopBij();
   }

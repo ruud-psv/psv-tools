@@ -12,9 +12,23 @@ const SELFIE = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
 const NU = Date.parse("2026-12-01T12:00:00Z");
 const SLEUTEL = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 
+function foto(id: string, prompt: string) {
+  return {
+    id,
+    label: `Foto ${id}`,
+    pad: `campagnes/kerst-2026/fotos/${id}.jpg`,
+    contentType: "image/jpeg",
+    breedte: 4,
+    hoogte: 3,
+    voorbeeld: `campagnes/kerst-2026/fotos/${id}-voorbeeld.jpg`,
+    prompt,
+    vasteInvoer: { aspect_ratio: "match_input_image", output_format: "png" },
+  };
+}
+
 function config(extra: Partial<CampagneConfig> = {}): CampagneConfig {
   return {
-    schema: 1,
+    schema: 2,
     campagne: "kerst-2026",
     actief: true,
     gepubliceerdOp: "2026-11-24T12:00:00.000Z",
@@ -23,11 +37,8 @@ function config(extra: Partial<CampagneConfig> = {}): CampagneConfig {
       promptVeld: "prompt",
       referentieVeld: "image_input",
       referentieIsLijst: true,
-      vasteInvoer: { aspect_ratio: "match_input_image", output_format: "png" },
     },
-    basisfoto: { pad: "campagnes/kerst-2026/basisfoto.jpg", contentType: "image/jpeg", breedte: 4, hoogte: 3 },
-    keuzes: { posities: ["automatisch"], kleding: ["passend", "shirt"] },
-    prompts: { "automatisch|passend": "PROMPT PASSEND", "automatisch|shirt": "PROMPT SHIRT" },
+    fotos: [foto("boom", "PROMPT BOOM"), foto("bus", "PROMPT BUS")],
     limieten: { perIpPerUur: 5, perDag: 100, perAccount: 3 },
     origins: [ORIGIN],
     label: "Gemaakt met AI",
@@ -105,7 +116,7 @@ function maak(body: Record<string, unknown> = {}, init: { ip?: string } = {}): R
   return aanvraag("/groepsfoto/kerst-2026/maak", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ selfie: SELFIE, toestemming: true, kleding: "shirt", turnstile: "tok", ...body }),
+    body: JSON.stringify({ selfie: SELFIE, toestemming: true, foto: "bus", turnstile: "tok", ...body }),
     ...init,
   });
 }
@@ -114,7 +125,9 @@ beforeEach(() => {
   leegCache();
   bestanden = new Map<string, string | Uint8Array>([
     ["campagnes/kerst-2026/config.json", JSON.stringify(config())],
-    ["campagnes/kerst-2026/basisfoto.jpg", new Uint8Array([0xff, 0xd8, 0xff])],
+    ["campagnes/kerst-2026/fotos/boom.jpg", new Uint8Array([0xff, 0xd8, 0xff])],
+    ["campagnes/kerst-2026/fotos/bus.jpg", new Uint8Array([0xff, 0xd8, 0xfe])],
+    ["campagnes/kerst-2026/fotos/bus-voorbeeld.jpg", new Uint8Array([9, 9, 9])],
   ]);
   opnames = [];
   turnstileOk = true;
@@ -150,7 +163,7 @@ test("preflight vanaf de campagnepagina", async () => {
 
 /* ---------------- maken ---------------- */
 
-test("maken: basisfoto en selfie in vaste volgorde, prompt uit de config, alleen een ticket terug", async () => {
+test("maken: gekozen foto en selfie in vaste volgorde, prompt van die foto, alleen een ticket terug", async () => {
   const res = await verwerk(maak(), await omgeving());
   assert.equal(res.status, 200);
   const body = await res.text();
@@ -163,8 +176,8 @@ test("maken: basisfoto en selfie in vaste volgorde, prompt uit de config, alleen
   assert.equal(start.url, "https://api.replicate.com/v1/models/google/nano-banana/predictions");
   assert.equal(start.auth, "Bearer r8_geheim");
   const { input } = JSON.parse(start.body ?? "{}") as { input: Record<string, unknown> };
-  assert.equal(input.prompt, "PROMPT SHIRT");
-  assert.deepEqual(input.image_input, ["data:image/jpeg;base64,/9j/", SELFIE]);
+  assert.equal(input.prompt, "PROMPT BUS");
+  assert.deepEqual(input.image_input, ["data:image/jpeg;base64,/9j+", SELFIE]);
   assert.equal(input.aspect_ratio, "match_input_image");
   assert.equal(input.output_format, "png");
 
@@ -178,8 +191,7 @@ test("maken: zonder toestemming, met een foute selfie of een onbekende keuze geb
   for (const [body, status] of [
     [{ toestemming: false }, 400],
     [{ selfie: "data:text/html;base64,PGgxPg==" }, 400],
-    [{ kleding: "badpak" }, 400],
-    [{ positie: "links" }, 400],
+    [{ foto: "bestaat-niet" }, 400],
   ] as const) {
     const res = await verwerk(maak(body), omg);
     assert.equal(res.status, status, JSON.stringify(body));
@@ -231,6 +243,59 @@ test("maken: een fout van Replicate komt niet bij de bezoeker", async () => {
   const res = await verwerk(maak(), omg);
   assert.equal(res.status, 502);
   assert.doesNotMatch(await res.text(), /r8_|Invalid|401|replicate/i);
+});
+
+test("maken: zonder gekozen foto de eerste", async () => {
+  const res = await verwerk(maak({ foto: undefined }), await omgeving());
+  assert.equal(res.status, 200);
+  const start = opnames.find((o) => o.url.endsWith("/predictions"));
+  assert.equal(JSON.parse(start?.body ?? "{}").input.prompt, "PROMPT BOOM");
+});
+
+test("maken: een config van vóór de fotokeuze (schema 1) werkt nog", async () => {
+  bestanden.set("campagnes/kerst-2026/config.json", JSON.stringify({
+    schema: 1,
+    campagne: "kerst-2026",
+    actief: true,
+    gepubliceerdOp: "oud",
+    replicate: { ...config().replicate, vasteInvoer: { aspect_ratio: "match_input_image" } },
+    basisfoto: { pad: "campagnes/kerst-2026/fotos/boom.jpg", contentType: "image/jpeg", breedte: 4, hoogte: 3 },
+    keuzes: { posities: ["automatisch"], kleding: ["passend", "shirt"] },
+    prompts: { "automatisch|passend": "OUDE PROMPT", "automatisch|shirt": "ANDER" },
+    limieten: config().limieten,
+    origins: [ORIGIN],
+    label: "Gemaakt met AI",
+  }));
+  const res = await verwerk(maak({ foto: undefined }), await omgeving());
+  assert.equal(res.status, 200);
+  const start = opnames.find((o) => o.url.endsWith("/predictions"));
+  assert.equal(JSON.parse(start?.body ?? "{}").input.prompt, "OUDE PROMPT");
+});
+
+/* ---------------- fotokeuze ---------------- */
+
+test("fotos: lijst voor de widget, zonder paden of prompts", async () => {
+  const res = await verwerk(aanvraag("/groepsfoto/kerst-2026/fotos"), await omgeving());
+  assert.equal(res.status, 200);
+  const tekst = await res.text();
+  assert.deepEqual(JSON.parse(tekst), {
+    actief: true,
+    fotos: [
+      { id: "boom", label: "Foto boom", breedte: 4, hoogte: 3 },
+      { id: "bus", label: "Foto bus", breedte: 4, hoogte: 3 },
+    ],
+  });
+  assert.doesNotMatch(tekst, /PROMPT|campagnes\//);
+});
+
+test("foto: het voorbeeld, alleen vanaf de campagnepagina", async () => {
+  const omg = await omgeving();
+  const res = await verwerk(aanvraag("/groepsfoto/kerst-2026/foto/bus"), omg);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [9, 9, 9]);
+  assert.equal((await verwerk(aanvraag("/groepsfoto/kerst-2026/foto/bus", { origin: null }), omg)).status, 403);
+  assert.equal((await verwerk(aanvraag("/groepsfoto/kerst-2026/foto/onbekend"), omg)).status, 404);
 });
 
 /* ---------------- status en beeld ---------------- */

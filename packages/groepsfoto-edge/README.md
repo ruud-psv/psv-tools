@@ -11,7 +11,9 @@ PSV Tools (bijv. `kerst-2026`):
 
 | Route | Wat |
 |---|---|
-| `POST maak` | body `{ selfie, toestemming: true, positie?, kleding?, turnstile }` → `{ ticket }` |
+| `GET fotos` | `{ actief, fotos: [{ id, label, breedte, hoogte }] }`: de foto's waaruit de fan kiest |
+| `GET foto/<id>` | het voorbeeld van een foto (640px JPEG); ophalen met `fetch()` |
+| `POST maak` | body `{ selfie, toestemming: true, foto?, turnstile }` → `{ ticket }`; zonder `foto` de eerste |
 | `GET status/<ticket>` | `{ status: "bezig" \| "klaar" \| "mislukt", melding? }`; om de ~1,5 s opvragen |
 | `GET beeld/<ticket>` | het beeld; ophalen met `fetch()` (niet als `<img src>`: zonder `Origin`-header weigert het script) en daarna als blob tonen of op een canvas zetten |
 
@@ -101,7 +103,8 @@ De widget is een **embed** voor een bestaande Playable-pagina: alleen het
 formulier en de kaart, zonder kop, achtergrond of footer, en met een korte
 privacytekst bij het toestemmingsvinkje.
 
-Wat de widget doet: een selfie **alleen met de camera** (geen upload van
+Wat de widget doet: eerst **een foto kiezen** uit de foto's van de campagne
+(alleen zichtbaar bij meer dan één foto), dan een selfie **alleen met de camera** (geen upload van
 bestaande foto's), met een ovaal kader in een 3:4-beeld. Wat in beeld is wordt
 de selfie: tot 960×1280 als JPEG (de widget vraagt de camera om 1920 pixels), zonder metadata. De knop "Maak foto" werkt pas na ruim een seconde, als de camera is ingeregeld. De camera gaat uit na de foto en
 als de pagina uit beeld gaat. Daarna kleding kiezen,

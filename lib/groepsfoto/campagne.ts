@@ -21,6 +21,8 @@ import {
   type Positie,
 } from "./index";
 
+export type { Kleding, Positie };
+
 /* ------------------------------------------------------------------ */
 /* De campagne zoals PSV Tools hem bewaart                             */
 /* ------------------------------------------------------------------ */
@@ -39,19 +41,32 @@ export interface Publicatie {
   door: string;
   /** Het pad van de config op Bunny, ter controle. */
   configPad: string;
-  /** Het pad van de basisfoto op Bunny, om hem later weg te kunnen halen. */
-  basisfotoPad: string;
+  /** Alle beelden die bij deze publicatie op Bunny zijn gezet, om ze later weg te kunnen halen. */
+  paden: string[];
 }
+
+/** Een foto waaruit de fan kan kiezen. */
+export interface CampagneFoto {
+  /** Id van de basisfoto in de bibliotheek. */
+  id: string;
+  /** Eigen prompt. Leeg: de standaardprompt uit `bouwPrompt()`, die de hints van de foto volgt. */
+  prompt?: string;
+}
+
+export const MAX_FOTOS = 3;
+export const MAX_PROMPT = 4000;
 
 export interface Campagne {
   /** Vaste sleutel, ook in de adressen op Bunny: `kerst-2026`. */
   slug: string;
   naam: string;
-  basisfotoId: string;
+  /** Eén tot drie foto's, in de volgorde waarin de fan ze ziet. */
+  fotos: CampagneFoto[];
   /** `owner/name` of `owner/name:versie`. */
   model: string;
-  posities: Positie[];
-  kleding: Kleding[];
+  /** Voor de standaardprompt: welke speler en welke kleding. */
+  positie: Positie;
+  kleding: Kleding;
   limieten: CampagneLimieten;
   /** Pagina's die het script mogen aanroepen. */
   origins: string[];
@@ -67,7 +82,7 @@ export interface Campagne {
 /** Wat je in het formulier instelt; de rest vult PSV Tools zelf. */
 export type CampagneInvoer = Pick<
   Campagne,
-  "slug" | "naam" | "basisfotoId" | "model" | "posities" | "kleding" | "limieten" | "origins"
+  "slug" | "naam" | "fotos" | "model" | "positie" | "kleding" | "limieten" | "origins"
 >;
 
 export const STANDAARD_ORIGINS = ["https://club.psv.nl", "https://appv2.leadfamly.com"];
@@ -131,18 +146,24 @@ export function valideerCampagne(ruw: unknown): { campagne: CampagneInvoer } | {
   const naam = typeof r.naam === "string" ? r.naam.replace(/\s+/g, " ").trim().slice(0, 80) : "";
   if (!naam) return { fout: "Geef de campagne een naam." };
 
-  if (typeof r.basisfotoId !== "string" || !r.basisfotoId) return { fout: "Kies een foto." };
+  const ruweFotos = Array.isArray(r.fotos) ? (r.fotos as unknown[]) : [];
+  const fotos: CampagneFoto[] = [];
+  for (const ruweFoto of ruweFotos) {
+    const f = (ruweFoto ?? {}) as Record<string, unknown>;
+    if (typeof f.id !== "string" || !f.id || fotos.some((x) => x.id === f.id)) continue;
+    const prompt = typeof f.prompt === "string" ? f.prompt.trim() : "";
+    if (prompt.length > MAX_PROMPT) return { fout: `Een prompt mag hooguit ${MAX_PROMPT} tekens zijn.` };
+    fotos.push(prompt ? { id: f.id, prompt } : { id: f.id });
+  }
+  if (fotos.length === 0) return { fout: "Kies minstens één foto." };
+  if (fotos.length > MAX_FOTOS) return { fout: `Kies hooguit ${MAX_FOTOS} foto's.` };
+
   if (typeof r.model !== "string" || !r.model.trim()) return { fout: "Kies een model." };
 
-  const posities = Array.isArray(r.posities)
-    ? POSITIES.map((p) => p.waarde).filter((w) => (r.posities as unknown[]).includes(w))
-    : [];
-  if (posities.length === 0) return { fout: "Kies minstens één positie." };
-
-  const kleding = Array.isArray(r.kleding)
-    ? KLEDING.map((k) => k.waarde).filter((w) => (r.kleding as unknown[]).includes(w))
-    : [];
-  if (kleding.length === 0) return { fout: "Kies minstens één soort kleding." };
+  const positie = POSITIES.find((p) => p.waarde === r.positie)?.waarde;
+  if (!positie) return { fout: "Kies welke speler vervangen wordt." };
+  const kleding = KLEDING.find((k) => k.waarde === r.kleding)?.waarde;
+  if (!kleding) return { fout: "Kies de kleding." };
 
   const ruweLimieten = (r.limieten ?? {}) as Record<string, unknown>;
   const limieten = { ...STANDAARD_LIMIETEN };
@@ -169,14 +190,57 @@ export function valideerCampagne(ruw: unknown): { campagne: CampagneInvoer } | {
     campagne: {
       slug: r.slug,
       naam,
-      basisfotoId: r.basisfotoId,
+      fotos,
       model: r.model.trim(),
-      posities,
+      positie,
       kleding,
       limieten,
       origins: origins.slice(0, 10),
     },
   };
+}
+
+/**
+ * Zet een bewaarde campagne om naar de huidige vorm. Campagnes van vóór de
+ * keuze uit meerdere foto's hadden één `basisfotoId` en lijsten met posities
+ * en kleding; de eerste daarvan was wat de fan kreeg.
+ */
+export function normaliseerCampagne(invoer: Campagne): Campagne {
+  const ruw = invoer as unknown as {
+    basisfotoId?: string;
+    posities?: Positie[];
+    kleding?: Kleding | Kleding[];
+    gepubliceerd?: Publicatie & { basisfotoPad?: string };
+  };
+  const c = { ...invoer } as Campagne & Record<string, unknown>;
+  if (!Array.isArray(c.fotos)) c.fotos = ruw.basisfotoId ? [{ id: ruw.basisfotoId }] : [];
+  if (!c.positie) c.positie = ruw.posities?.[0] ?? "automatisch";
+  if (Array.isArray(ruw.kleding)) c.kleding = ruw.kleding[0] ?? "passend";
+  if (!c.kleding) c.kleding = "passend";
+  if (ruw.gepubliceerd && !Array.isArray(ruw.gepubliceerd.paden)) {
+    c.gepubliceerd = {
+      op: ruw.gepubliceerd.op,
+      door: ruw.gepubliceerd.door,
+      configPad: ruw.gepubliceerd.configPad,
+      paden: ruw.gepubliceerd.basisfotoPad ? [ruw.gepubliceerd.basisfotoPad] : [],
+    };
+  }
+  delete c.basisfotoId;
+  delete c.posities;
+  return c;
+}
+
+/** De prompt die een foto krijgt zonder eigen prompt. */
+export function standaardPrompt(
+  instellingen: Pick<Campagne, "positie" | "kleding">,
+  basisfoto: Pick<Basisfoto, "plaatsingshint" | "kleding">
+): string {
+  return bouwPrompt({
+    positie: instellingen.positie,
+    kleding: instellingen.kleding,
+    plaatsingshint: basisfoto.plaatsingshint,
+    groepskleding: basisfoto.kleding,
+  });
 }
 
 /** Heeft de campagne wijzigingen die nog niet op Bunny staan? */
@@ -192,20 +256,16 @@ export function heeftOngepubliceerdeWijzigingen(campagne: Campagne): boolean {
 export const bunnyPaden = {
   map: (slug: string) => `campagnes/${slug}/`,
   config: (slug: string) => `campagnes/${slug}/config.json`,
-  basisfoto: (slug: string, extensie: string) => `campagnes/${slug}/basisfoto.${extensie}`,
+  foto: (slug: string, id: string, extensie: string) => `campagnes/${slug}/fotos/${id}.${extensie}`,
+  voorbeeld: (slug: string, id: string) => `campagnes/${slug}/fotos/${id}-voorbeeld.jpg`,
 };
-
-/** De sleutel van een prompt: `<positie>|<kleding>`. */
-export function promptSleutel(positie: Positie, kleding: Kleding): string {
-  return `${positie}|${kleding}`;
-}
 
 /**
  * Wat het script op Bunny leest. Bewust zonder e-mailadressen en zonder iets
  * wat het script niet nodig heeft.
  */
 export interface CampagneConfig {
-  schema: 1;
+  schema: 2;
   campagne: string;
   actief: boolean;
   gepubliceerdOp: string;
@@ -217,66 +277,62 @@ export interface CampagneConfig {
     promptVeld: string;
     referentieVeld: string;
     referentieIsLijst: boolean;
-    /** Velden die bij elke generatie gelijk zijn (verhouding, formaat, aantal). */
-    vasteInvoer: Record<string, unknown>;
   };
-  /** In deze volgorde naar het model: eerst de basisfoto, dan de selfie. */
-  basisfoto: { pad: string; contentType: string; breedte: number; hoogte: number };
-  keuzes: { posities: Positie[]; kleding: Kleding[] };
-  /** Eén prompt per toegestane combinatie, sleutel `<positie>|<kleding>`. */
-  prompts: Record<string, string>;
+  /** De foto's waaruit de fan kiest, in deze volgorde. */
+  fotos: ConfigFoto[];
   limieten: CampagneLimieten;
   origins: string[];
   label: string;
 }
 
+export interface ConfigFoto {
+  id: string;
+  /** Alt-tekst in de widget. */
+  label: string;
+  /** In deze volgorde naar het model: eerst deze foto, dan de selfie. */
+  pad: string;
+  contentType: string;
+  breedte: number;
+  hoogte: number;
+  /** Klein JPEG-voorbeeld voor de keuze in de widget. */
+  voorbeeld: string;
+  prompt: string;
+  /** Velden die bij elke generatie met deze foto gelijk zijn (verhouding, formaat, aantal). */
+  vasteInvoer: Record<string, unknown>;
+}
+
+export interface ConfigFotoArgs {
+  basisfoto: Basisfoto;
+  pad: string;
+  contentType: string;
+  voorbeeld: string;
+  prompt: string;
+}
+
 export interface ConfigArgs {
   campagne: Campagne;
-  basisfoto: Basisfoto;
+  fotos: ConfigFotoArgs[];
   profiel: ModelProfiel;
-  /** Pad van de basisfoto op Bunny. */
-  basisfotoPad: string;
-  contentType: string;
   nu: string;
 }
 
 /**
  * Bouwt de config met dezelfde onderdelen als `POST /api/groepsfoto`: de
- * prompt uit `bouwPrompt()`, de velden uit `bouwInput()`, en
- * `match_input_image` als het model dat kent. Zo maakt de campagne precies
- * dezelfde foto als de interne tool, zonder vrij tekstveld.
+ * velden uit `bouwInput()`, en `match_input_image` als het model dat kent. De
+ * prompt per foto is de eigen prompt, of anders de standaardprompt. Zo maakt de
+ * campagne dezelfde foto als de interne tool, zonder vrij tekstveld voor fans.
  */
-export function bouwConfig({ campagne, basisfoto, profiel, basisfotoPad, contentType, nu }: ConfigArgs): CampagneConfig {
+export function bouwConfig({ campagne, fotos, profiel, nu }: ConfigArgs): CampagneConfig {
   if (!profiel.referentieVeld || !profiel.referentieIsLijst) {
     throw new Error("Dit model neemt geen twee beelden mee; kies een ander model.");
   }
+  if (fotos.length === 0) throw new Error("De campagne heeft geen foto's.");
 
   const promptVeld = profiel.promptVeld ?? "prompt";
-  const vasteInvoer = bouwInput(profiel, {
-    prompt: "",
-    referenties: ["basisfoto", "selfie"],
-    verhouding: `${basisfoto.breedte}:${basisfoto.hoogte}`,
-  });
-  delete vasteInvoer[promptVeld];
-  delete vasteInvoer[profiel.referentieVeld];
-  if (profiel.verhoudingVeld && profiel.verhoudingOpties.includes("match_input_image")) {
-    vasteInvoer[profiel.verhoudingVeld] = "match_input_image";
-  }
-
-  const prompts: Record<string, string> = {};
-  for (const positie of campagne.posities) {
-    for (const kleding of campagne.kleding) {
-      prompts[promptSleutel(positie, kleding)] = bouwPrompt({
-        positie,
-        kleding,
-        plaatsingshint: basisfoto.plaatsingshint,
-        groepskleding: basisfoto.kleding,
-      });
-    }
-  }
+  const referentieVeld = profiel.referentieVeld;
 
   return {
-    schema: 1,
+    schema: 2,
     campagne: campagne.slug,
     actief: campagne.actief,
     gepubliceerdOp: nu,
@@ -284,13 +340,32 @@ export function bouwConfig({ campagne, basisfoto, profiel, basisfotoPad, content
       pad: profiel.versie ? "/predictions" : `/models/${profiel.id}/predictions`,
       versie: profiel.versie,
       promptVeld,
-      referentieVeld: profiel.referentieVeld,
+      referentieVeld,
       referentieIsLijst: true,
-      vasteInvoer,
     },
-    basisfoto: { pad: basisfotoPad, contentType, breedte: basisfoto.breedte, hoogte: basisfoto.hoogte },
-    keuzes: { posities: [...campagne.posities], kleding: [...campagne.kleding] },
-    prompts,
+    fotos: fotos.map((f) => {
+      const vasteInvoer = bouwInput(profiel, {
+        prompt: "",
+        referenties: ["basisfoto", "selfie"],
+        verhouding: `${f.basisfoto.breedte}:${f.basisfoto.hoogte}`,
+      });
+      delete vasteInvoer[promptVeld];
+      delete vasteInvoer[referentieVeld];
+      if (profiel.verhoudingVeld && profiel.verhoudingOpties.includes("match_input_image")) {
+        vasteInvoer[profiel.verhoudingVeld] = "match_input_image";
+      }
+      return {
+        id: f.basisfoto.id,
+        label: f.basisfoto.label,
+        pad: f.pad,
+        contentType: f.contentType,
+        breedte: f.basisfoto.breedte,
+        hoogte: f.basisfoto.hoogte,
+        voorbeeld: f.voorbeeld,
+        prompt: f.prompt,
+        vasteInvoer,
+      };
+    }),
     limieten: { ...campagne.limieten },
     origins: [...campagne.origins],
     label: AI_LABEL,
