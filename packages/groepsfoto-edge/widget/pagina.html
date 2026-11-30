@@ -62,6 +62,14 @@
           <span class="psvk-gf-spinner" aria-hidden="true"></span>
           <p id="psvk-gf-busy-text">Je kaart wordt gemaakt…</p>
         </div>
+        <div class="psvk-gf-error" id="psvk-gf-error" role="alert" hidden>
+          <p class="psvk-gf-error-titel">Dat lukte niet</p>
+          <p class="psvk-gf-error-tekst" id="psvk-gf-error-tekst"></p>
+          <div class="psvk-gf-actions">
+            <button type="button" class="psvk-btn psvk-btn-primary psvk-btn-flat" id="psvk-gf-retry">Probeer opnieuw</button>
+            <button type="button" class="psvk-btn psvk-btn-light psvk-btn-flat" id="psvk-gf-newselfie">Nieuwe selfie</button>
+          </div>
+        </div>
         <canvas id="psvk-gf-canvas" hidden></canvas>
       </div>
       <div class="psvk-gf-actions" id="psvk-gf-done" hidden>

@@ -101,7 +101,7 @@ var PSVK_GF = {
 
   function leesFout(res) {
     return res.json().catch(function () { return {}; }).then(function (b) {
-      throw { melding: (b && b.melding) || 'Er ging iets mis. Probeer het opnieuw.' };
+      throw { melding: (b && b.melding) || 'Er ging iets mis. Probeer het opnieuw.', code: b && b.code };
     });
   }
 
@@ -264,7 +264,11 @@ var PSVK_GF = {
         widget = ts.render(vak, {
           sitekey: PSVK_GF.turnstileSiteKey,
           language: 'nl',
-          callback: function (t) { token = t; werkKnopBij(); },
+          callback: function (t) {
+            token = t;
+            werkKnopBij();
+            if (wachtOpToken && !bezig) maak();
+          },
           'expired-callback': function () { token = ''; werkKnopBij(); },
           'error-callback': function () { token = ''; werkKnopBij(); }
         });
@@ -336,19 +340,67 @@ var PSVK_GF = {
     akkoord.addEventListener('change', werkKnopBij);
 
     var podium = el('psvk-gf-stage');
+    var foutVak = el('psvk-gf-error');
+    var foutTekst = el('psvk-gf-error-tekst');
+    var opnieuwProberen = el('psvk-gf-retry');
+    var nieuweSelfie = el('psvk-gf-newselfie');
     function zetFase(fase) {
       podium.classList.toggle('psvk-gf-stage-klaar', fase === 'klaar');
+      foutVak.hidden = fase !== 'fout';
       plek.hidden = fase !== 'leeg';
       bezigVak.hidden = fase !== 'bezig';
       canvas.hidden = fase !== 'klaar';
       klaarVak.hidden = fase !== 'klaar';
     }
 
+    /* Fouten waarbij opnieuw proberen nu niet helpt. */
+    var NIET_OPNIEUW = ['vol', 'te-vaak', 'gesloten', 'onbekend', 'herkomst'];
+    var wachtOpToken = false;
+
+    function inBeeld(element) {
+      var r = element.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > (window.innerHeight || document.documentElement.clientHeight)) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function toonFout(err) {
+      var code = err && err.code;
+      foutTekst.textContent = (err && err.melding) || 'Er ging iets mis bij het maken van je kaart. Probeer het opnieuw.';
+      opnieuwProberen.hidden = NIET_OPNIEUW.indexOf(code) >= 0;
+      opnieuwProberen.disabled = false;
+      opnieuwProberen.textContent = 'Probeer opnieuw';
+      nieuweSelfie.hidden = NIET_OPNIEUW.indexOf(code) >= 0;
+      zetFase('fout');
+      inBeeld(podium);
+    }
+
+    /* Opnieuw met dezelfde selfie en foto. Turnstile geeft per poging een
+       nieuw token; is dat er nog niet, dan start het zodra het binnen is. */
+    opnieuwProberen.addEventListener('click', function () {
+      if (bezig || !selfie) return;
+      if (token) { maak(); return; }
+      wachtOpToken = true;
+      opnieuwProberen.disabled = true;
+      opnieuwProberen.textContent = 'Even wachten…';
+    });
+
+    nieuweSelfie.addEventListener('click', function () {
+      zetFase('leeg');
+      selfie = null;
+      selfieVak.hidden = true;
+      werkKnopBij();
+      startCamera();
+      cameraVak.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
     function maak() {
+      wachtOpToken = false;
       bezig = true;
       werkKnopBij();
       toon('');
       zetFase('bezig');
+      inBeeld(podium);
       bezigTekst.textContent = 'Je kaart wordt gemaakt…';
       var gebruiktToken = token;
       var fotoVanKaart = gekozenFoto;
@@ -371,7 +423,7 @@ var PSVK_GF = {
             return res.ok ? res.json() : leesFout(res);
           }).then(function (s) {
             if (s.status === 'klaar') return b.ticket;
-            if (s.status === 'mislukt') throw { melding: s.melding };
+            if (s.status === 'mislukt') throw { melding: s.melding, code: s.code || 'mislukt' };
             return wacht(PSVK_GF.pollMs).then(peil);
           });
         }
@@ -395,8 +447,7 @@ var PSVK_GF = {
           }));
         });
       }).catch(function (err) {
-        zetFase('leeg');
-        toon((err && err.melding) || 'Er ging iets mis. Probeer het opnieuw.');
+        toonFout(err);
       }).then(function () {
         bezig = false;
         zetTurnstile();

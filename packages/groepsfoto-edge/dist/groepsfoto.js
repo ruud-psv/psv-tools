@@ -83,7 +83,8 @@ var MELDING = {
   keuze: "Deze foto bestaat niet (meer). Ververs de pagina en kies opnieuw.",
   storing: "Er ging iets mis bij het maken van je kaart. Probeer het over een paar minuten opnieuw.",
   ticket: "Deze kaart is niet (meer) te vinden. Maak een nieuwe.",
-  geweigerd: "Met deze foto lukte het niet. Probeer een andere selfie: alleen jij in beeld, recht naar de camera.",
+  geweigerd: "Met deze selfie lukte het helaas niet. Dat gebeurt soms. Probeer het opnieuw, of maak een nieuwe selfie: alleen jij in beeld, recht in de camera en met goed licht.",
+  mislukt: "Er ging iets mis bij het maken van je kaart. Probeer het opnieuw.",
   verlopen: "Deze kaart is niet meer beschikbaar. Maak een nieuwe."
 };
 var cache = /* @__PURE__ */ new Map();
@@ -195,7 +196,7 @@ function isReplicateBeeld(ruw) {
   }
 }
 function isWeigering(fout2) {
-  return /safety|nsfw|sensitive|flagged|blocked|refus|policy|moderation/i.test(fout2 ?? "");
+  return /safety|nsfw|sensitive|flagged|blocked|refus|policy|moderation|\bE005\b/i.test(fout2 ?? "");
 }
 async function controleerTurnstile(token, ip, omg) {
   if (typeof token !== "string" || !token || token.length > 4096) return false;
@@ -275,11 +276,11 @@ async function status(ticket, config, origin, omg) {
   try {
     const v = await replicate(omg, `/predictions/${encodeURIComponent(inhoud.p)}`);
     if (v.status === "succeeded") {
-      return eersteAfbeelding(v.output) ? json({ status: "klaar" }, 200, origin) : json({ status: "mislukt", melding: MELDING.storing }, 200, origin);
+      return eersteAfbeelding(v.output) ? json({ status: "klaar" }, 200, origin) : json({ status: "mislukt", code: "mislukt", melding: MELDING.mislukt }, 200, origin);
     }
     if (v.status === "failed" || v.status === "canceled") {
       omg.log?.("Generatie mislukt", config.campagne, v.error);
-      return json({ status: "mislukt", melding: isWeigering(v.error) ? MELDING.geweigerd : MELDING.storing }, 200, origin);
+      return isWeigering(v.error) ? json({ status: "mislukt", code: "geweigerd", melding: MELDING.geweigerd }, 200, origin) : json({ status: "mislukt", code: "mislukt", melding: MELDING.mislukt }, 200, origin);
     }
     return json({ status: "bezig" }, 200, origin);
   } catch (err) {

@@ -198,6 +198,32 @@
   #psvk-app .psvk-gf-spinner { animation-duration: 3s; }
 }
 
+/* Foutmelding in het vak van de kaart, met opnieuw proberen. */
+#psvk-app .psvk-gf-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 24px;
+  text-align: center;
+}
+#psvk-app .psvk-gf-error-titel {
+  margin: 0;
+  font-family: var(--psvk-display);
+  font-size: var(--psvk-size-sub);
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--psvk-white);
+}
+#psvk-app .psvk-gf-error-tekst {
+  margin: 0;
+  max-width: 420px;
+  font-size: var(--psvk-size-small);
+  line-height: 1.5;
+  color: var(--psvk-white);
+}
+#psvk-app .psvk-gf-error .psvk-gf-actions { justify-content: center; margin-top: 4px; }
+
 #psvk-app #psvk-gf-canvas { display: block; width: 100%; height: auto; }
 /* Met een kaart: het vak past zich aan de kaart aan, zonder zwarte randen. */
 #psvk-app .psvk-gf-stage.psvk-gf-stage-klaar { min-height: 0; display: block; background: transparent; }

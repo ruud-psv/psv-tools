@@ -87,7 +87,9 @@ const MELDING = {
   keuze: "Deze foto bestaat niet (meer). Ververs de pagina en kies opnieuw.",
   storing: "Er ging iets mis bij het maken van je kaart. Probeer het over een paar minuten opnieuw.",
   ticket: "Deze kaart is niet (meer) te vinden. Maak een nieuwe.",
-  geweigerd: "Met deze foto lukte het niet. Probeer een andere selfie: alleen jij in beeld, recht naar de camera.",
+  geweigerd:
+    "Met deze selfie lukte het helaas niet. Dat gebeurt soms. Probeer het opnieuw, of maak een nieuwe selfie: alleen jij in beeld, recht in de camera en met goed licht.",
+  mislukt: "Er ging iets mis bij het maken van je kaart. Probeer het opnieuw.",
   verlopen: "Deze kaart is niet meer beschikbaar. Maak een nieuwe.",
 } as const;
 
@@ -246,7 +248,7 @@ function isReplicateBeeld(ruw: string): boolean {
 
 /** Een weigering door het veiligheidsfilter van het model, of een andere fout? */
 function isWeigering(fout: string | null | undefined): boolean {
-  return /safety|nsfw|sensitive|flagged|blocked|refus|policy|moderation/i.test(fout ?? "");
+  return /safety|nsfw|sensitive|flagged|blocked|refus|policy|moderation|\bE005\b/i.test(fout ?? "");
 }
 
 async function controleerTurnstile(token: unknown, ip: string, omg: Omgeving): Promise<boolean> {
@@ -348,11 +350,15 @@ async function status(ticket: string, config: CampagneConfig, origin: string, om
     if (v.status === "succeeded") {
       return eersteAfbeelding(v.output)
         ? json({ status: "klaar" }, 200, origin)
-        : json({ status: "mislukt", melding: MELDING.storing }, 200, origin);
+        : json({ status: "mislukt", code: "mislukt", melding: MELDING.mislukt }, 200, origin);
     }
     if (v.status === "failed" || v.status === "canceled") {
       omg.log?.("Generatie mislukt", config.campagne, v.error);
-      return json({ status: "mislukt", melding: isWeigering(v.error) ? MELDING.geweigerd : MELDING.storing }, 200, origin);
+      // Een weigering door het filter van het model, of een andere fout (zoals
+      // E006 / MAX_TOKENS). Allebei: opnieuw proberen kan helpen.
+      return isWeigering(v.error)
+        ? json({ status: "mislukt", code: "geweigerd", melding: MELDING.geweigerd }, 200, origin)
+        : json({ status: "mislukt", code: "mislukt", melding: MELDING.mislukt }, 200, origin);
     }
     return json({ status: "bezig" }, 200, origin);
   } catch (err) {

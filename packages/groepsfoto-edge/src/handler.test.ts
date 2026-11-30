@@ -316,10 +316,24 @@ test("status: bezig, klaar en mislukt (met een vriendelijke melding bij een weig
   assert.deepEqual(JSON.parse(tekst), { status: "klaar" });
   assert.doesNotMatch(tekst, /replicate/);
 
-  voorspelling = { status: "failed", error: "Output flagged as sensitive (E005)" };
-  const mislukt = (await (await verwerk(aanvraag(pad), omg)).json()) as { status: string; melding: string };
-  assert.equal(mislukt.status, "mislukt");
-  assert.match(mislukt.melding, /andere selfie/);
+  voorspelling = {
+    status: "failed",
+    error: "ModelError: The input or output was flagged as sensitive. Please try again with different inputs. (E005) (uIJ6l3ruRD): Generation stopped (finishReason=IMAGE_SAFETY).",
+  };
+  const geweigerd = (await (await verwerk(aanvraag(pad), omg)).json()) as { status: string; code: string; melding: string };
+  assert.equal(geweigerd.status, "mislukt");
+  assert.equal(geweigerd.code, "geweigerd");
+  assert.match(geweigerd.melding, /nieuwe selfie/);
+  assert.doesNotMatch(geweigerd.melding, /sensitive|E005/);
+
+  voorspelling = {
+    status: "failed",
+    error: "ModelError: The input was invalid. Please try again with different inputs. (E006) (uIJ6l3ruRD): Generation stopped (finishReason=MAX_TOKENS).",
+  };
+  const fout = (await (await verwerk(aanvraag(pad), omg)).json()) as { status: string; code: string; melding: string };
+  assert.equal(fout.code, "mislukt");
+  assert.match(fout.melding, /Probeer het opnieuw/);
+  assert.doesNotMatch(fout.melding, /invalid|E006|MAX_TOKENS/);
 });
 
 test("tickets: nagemaakt, verlopen of van een andere campagne → 404", async () => {
