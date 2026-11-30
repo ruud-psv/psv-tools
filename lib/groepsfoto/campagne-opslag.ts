@@ -159,7 +159,11 @@ export async function bewaarCampagne(
     throw new Error(`Er zijn al ${MAX_CAMPAGNES} campagnes. Verwijder er eerst een.`);
   }
   for (const foto of invoer.fotos) {
-    if (!(await vindBasisfoto(foto.id))) throw new Error("Een gekozen foto staat niet (meer) in de bibliotheek.");
+    if (!(await vindBasisfoto(foto.id))) {
+      throw new Error(
+        "Een gekozen foto staat niet (meer) in de bibliotheek. Sluit het formulier, open de campagne opnieuw en kies de foto's opnieuw."
+      );
+    }
   }
   if (!parseerModelId(invoer.model)) throw new Error("Ongeldig model.");
 

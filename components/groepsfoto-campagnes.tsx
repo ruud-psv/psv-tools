@@ -96,10 +96,12 @@ function formulierVan(c: Campagne, basisfotos: Basisfoto[]): Formulier {
     slugAangepast: true,
     slug: c.slug,
     naam: c.naam,
-    fotos: c.fotos.map((f) => {
+    // Een foto die niet meer in de bibliotheek staat, kan niet worden gepubliceerd: weglaten.
+    fotos: c.fotos.flatMap((f) => {
       const b = basisfotos.find((x) => x.id === f.id);
-      const standaard = b ? standaardPrompt(c, b) : "";
-      return { id: f.id, prompt: f.prompt ?? standaard, aangepast: !!f.prompt && f.prompt !== standaard };
+      if (!b) return [];
+      const standaard = standaardPrompt(c, b);
+      return [{ id: f.id, prompt: f.prompt ?? standaard, aangepast: !!f.prompt && f.prompt !== standaard }];
     }),
     model: c.model,
     positie: c.positie,
@@ -139,6 +141,8 @@ export function GroepsfotoCampagnes() {
   const [formulier, setFormulier] = useState<Formulier | null>(null);
   const [opslaanBezig, setOpslaanBezig] = useState(false);
   const [formulierFout, setFormulierFout] = useState("");
+  /** Melding bovenaan het formulier, bijvoorbeeld als er een foto is weggehaald. */
+  const [formulierMelding, setFormulierMelding] = useState("");
 
   /** De slug van de campagne waar een actie op loopt. */
   const [actie, setActie] = useState<string | null>(null);
@@ -282,6 +286,7 @@ export function GroepsfotoCampagnes() {
               onClick={() => {
                 setFormulier(leegFormulier(basisfotos));
                 setFormulierFout("");
+                setFormulierMelding("");
               }}
               disabled={basisfotos.length === 0}
             >
@@ -314,6 +319,8 @@ export function GroepsfotoCampagnes() {
               <X className="h-4 w-4" />
             </button>
           </div>
+
+          {formulierMelding && <p className="rounded-md bg-warning-bg p-3 text-sm text-warning">{formulierMelding}</p>}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -389,8 +396,8 @@ export function GroepsfotoCampagnes() {
               </select>
             </div>
             <p className="text-xs text-muted-foreground sm:col-span-2">
-              Deze twee bepalen de standaardprompt. Een prompt die je hieronder zelf aanpast, verandert daar niet meer
-              door.
+              Deze twee bepalen de automatische prompt per foto. Een prompt die je hieronder zelf aanpast, verandert
+              daar niet meer door.
             </p>
           </div>
 
@@ -441,6 +448,12 @@ export function GroepsfotoCampagnes() {
               Klik om een foto toe te voegen of weg te halen; de nummers zijn de volgorde op de pagina. Met één foto
               ziet de fan geen keuze.
             </p>
+            <p className="text-xs text-muted-foreground">
+              <strong>Automatische prompt:</strong> PSV Tools maakt de prompt zelf, uit de speler en kleding hierboven
+              en de hints bij de foto (tabblad Maken). Verander je die, dan verandert de prompt mee.{" "}
+              <strong>Eigen prompt:</strong> je hebt de tekst zelf aangepast; die blijft zoals hij is, tot je op
+              &quot;Automatische prompt terugzetten&quot; klikt.
+            </p>
           </div>
 
           {formulier.fotos.map((foto, i) => {
@@ -458,9 +471,9 @@ export function GroepsfotoCampagnes() {
                     {b ? `: ${b.label}` : ""}
                   </p>
                   {foto.aangepast ? (
-                    <Badge variant="warning">Aangepast</Badge>
+                    <Badge variant="warning">Eigen prompt</Badge>
                   ) : (
-                    <Badge variant="outline">Standaard</Badge>
+                    <Badge variant="outline">Automatische prompt</Badge>
                   )}
                 </div>
                 <Textarea
@@ -501,7 +514,7 @@ export function GroepsfotoCampagnes() {
                         )
                       }
                     >
-                      Standaard terugzetten
+                      Automatische prompt terugzetten
                     </button>
                   )}
                 </div>
@@ -600,6 +613,9 @@ export function GroepsfotoCampagnes() {
                     <Badge variant="secondary">Uit</Badge>
                   )}
                   {c.gepubliceerd && ongepubliceerd && <Badge variant="warning">Wijzigingen niet gepubliceerd</Badge>}
+                  {c.fotos.some((f) => !fotoVan(f.id)) && (
+                    <Badge variant="destructive">Foto ontbreekt in de bibliotheek</Badge>
+                  )}
                 </div>
                 <p className="text-sm text-muted-foreground">
                   Sleutel <code className="rounded bg-muted px-1">{c.slug}</code> · {c.fotos.length}{" "}
@@ -638,7 +654,13 @@ export function GroepsfotoCampagnes() {
                 variant="outline"
                 onClick={() => {
                   setFormulier(formulierVan(c, basisfotos));
+                  const weg = c.fotos.filter((f) => !fotoVan(f.id)).length;
                   setFormulierFout("");
+                  setFormulierMelding(
+                    weg
+                      ? `${weg === 1 ? "Eén foto" : `${weg} foto's`} van deze campagne ${weg === 1 ? "staat" : "staan"} niet meer in de bibliotheek en ${weg === 1 ? "is" : "zijn"} weggehaald. Kies eventueel een andere en sla op.`
+                      : ""
+                  );
                 }}
                 disabled={bezig}
               >
