@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { BRON_ATTR, MAX_BEWERK_TEKST } from "./bewerken";
 import {
   AANWIJZER_JS,
   leesAanwijzing,
@@ -18,6 +19,7 @@ const AANWIJZING = {
   niveaus: ["section.psvk-section.psvk-red", "div.psvk-wrap", "h1.psvk-hero-title"],
   niveau: 2,
   wijzer: [1, 0, 0],
+  deel: 0,
 };
 
 test("leesSelectie: alleen pad, tekst en html, ingekort", () => {
@@ -42,6 +44,9 @@ test("leesSelectie: niets bruikbaars geeft null", () => {
 test("leesAanwijzing: niveaus, niveau en wijzer moeten kloppen", () => {
   assert.deepEqual(leesAanwijzing(AANWIJZING), AANWIJZING);
   assert.deepEqual(leesAanwijzing({ ...AANWIJZING, niveau: 0 })?.niveau, 0);
+  assert.equal(leesAanwijzing({ ...AANWIJZING, deel: 1 })?.deel, 1);
+  assert.equal(leesAanwijzing({ ...AANWIJZING, deel: undefined })?.deel, 0, "oude meldingen: blok 1");
+  assert.equal(leesAanwijzing({ ...AANWIJZING, deel: -2 })?.deel, 0);
   assert.equal(leesAanwijzing({ ...AANWIJZING, niveau: 3 }), null);
   assert.equal(leesAanwijzing({ ...AANWIJZING, niveau: -1 }), null);
   assert.equal(leesAanwijzing({ ...AANWIJZING, wijzer: [1, 0] }), null);
@@ -75,4 +80,7 @@ test("AANWIJZER_JS: leesbaar, en veilig in een inline script", () => {
   // De grenzen in het script zijn dezelfde als die van de server.
   assert.ok(AANWIJZER_JS.includes(`.slice(0, ${MAX_TEKST})`));
   assert.ok(AANWIJZER_JS.includes(`.slice(0, ${MAX_SELECTIE_HTML})`));
+  assert.ok(AANWIJZER_JS.includes(`tekst.slice(0, ${MAX_BEWERK_TEKST})`));
+  // De nummers van de bewerkstand gaan niet mee naar Claude.
+  assert.ok(AANWIJZER_JS.includes(`.replace(/ ${BRON_ATTR}=`));
 });

@@ -5,6 +5,7 @@ import {
   Building2,
   ClipboardCheck,
   Database,
+  Earth,
   FileText,
   Globe,
   Headset,
@@ -21,6 +22,7 @@ import {
   Plug,
   Users,
   ShoppingBag,
+  Target,
   Ticket,
   type LucideIcon,
 } from "lucide-react";
@@ -193,6 +195,14 @@ export const insightTools: ToolEntry[] = [
     href: "/dashboard/fandesk",
     icon: Headset,
   },
+  {
+    name: "TLD overzicht",
+    title: "Domeinen op psv.<tld> bekijken",
+    description:
+      "Wat er draait op psv.nl, psv.com, psv.co.uk en alle andere topleveldomeinen, met screenshots, om namaak en phishing te zien.",
+    href: "/dashboard/tld-overzicht",
+    icon: Earth,
+  },
 ];
 
 /**
@@ -206,4 +216,5 @@ export const betaTools: Pick<ToolEntry, "name" | "href" | "icon">[] = [
   { name: "Groepsfoto", href: "/dashboard/groepsfoto", icon: Users },
   { name: "Contact Filter Import", href: "/dashboard/contact-filter-import", icon: ListFilter },
   { name: "Playable loader (test)", href: "/dashboard/playable-loader", icon: Plug },
+  { name: "Active & Engaged Fans", href: "/dashboard/fans", icon: Target },
 ];

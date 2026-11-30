@@ -45,6 +45,14 @@ import {
   type FetchWindow,
   type PaidConnector,
 } from "./types";
+import {
+  CREATIVE_VELDEN,
+  metPostTekst,
+  normaliseerCreative,
+  postZonderTekst,
+  type CreativeDetails,
+  type MetaCreativeRaw,
+} from "@/lib/meta-ads/creative";
 
 const GRAPH_HOST = "https://graph.facebook.com";
 const DEFAULT_API_VERSION = "v21.0";
@@ -815,6 +823,19 @@ function failureMessage(error: unknown, signal?: AbortSignal): string {
 
 /* ------------------------------------------------------- creatives -- */
 
+/** Alleen bestanden van Meta zelf (fbcdn of facebook.com) ophalen of doorgeven. */
+export function isMetaCdnUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return (
+      protocol === "https:" &&
+      (hostname.endsWith(".fbcdn.net") || hostname === "facebook.com" || hostname.endsWith(".facebook.com"))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Graph-ID's zijn cijfers; alles anders hoort niet in een URL-pad naar Meta. */
 export function isMetaId(value: string): boolean {
   return /^\d{1,30}$/.test(value);
@@ -909,6 +930,127 @@ export async function fetchMetaAdPreview(
     width: Number.isFinite(width) && width > 0 ? width : 320,
     height: Number.isFinite(height) && height > 0 ? height : 560,
   };
+}
+
+export interface MetaVideo {
+  /** Tijdelijke URL van het videobestand bij Meta (fbcdn), een paar uur geldig. */
+  source: string;
+  /** Tijdelijke URL van een stilstaand beeld. */
+  picture: string | null;
+  /** Lengte in seconden. */
+  length: number | null;
+}
+
+type VideoNode = { id?: string; source?: string; picture?: string; length?: number };
+
+/**
+ * Het videobestand achter video `n` (vanaf 0) van één advertentie. Eerst de
+ * video zelf; mag het token die niet lezen (video's van een pagina vragen
+ * paginarechten), dan de videobibliotheek van het advertentieaccount, waar
+ * `ads_read` genoeg is. `null` als de advertentie geen video `n` heeft of
+ * Meta geen bestand geeft.
+ *
+ * Alleen video's uit de creative van een advertentie in dit account: wie de
+ * route aanroept, kan zo geen willekeurige video-ID's opvragen.
+ */
+export async function fetchMetaVideo(adId: string, n: number): Promise<MetaVideo | null> {
+  const config = getConfig();
+  const ad = await graphGet<{ creative?: MetaCreativeRaw }>(config, adId, { fields: CREATIVE_VELDEN });
+  const video = normaliseerCreative(ad.creative).videoLijst[n];
+  if (!video) return null;
+
+  const pogingen: (() => Promise<VideoNode | undefined>)[] = [
+    () => graphGet<VideoNode>(config, video.id, { fields: "source,picture,length" }),
+    async () => {
+      const body = await graphGet<{ data?: VideoNode[] }>(config, `${config.accountPath}/advideos`, {
+        fields: "id,source,picture,length",
+        filtering: JSON.stringify([{ field: "id", operator: "IN", value: [video.id] }]),
+      });
+      return body.data?.find((v) => v.id === video.id);
+    },
+  ];
+  for (const poging of pogingen) {
+    try {
+      const node = await poging();
+      if (node?.source?.startsWith("https://")) {
+        return {
+          source: node.source,
+          picture: node.picture?.startsWith("https://") ? node.picture : video.poster,
+          length: typeof node.length === "number" ? node.length : null,
+        };
+      }
+    } catch (error) {
+      console.error(`[paid-ads] meta video ${video.id} van advertentie ${adId} niet opgehaald`, error);
+    }
+  }
+  return null;
+}
+
+/** Zoveel posts tegelijk opvragen voor advertenties die op een bestaande post draaien. */
+const POST_CONCURRENCY = 4;
+
+/**
+ * De copy en opbouw van de creatives van een rij advertenties, per
+ * advertentie-ID. Advertenties die Meta niet (meer) kent ontbreken in het
+ * resultaat. Draait een advertentie op een bestaande post zonder eigen tekst,
+ * dan komt de tekst uit de post; lukt dat niet, dan blijft hij leeg.
+ */
+export async function fetchMetaCreativeDetails(
+  adIds: string[],
+  signal?: AbortSignal
+): Promise<Map<string, CreativeDetails>> {
+  const ads = await fetchMetaAdCreatives(adIds, signal);
+  return new Map([...ads].map(([id, ad]) => [id, ad.details]));
+}
+
+/** Een advertentie met zijn naam, campagne en creative. */
+export interface MetaAdCreative {
+  id: string;
+  naam: string | null;
+  campagne: string | null;
+  details: CreativeDetails;
+}
+
+/** Als `fetchMetaCreativeDetails`, met de naam en campagne van de advertentie erbij. */
+export async function fetchMetaAdCreatives(
+  adIds: string[],
+  signal?: AbortSignal
+): Promise<Map<string, MetaAdCreative>> {
+  const config = getConfig();
+  const ids = [...new Set(adIds.filter(isMetaId))];
+  const ads = new Map<string, MetaAdCreative>();
+  if (ids.length === 0) return ads;
+
+  const { nodes, error } = await fetchFromAccount<{
+    name?: string;
+    campaign?: { name?: string };
+    creative?: MetaCreativeRaw;
+  }>(config, "ads", ids, `name,campaign{name},${CREATIVE_VELDEN}`, signal);
+  if (error) console.error("[paid-ads] meta creatives deels niet opgehaald", error);
+  const out = new Map<string, CreativeDetails>();
+  for (const [id, node] of nodes) {
+    out.set(id, normaliseerCreative(node.creative));
+    ads.set(id, { id, naam: node.name ?? null, campagne: node.campaign?.name ?? null, details: out.get(id)! });
+  }
+
+  const zonderTekst = [...out].flatMap(([id, d]) => {
+    const post = postZonderTekst(d);
+    return post ? [{ id, post }] : [];
+  });
+  for (let i = 0; i < zonderTekst.length; i += POST_CONCURRENCY) {
+    await Promise.all(
+      zonderTekst.slice(i, i + POST_CONCURRENCY).map(async ({ id, post }) => {
+        try {
+          const body = await graphGet<{ message?: string }>(config, post, { fields: "message" });
+          const ad = ads.get(id)!;
+          ads.set(id, { ...ad, details: metPostTekst(ad.details, body.message) });
+        } catch (err) {
+          console.error(`[paid-ads] meta post ${post} van advertentie ${id} niet opgehaald`, err);
+        }
+      })
+    );
+  }
+  return ads;
 }
 
 /**

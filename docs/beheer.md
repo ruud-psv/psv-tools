@@ -60,6 +60,35 @@ het geheugen; een wijziging is dus binnen een halve minuut overal actief, ook
 voor wie al is ingelogd. Is de opslag even onbereikbaar, dan wordt de laatst
 bekende lijst gebruikt.
 
+# Assistent
+
+Het tabblad Assistent laat zien welke tools de assistent heeft, en daar beheer
+je de vaardigheden.
+
+**Tools.** Alle tools op één plek: de eigen tools van PSV Tools (data van de
+pagina's, Paid Ads creatives, stukken, vaardigheid lezen) en die van de
+MCP-servers, met de pagina die bepaalt wie de tool krijgt en of hij aan staat.
+De eigen tools worden uit de code opgebouwd, dus de lijst loopt nooit achter.
+Aan- en uitzetten kan alleen bij MCP-tools, in het tabblad MCP Servers.
+
+**Vaardigheden.** Instructies van het team voor een soort vraag, zoals een
+campagne-evaluatie of copy beoordelen. Net als skills in Claude: het model ziet
+bij elke vraag alleen de naam en het veld "Wanneer", en leest de instructies
+met de tool `vaardigheid_lezen` als een vraag erbij past. Schrijf "Wanneer"
+dus zo dat duidelijk is bij welke vragen hij hoort. Een vaardigheid kan voor
+iedereen met de assistent gelden, of alleen voor wie bepaalde pagina's mag
+zien. Een wijziging is binnen een halve minuut actief. Instructies gaan voor
+op de algemene werkwijze van de assistent, maar niet op de regels over data
+en bronnen.
+
+| Onderdeel | Bestand |
+|---|---|
+| Vaardigheden: regels, prompt en tool | `lib/assistent/vaardigheden.ts` (met tests) |
+| Opslag (Vercel Blob, `beheer/assistent-vaardigheden.json`) | `lib/assistent/vaardigheden-store.ts` |
+| Het overzicht van de tools | `lib/assistent/catalogus.ts` (met tests) |
+| Beheer-API (alleen admins) | `app/api/beheer/assistent/route.ts` |
+| Het tabblad | `components/assistent-beheer.tsx` |
+
 # MCP Servers
 
 Een MCP-server geeft de assistent extra tools, rechtstreeks van een leverancier
@@ -162,6 +191,7 @@ GET-verzoeken naar de Graph API: aanmaken of wijzigen kan hij niet.
 |---|---|
 | `rapport` | Insights op account-, campagne-, advertentieset- of advertentieniveau: het model kiest zelf de velden, de periode, per dag/week/maand, de uitsplitsing (leeftijd, geslacht, plaatsing, land) en filters op naam of id. Acties (`actions`) per soort. Met dezelfde attributie als Ads Manager. |
 | `campagnes` | De campagnes, advertentiesets of advertenties met status, doel, budget en looptijd; ook om een naam of id te vinden. |
+| `creatives` | De copy van advertenties (hoofdtekst, kop, beschrijving, knop, link) en de opbouw: afbeelding, video, carrousel met de tekst per kaart, of Advantage+ met alle varianten. Draait een advertentie op een bestaande post, dan komt de tekst uit de post. Op id of op naam. |
 
 | Onderdeel | Bestand |
 |---|---|
@@ -169,6 +199,7 @@ GET-verzoeken naar de Graph API: aanmaken of wijzigen kan hij niet.
 | Token, sessies en foutantwoorden (gedeeld met Google Analytics) | `lib/mcp/servers/http.ts` (met tests) |
 | De tools | `lib/mcp/servers/meta-ads.ts` (met tests) |
 | Parameters voor Meta en tekst voor het model | `lib/meta-ads/rapport.ts` (met tests) |
+| De creative in één vorm (ook voor het Paid Ads-dashboard) | `lib/meta-ads/creative.ts` (met tests) |
 | De Graph-client (alleen GET) | `lib/meta-ads/client.ts` (met tests) |
 
 ### Aanzetten
@@ -179,7 +210,7 @@ GET-verzoeken naar de Graph API: aanmaken of wijzigen kan hij niet.
 2. Verwijder in Beheer > MCP Servers een eerdere server met het id `metaads`
    (bijvoorbeeld die naar `mcp.facebook.com`).
 3. Klik bij **Ingebouwd: Meta Ads** op **Invullen**, en dan op **Opslaan**.
-4. Klik **Verbinding testen** en zet `rapport` en `campagnes` aan.
+4. Klik **Verbinding testen** en zet `rapport`, `campagnes` en `creatives` aan.
 5. Vraag in de assistent bijvoorbeeld: "Welke 5 campagnes hadden de afgelopen
    7 dagen de meeste linkkliks, en wat was de CPC?" Alleen wie Paid Ads mag
    zien, krijgt deze tools.
@@ -353,7 +384,9 @@ Tabblad op `/dashboard/beheer?tab=crons` (`components/cron-beheer.tsx`, API
     die gaat verder waar hij was.
   - **Opnieuw beginnen** (alleen de verkoop) start een nieuwe doorloop (`?restart=1`). Kan
     alleen als er geen run bezig is: stop hem eerst.
-- **Overige crons** (wachtlijst, PSV Play, Asana-automaat): alleen het schema.
+- **Overige crons** (wachtlijst, PSV Play, Active & Engaged Fans, Asana-automaat): alleen het
+  schema. Active & Engaged Fans heeft een knop **Nu bijwerken** op de eigen pagina
+  (`docs/fans.md`).
 
 Status zonder te starten kan ook via de routes zelf: `/api/ringside/ingest?status=1` en
 `/api/ringside/stoelen?status=1`.
