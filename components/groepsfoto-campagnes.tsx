@@ -30,7 +30,7 @@ import {
   STANDAARD_ORIGINS,
   type Campagne,
   type CampagneInvoer,
-  type CampagneLimieten,
+  type LimietSleutel,
 } from "@/lib/groepsfoto/campagne";
 
 function fotoUrl(pad: string): string {
@@ -65,7 +65,7 @@ interface Formulier {
   model: string;
   positie: Positie;
   kleding: Kleding;
-  limieten: Record<keyof CampagneLimieten, string>;
+  limieten: Record<LimietSleutel, string>;
   origins: string;
 }
 
@@ -82,7 +82,6 @@ function leegFormulier(basisfotos: Basisfoto[]): Formulier {
     positie: "automatisch",
     kleding: "passend",
     limieten: {
-      perIpPerUur: String(STANDAARD_LIMIETEN.perIpPerUur),
       perDag: String(STANDAARD_LIMIETEN.perDag),
       perAccount: String(STANDAARD_LIMIETEN.perAccount),
     },
@@ -107,7 +106,6 @@ function formulierVan(c: Campagne, basisfotos: Basisfoto[]): Formulier {
     positie: c.positie,
     kleding: c.kleding,
     limieten: {
-      perIpPerUur: String(c.limieten.perIpPerUur),
       perDag: String(c.limieten.perDag),
       perAccount: String(c.limieten.perAccount),
     },
@@ -189,7 +187,6 @@ export function GroepsfotoCampagnes() {
       positie: formulier.positie,
       kleding: formulier.kleding,
       limieten: {
-        perIpPerUur: Number(formulier.limieten.perIpPerUur),
         perDag: Number(formulier.limieten.perDag),
         perAccount: Number(formulier.limieten.perAccount),
       },
@@ -532,8 +529,8 @@ export function GroepsfotoCampagnes() {
 
           <div className="space-y-2">
             <p className="font-heading text-sm uppercase tracking-wide">Limieten</p>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {(Object.keys(LIMIET_GRENZEN) as (keyof CampagneLimieten)[]).map((sleutel) => (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(Object.keys(LIMIET_GRENZEN) as LimietSleutel[]).map((sleutel) => (
                 <div key={sleutel} className="space-y-1">
                   <Label htmlFor={`limiet-${sleutel}`} className="text-xs">
                     {LIMIET_GRENZEN[sleutel].label}
@@ -554,8 +551,10 @@ export function GroepsfotoCampagnes() {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              Een foto kost ongeveer $0,04 (Nano Banana). De limiet per account werkt pas als de controle van het
-              Mijn PSV-token er is. Zet in Replicate ook een bestedingslimiet op de sleutel van de campagnes.
+              Een foto kost ongeveer $0,04 (Nano Banana). Er is geen limiet per IP-adres: fans achter dezelfde
+              provider of wifi delen een adres. Per fan geldt in de widget een maximum per sessie; het aantal
+              sessies stel je in Playable in. De limiet per account werkt pas als de controle van het Mijn PSV-token
+              er is. Zet in Replicate ook een bestedingslimiet op de sleutel van de campagnes.
             </p>
           </div>
 
@@ -621,7 +620,7 @@ export function GroepsfotoCampagnes() {
                   Sleutel <code className="rounded bg-muted px-1">{c.slug}</code> · {c.fotos.length}{" "}
                   {c.fotos.length === 1 ? "foto" : "foto's"}
                   {c.fotos.some((f) => f.prompt) ? " (eigen prompt)" : ""} · {c.model} · max. {c.limieten.perDag}{" "}
-                  per dag, {c.limieten.perIpPerUur} per IP per uur
+                  per dag
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {c.gepubliceerd

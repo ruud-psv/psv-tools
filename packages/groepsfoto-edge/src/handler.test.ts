@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import type { CampagneConfig } from "../../../lib/groepsfoto/campagne.ts";
 import { leegCache, verwerk, type Omgeving } from "./handler.ts";
-import { GeheugenLimiet, opslagDagTeller, tellerPad, dagVan } from "./limieten.ts";
+import { opslagDagTeller, tellerPad, dagVan } from "./limieten.ts";
 import type { Opslag } from "./opslag.ts";
 import { maakTicket, maakTicketSleutel } from "./ticket.ts";
 
@@ -39,7 +39,7 @@ function config(extra: Partial<CampagneConfig> = {}): CampagneConfig {
       referentieIsLijst: true,
     },
     fotos: [foto("boom", "PROMPT BOOM"), foto("bus", "PROMPT BUS")],
-    limieten: { perIpPerUur: 5, perDag: 100, perAccount: 3 },
+    limieten: { perDag: 100, perAccount: 3 },
     origins: [ORIGIN],
     label: "Gemaakt met AI",
     ...extra,
@@ -79,7 +79,6 @@ async function omgeving(extra: Partial<Omgeving> = {}): Promise<Omgeving> {
   return {
     opslag: o,
     dagTeller: opslagDagTeller(o),
-    ipLimiet: new GeheugenLimiet(),
     ticketSleutel: await maakTicketSleutel(SLEUTEL),
     replicateToken: "r8_geheim",
     turnstileSecret: "ts_geheim",
@@ -208,7 +207,7 @@ test("maken: Turnstile afgekeurd → 403, geen Replicate en geen telling", async
 });
 
 test("maken: dagplafond bereikt → 429", async () => {
-  bestanden.set("campagnes/kerst-2026/config.json", JSON.stringify(config({ limieten: { perIpPerUur: 5, perDag: 1, perAccount: 3 } })));
+  bestanden.set("campagnes/kerst-2026/config.json", JSON.stringify(config({ limieten: { perDag: 1, perAccount: 3 } })));
   const omg = await omgeving();
   assert.equal((await verwerk(maak({}, { ip: "198.51.100.1" }), omg)).status, 200);
   const res = await verwerk(maak({}, { ip: "198.51.100.2" }), omg);
@@ -216,13 +215,10 @@ test("maken: dagplafond bereikt → 429", async () => {
   assert.equal(((await res.json()) as { code: string }).code, "vol");
 });
 
-test("maken: te vaak vanaf één IP → 429", async () => {
+test("maken: geen limiet per IP, ook niet als een oude config er nog een heeft", async () => {
   bestanden.set("campagnes/kerst-2026/config.json", JSON.stringify(config({ limieten: { perIpPerUur: 1, perDag: 100, perAccount: 3 } })));
   const omg = await omgeving();
-  assert.equal((await verwerk(maak(), omg)).status, 200);
-  const res = await verwerk(maak(), omg);
-  assert.equal(res.status, 429);
-  assert.equal(((await res.json()) as { code: string }).code, "te-vaak");
+  for (let i = 0; i < 5; i++) assert.equal((await verwerk(maak(), omg)).status, 200);
 });
 
 test("maken: campagne uit → 503 gesloten, maar status van een lopende kaart werkt nog", async () => {
@@ -334,6 +330,16 @@ test("status: bezig, klaar en mislukt (met een vriendelijke melding bij een weig
   assert.equal(fout.code, "mislukt");
   assert.match(fout.melding, /Probeer het opnieuw/);
   assert.doesNotMatch(fout.melding, /invalid|E006|MAX_TOKENS/);
+});
+
+test("status: een tijdelijke fout bij Replicate (zoals een rate limit) telt als nog bezig", async () => {
+  const omg = await omgeving();
+  const echt = omg.fetch;
+  omg.fetch = async (input, init) =>
+    String(input).includes("/predictions/") ? new Response("Too Many Requests", { status: 429 }) : echt(input, init);
+  const res = await verwerk(aanvraag(`/groepsfoto/kerst-2026/status/${await ticketVoor(omg)}`), omg);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: "bezig" });
 });
 
 test("tickets: nagemaakt, verlopen of van een andere campagne → 404", async () => {

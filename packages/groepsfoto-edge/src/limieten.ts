@@ -1,15 +1,13 @@
 /**
- * Limieten. Twee soorten, met elk hun beperking:
+ * Het dagplafond van de hele campagne: een teller in de privé opslag. Bunny
+ * Storage kan niet atomair ophogen; twee gelijktijdige aanvragen kunnen
+ * dezelfde stand lezen, dus de teller kan iets te laag uitvallen. Voor een
+ * dagplafond is dat acceptabel: de harde grens is de bestedingslimiet op de
+ * Replicate-sleutel.
  *
- * - **Per dag** (de hele campagne): een teller in de privé opslag. Bunny
- *   Storage kan niet atomair ophogen; twee gelijktijdige aanvragen kunnen
- *   dezelfde stand lezen, dus de teller kan iets te laag uitvallen. Voor een
- *   dagplafond is dat acceptabel: de harde grens is de bestedingslimiet op de
- *   Replicate-sleutel.
- * - **Per IP per uur**: in het geheugen van één instantie van het script. Bunny
- *   draait meerdere instanties, dus dit remt één script vanaf één adres af,
- *   maar is geen harde grens. Zet daarvoor ook een rate limit-regel in Bunny
- *   Shield op dit pad.
+ * Er is bewust geen limiet per IP-adres: fans achter dezelfde provider of wifi
+ * delen een adres en blokkeerden elkaar. Per fan geldt een maximum per sessie
+ * in de widget, en het aantal sessies stelt Playable in.
  */
 
 import type { Opslag } from "./opslag.ts";
@@ -49,26 +47,4 @@ export function opslagDagTeller(opslag: Opslag): DagTeller {
       return true;
     },
   };
-}
-
-const UUR = 60 * 60 * 1000;
-
-/** Best-effort limiet per sleutel (IP) per uur, in het geheugen. */
-export class GeheugenLimiet {
-  private tijden = new Map<string, number[]>();
-
-  probeer(sleutel: string, max: number, nu: number): boolean {
-    const recent = (this.tijden.get(sleutel) ?? []).filter((t) => nu - t < UUR);
-    if (recent.length >= max) {
-      this.tijden.set(sleutel, recent);
-      return false;
-    }
-    recent.push(nu);
-    this.tijden.set(sleutel, recent);
-    // Houd het geheugen klein: af en toe oude sleutels opruimen.
-    if (this.tijden.size > 10_000) {
-      for (const [k, v] of this.tijden) if (!v.some((t) => nu - t < UUR)) this.tijden.delete(k);
-    }
-    return true;
-  }
 }

@@ -339,3 +339,18 @@ als iemand de widget omzeilt.
   foto.
 - Campagnes van vóór deze wijziging (één `basisfotoId`, lijsten met posities en
   kleding) zet PSV Tools bij het lezen om (`normaliseerCampagne()`).
+
+## 15. Livegang: belasting, sessies en overlay
+
+- **Geen limiet per IP-adres meer.** Fans achter dezelfde provider (CGNAT) of
+  wifi delen een adres en blokkeerden elkaar. Het veld is weg uit PSV Tools; het
+  script negeert hem ook in oude configs.
+- **Maximum per sessie** in de widget (`maxPerSessie`, standaard 5); het aantal
+  sessies stelt Playable in, samen bijvoorbeeld 20 kaarten per fan.
+- **Pollen:** eerst om de 1,5 s, na 10 s om de 3 s. Bij 100 fans tegelijk
+  halveert dat het aantal statusvragen naar Replicate. Een tijdelijke fout
+  (rate limit, netwerk) is geen mislukte kaart: het script geeft dan `bezig` en
+  de widget vraagt het opnieuw, tot de maximale wachttijd van 3 minuten.
+- **Overlay:** een PNG-kader met AI-label van de pull zone komt over de kaart;
+  de kaart krijgt de afmetingen van de overlay. Daarvoor moet de pull zone
+  CORS-headers geven voor PNG (zie de README van het script).

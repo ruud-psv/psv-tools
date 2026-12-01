@@ -75,7 +75,6 @@ var MELDING = {
   onbekend: "Deze actie bestaat niet.",
   gesloten: "Deze actie is gesloten. Bedankt voor je interesse!",
   vol: "Vandaag zijn er al heel veel kaarten gemaakt. Probeer het morgen opnieuw.",
-  teVaak: "Je hebt het afgelopen uur al een paar kaarten gemaakt. Probeer het later opnieuw.",
   robot: "We konden niet bevestigen dat je geen robot bent. Ververs de pagina en probeer het opnieuw.",
   selfie: "Upload eerst een selfie (jpg, png of webp).",
   teGroot: "Deze foto is te groot. Probeer een kleinere foto.",
@@ -240,9 +239,6 @@ async function maak(req, config, origin, omg) {
   const ip = ipVan(req, omg.ipHeader);
   if (!await controleerTurnstile(body.turnstile, ip, omg)) return fout("robot", MELDING.robot, 403, origin);
   const nu = omg.nu();
-  if (ip && !omg.ipLimiet.probeer(`${config.campagne}|${ip}`, config.limieten.perIpPerUur, nu)) {
-    return fout("te-vaak", MELDING.teVaak, 429, origin);
-  }
   try {
     if (!await omg.dagTeller.reserveer(config.campagne, config.limieten.perDag, nu)) {
       return fout("vol", MELDING.vol, 429, origin);
@@ -284,8 +280,8 @@ async function status(ticket, config, origin, omg) {
     }
     return json({ status: "bezig" }, 200, origin);
   } catch (err) {
-    omg.log?.("Status mislukt", config.campagne, err);
-    return fout("storing", MELDING.storing, 502, origin);
+    omg.log?.("Status opvragen mislukt, opnieuw bij de volgende vraag", config.campagne, err);
+    return json({ status: "bezig" }, 200, origin);
   }
 }
 async function beeld(ticket, config, origin, omg) {
@@ -401,23 +397,6 @@ function opslagDagTeller(opslag) {
     }
   };
 }
-var UUR = 60 * 60 * 1e3;
-var GeheugenLimiet = class {
-  tijden = /* @__PURE__ */ new Map();
-  probeer(sleutel, max, nu) {
-    const recent = (this.tijden.get(sleutel) ?? []).filter((t) => nu - t < UUR);
-    if (recent.length >= max) {
-      this.tijden.set(sleutel, recent);
-      return false;
-    }
-    recent.push(nu);
-    this.tijden.set(sleutel, recent);
-    if (this.tijden.size > 1e4) {
-      for (const [k, v] of this.tijden) if (!v.some((t) => nu - t < UUR)) this.tijden.delete(k);
-    }
-    return true;
-  }
-};
 
 // packages/groepsfoto-edge/src/opslag.ts
 function bunnyOpslag(opties) {
@@ -471,7 +450,6 @@ async function bouwOmgeving() {
   return {
     opslag,
     dagTeller: opslagDagTeller(opslag),
-    ipLimiet: new GeheugenLimiet(),
     ticketSleutel: await maakTicketSleutel(verplicht("TICKET_SLEUTEL")),
     replicateToken: verplicht("REPLICATE_API_TOKEN"),
     turnstileSecret: verplicht("TURNSTILE_SECRET"),

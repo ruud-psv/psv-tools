@@ -17,14 +17,13 @@
  */
 
 import type { CampagneConfig, ConfigFoto } from "../../../lib/groepsfoto/campagne.ts";
-import { GeheugenLimiet, type DagTeller } from "./limieten.ts";
+import type { DagTeller } from "./limieten.ts";
 import type { Opslag } from "./opslag.ts";
 import { leesTicket, maakTicket, TICKET_GELDIG_MS } from "./ticket.ts";
 
 export interface Omgeving {
   opslag: Opslag;
   dagTeller: DagTeller;
-  ipLimiet: GeheugenLimiet;
   ticketSleutel: CryptoKey;
   replicateToken: string;
   turnstileSecret: string;
@@ -79,7 +78,6 @@ const MELDING = {
   onbekend: "Deze actie bestaat niet.",
   gesloten: "Deze actie is gesloten. Bedankt voor je interesse!",
   vol: "Vandaag zijn er al heel veel kaarten gemaakt. Probeer het morgen opnieuw.",
-  teVaak: "Je hebt het afgelopen uur al een paar kaarten gemaakt. Probeer het later opnieuw.",
   robot: "We konden niet bevestigen dat je geen robot bent. Ververs de pagina en probeer het opnieuw.",
   selfie: "Upload eerst een selfie (jpg, png of webp).",
   teGroot: "Deze foto is te groot. Probeer een kleinere foto.",
@@ -306,9 +304,6 @@ async function maak(req: Request, config: CampagneConfig, origin: string, omg: O
   if (!(await controleerTurnstile(body.turnstile, ip, omg))) return fout("robot", MELDING.robot, 403, origin);
 
   const nu = omg.nu();
-  if (ip && !omg.ipLimiet.probeer(`${config.campagne}|${ip}`, config.limieten.perIpPerUur, nu)) {
-    return fout("te-vaak", MELDING.teVaak, 429, origin);
-  }
 
   try {
     // Pas na alle controles telt een poging mee voor het dagplafond.
@@ -362,8 +357,10 @@ async function status(ticket: string, config: CampagneConfig, origin: string, om
     }
     return json({ status: "bezig" }, 200, origin);
   } catch (err) {
-    omg.log?.("Status mislukt", config.campagne, err);
-    return fout("storing", MELDING.storing, 502, origin);
+    // Een tijdelijke fout bij Replicate (drukte, rate limit, netwerk) is geen
+    // mislukte kaart: de widget vraagt het zo opnieuw, tot zijn maximale wachttijd.
+    omg.log?.("Status opvragen mislukt, opnieuw bij de volgende vraag", config.campagne, err);
+    return json({ status: "bezig" }, 200, origin);
   }
 }
 

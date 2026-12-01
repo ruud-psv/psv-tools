@@ -115,6 +115,7 @@ test("normaliseerCampagne: een campagne met één basisfoto en lijsten wordt omg
     basisfotoId: "m1abc-x1y2z",
     posities: ["vooraan", "links"],
     kleding: ["shirt", "passend"],
+    limieten: { perIpPerUur: 5, perDag: 1500, perAccount: 3 },
     gepubliceerd: { op: "x", door: "y", configPad: "c", basisfotoPad: "campagnes/kerst-2026/basisfoto.jpg" },
   } as unknown as Campagne;
   const nieuw = normaliseerCampagne(oud) as Campagne & Record<string, unknown>;
@@ -123,11 +124,15 @@ test("normaliseerCampagne: een campagne met één basisfoto en lijsten wordt omg
   assert.equal(nieuw.kleding, "shirt");
   assert.deepEqual(nieuw.gepubliceerd?.paden, ["campagnes/kerst-2026/basisfoto.jpg"]);
   assert.equal("basisfotoId" in nieuw, false);
+  assert.equal("perIpPerUur" in nieuw.limieten, false);
 });
 
 test("valideerCampagne: limieten buiten de grenzen worden geweigerd", () => {
   assert.ok("fout" in valideerCampagne({ ...GELDIG, limieten: { ...STANDAARD_LIMIETEN, perDag: 1_000_000 } }));
-  assert.ok("fout" in valideerCampagne({ ...GELDIG, limieten: { ...STANDAARD_LIMIETEN, perIpPerUur: 0 } }));
+  // De limiet per IP-adres is vervallen: hij wordt genegeerd en niet bewaard.
+  const zonderIp = valideerCampagne({ ...GELDIG, limieten: { ...STANDAARD_LIMIETEN, perIpPerUur: 0 } });
+  assert.ok("campagne" in zonderIp);
+  assert.equal("perIpPerUur" in zonderIp.campagne.limieten, false);
   assert.ok("fout" in valideerCampagne({ ...GELDIG, limieten: { ...STANDAARD_LIMIETEN, perAccount: 2.5 } }));
 });
 

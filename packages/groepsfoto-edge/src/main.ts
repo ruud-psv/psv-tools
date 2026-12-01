@@ -7,7 +7,7 @@
 
 import * as BunnySDK from "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0";
 import { verwerk, type Omgeving } from "./handler.ts";
-import { GeheugenLimiet, opslagDagTeller } from "./limieten.ts";
+import { opslagDagTeller } from "./limieten.ts";
 import { bunnyOpslag } from "./opslag.ts";
 import { maakTicketSleutel } from "./ticket.ts";
 
@@ -35,7 +35,6 @@ async function bouwOmgeving(): Promise<Omgeving> {
   return {
     opslag,
     dagTeller: opslagDagTeller(opslag),
-    ipLimiet: new GeheugenLimiet(),
     ticketSleutel: await maakTicketSleutel(verplicht("TICKET_SLEUTEL")),
     replicateToken: verplicht("REPLICATE_API_TOKEN"),
     turnstileSecret: verplicht("TURNSTILE_SECRET"),

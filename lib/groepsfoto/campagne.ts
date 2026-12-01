@@ -28,8 +28,11 @@ export type { Kleding, Positie };
 /* ------------------------------------------------------------------ */
 
 export interface CampagneLimieten {
-  /** Generaties per IP-adres per uur. */
-  perIpPerUur: number;
+  /**
+   * Vervallen: fans achter dezelfde provider of wifi delen een IP-adres en
+   * blokkeerden elkaar. Oude campagnes kunnen hem nog hebben; niemand leest hem.
+   */
+  perIpPerUur?: number;
   /** Generaties per dag voor de hele campagne. */
   perDag: number;
   /** Generaties per Mijn PSV-account; alleen bruikbaar met tokencontrole. */
@@ -88,14 +91,14 @@ export type CampagneInvoer = Pick<
 export const STANDAARD_ORIGINS = ["https://club.psv.nl", "https://appv2.leadfamly.com"];
 
 export const STANDAARD_LIMIETEN: CampagneLimieten = {
-  perIpPerUur: 5,
   perDag: 1500,
   perAccount: 3,
 };
 
 /** Grenzen per limiet: een typfout mag niet de hele begroting openzetten. */
-export const LIMIET_GRENZEN: Record<keyof CampagneLimieten, { min: number; max: number; label: string }> = {
-  perIpPerUur: { min: 1, max: 100, label: "Per IP-adres per uur" },
+export type LimietSleutel = "perDag" | "perAccount";
+
+export const LIMIET_GRENZEN: Record<LimietSleutel, { min: number; max: number; label: string }> = {
   perDag: { min: 1, max: 50_000, label: "Per dag (hele campagne)" },
   perAccount: { min: 1, max: 50, label: "Per Mijn PSV-account" },
 };
@@ -167,7 +170,7 @@ export function valideerCampagne(ruw: unknown): { campagne: CampagneInvoer } | {
 
   const ruweLimieten = (r.limieten ?? {}) as Record<string, unknown>;
   const limieten = { ...STANDAARD_LIMIETEN };
-  for (const sleutel of Object.keys(LIMIET_GRENZEN) as (keyof CampagneLimieten)[]) {
+  for (const sleutel of Object.keys(LIMIET_GRENZEN) as LimietSleutel[]) {
     const { min, max, label } = LIMIET_GRENZEN[sleutel];
     const waarde = geheel(ruweLimieten[sleutel]);
     if (waarde === null || waarde < min || waarde > max) {
@@ -227,6 +230,10 @@ export function normaliseerCampagne(invoer: Campagne): Campagne {
   }
   delete c.basisfotoId;
   delete c.posities;
+  if (c.limieten) {
+    const { perIpPerUur: _vervallen, ...limieten } = c.limieten;
+    c.limieten = limieten;
+  }
   return c;
 }
 

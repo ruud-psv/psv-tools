@@ -18,8 +18,15 @@ PSV Tools (bijv. `kerst-2026`):
 | `GET beeld/<ticket>` | het beeld; ophalen met `fetch()` (niet als `<img src>`: zonder `Origin`-header weigert het script) en daarna als blob tonen of op een canvas zetten |
 
 Een fout is altijd `{ code, melding }`, met een melding die je zo aan de fan kunt
-tonen. Codes: `onbekend`, `herkomst`, `gesloten`, `vol`, `te-vaak`, `robot`,
-`selfie`, `te-groot`, `toestemming`, `keuze`, `ticket`, `verlopen`, `storing`.
+tonen. Codes: `onbekend`, `herkomst`, `gesloten`, `vol`, `robot`, `selfie`,
+`te-groot`, `toestemming`, `keuze`, `ticket`, `verlopen`, `storing`. Een
+mislukte kaart geeft bij `status` `{ status: "mislukt", code: "geweigerd" |
+"mislukt", melding }`. Een tijdelijke fout bij Replicate tijdens `status` (zoals
+een rate limit) geeft `{ status: "bezig" }`: de widget vraagt het dan opnieuw.
+
+Er is geen limiet per IP-adres: fans achter dezelfde provider of wifi delen een
+adres. Remmen: Turnstile, het dagplafond, het maximum per sessie in de widget,
+het aantal sessies in Playable en de bestedingslimiet in Replicate.
 
 Alleen de adressen in de config van de campagne (`origins`) krijgen
 CORS-headers. Een ticket is een uur geldig, zo lang als Replicate het beeld
@@ -66,8 +73,12 @@ aangepast zonder dat het bestand opnieuw is gebouwd.
    | `TURNSTILE_SECRET` | de geheime sleutel van de Turnstile-site (Cloudflare) |
    | `IP_HEADER` | optioneel, standaard `x-real-ip`; zie hieronder |
 
-4. **Rate limit** in Bunny Shield op `/groepsfoto/*/maak`, als harde aanvulling
-   op de limiet per IP in het script (die geldt per instantie).
+4. **CORS voor de overlay.** De widget legt een PNG-kader van
+   `psveindhoven.b-cdn.net` over de kaart. Om die op een canvas te tekenen en de
+   kaart daarna te kunnen downloaden, moet die pull zone CORS-headers geven voor
+   PNG: in Bunny bij de pull zone onder **Headers** → **Add CORS headers** aan,
+   met `png` in de lijst van extensies. Zonder CORS tekent de widget geen kader,
+   maar een eigen label "Gemaakt met AI".
 
 ## Na te gaan bij de eerste deploy
 
@@ -96,6 +107,9 @@ Bovenaan `pagina.js` staan de instellingen:
 | `script` | het adres van het Edge Script (bijv. `https://kerstkaart26-qesy7.bunny.run`), zonder `/` aan het eind |
 | `campagne` | de sleutel van de campagne in PSV Tools (tabblad Campagnes) |
 | `turnstileSiteKey` | de openbare site key van de Turnstile-widget |
+| `overlay` | het PNG-kader met AI-label over de kaart; de kaart krijgt precies de afmetingen van dit beeld |
+| `maxPerSessie` | hoeveel kaarten iemand per sessie (browsertab) mag maken; standaard 5 |
+| `pollMs`, `pollMsLater`, `pollSnelMs` | eerst om de 1,5 s kijken of de kaart klaar is, na 10 s om de 3 s |
 | `kleding` | de keuzes; moeten passen bij wat de campagne in PSV Tools toestaat |
 
 De widget is een **embed** voor een bestaande Playable-pagina: alleen het
@@ -110,7 +124,13 @@ als de pagina uit beeld gaat. Daarna
 toestemming en Turnstile, maken, wachten, en de kaart samenstellen op een
 canvas: alleen de foto, in exact de verhouding van de gekozen foto (wijkt het
 model iets af, dan wordt het midden uitgesneden), met het label "Gemaakt met AI"
-rechtsonder.
+rechtsonder. Met overlay: de foto vult het formaat van de overlay en het kader
+komt eroverheen; het eigen label vervalt dan.
+
+Het maximum per sessie telt geslaagde kaarten in `sessionStorage` (per tab,
+blijft bij herladen, weg als de tab sluit). Het is een rem voor gewone fans,
+geen beveiliging: wie het wil omzeilen, opent een nieuwe tab. De harde remmen
+zitten in het script en in Replicate.
 
 Getest in Chromium (desktop en iPhone-formaat) met een nagebootste camera,
 tegen de echte `handler.ts`, met Replicate en Turnstile nagebootst; ook de

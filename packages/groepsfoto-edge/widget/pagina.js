@@ -11,10 +11,22 @@ var PSVK_GF = {
   /* De sleutel van de campagne in PSV Tools (tabblad Campagnes). */
   campagne: 'kerstkaart-2026',
   turnstileSiteKey: '0x4AAAAAAGSEje6q0YHijq2a',
+  /* Het kader met het AI-label dat over de kaart komt. De kaart krijgt precies
+     de afmetingen van dit beeld. Bunny moet er CORS-headers op zetten (zie de
+     README); anders valt de widget terug op een eigen label. */
+  overlay: 'https://psveindhoven.b-cdn.net/kerstkaart2026/5463%2050%2B%20Mobiel%20kerstkaart%20-%20KAART%20layover.png',
+  /* Alleen als de overlay niet laadt. */
   aiLabel: 'Gemaakt met AI',
+  /* Hoeveel kaarten iemand per sessie mag maken. Hoeveel sessies iemand
+     krijgt, stel je in Playable in (bijv. 4 sessies × 5 = 20 kaarten). */
+  maxPerSessie: 5,
   /* Lange kant van de selfie; groter wordt hij niet, kleiner als de camera minder geeft. */
   selfieZijde: 1280,
+  /* Eerst vaak kijken of de kaart klaar is, daarna rustiger: zo voelt een
+     snelle kaart snel, en vragen veel fans tegelijk de helft minder. */
   pollMs: 1500,
+  pollMsLater: 3000,
+  pollSnelMs: 10000,
   maxWachtMs: 180000
 };
 
@@ -105,26 +117,57 @@ var PSVK_GF = {
     });
   }
 
-  /* De kaart is de foto zelf, in precies de verhouding van de gekozen foto,
-     met het label "Gemaakt met AI" rechtsonder. Wijkt het model iets af van
-     die verhouding, dan snijden we het midden eruit. */
-  function tekenKaart(canvas, foto, verhouding) {
+  /* Laadt de overlay één keer. Met crossOrigin, zodat het canvas daarna nog
+     als bestand te downloaden is; zonder CORS-headers geeft dit null. */
+  var overlayLaden = null;
+  function laadOverlay() {
+    if (!PSVK_GF.overlay) return Promise.resolve(null);
+    if (!overlayLaden) {
+      overlayLaden = new Promise(function (klaar) {
+        var img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function () { klaar(img); };
+        img.onerror = function () {
+          try { console.warn('[psvk] overlay laadt niet (CORS?): ' + PSVK_GF.overlay); } catch (e) {}
+          overlayLaden = null;
+          klaar(null);
+        };
+        img.src = PSVK_GF.overlay;
+      });
+    }
+    return overlayLaden;
+  }
+
+  /* De kaart: de foto vult het formaat van de overlay (het midden, als de
+     verhouding iets afwijkt) en de overlay komt eroverheen. Zonder overlay:
+     de foto in de verhouding van de gekozen foto, met een eigen AI-label. */
+  function tekenKaart(canvas, foto, verhouding, overlay) {
     var fb = foto.naturalWidth;
     var fh = foto.naturalHeight;
+    var doel = overlay ? overlay.naturalWidth / overlay.naturalHeight : verhouding || fb / fh;
     var sb = fb;
     var sh = fh;
-    if (verhouding && Math.abs(fb / fh - verhouding) > 0.005) {
-      if (fb / fh > verhouding) sb = Math.round(fh * verhouding);
-      else sh = Math.round(fb / verhouding);
+    if (Math.abs(fb / fh - doel) > 0.005) {
+      if (fb / fh > doel) sb = Math.round(fh * doel);
+      else sh = Math.round(fb / doel);
     }
-    var schaal = Math.min(1, 2048 / Math.max(sb, sh));
-    canvas.width = Math.round(sb * schaal);
-    canvas.height = Math.round(sh * schaal);
+    if (overlay) {
+      canvas.width = overlay.naturalWidth;
+      canvas.height = overlay.naturalHeight;
+    } else {
+      var schaal = Math.min(1, 2048 / Math.max(sb, sh));
+      canvas.width = Math.round(sb * schaal);
+      canvas.height = Math.round(sh * schaal);
+    }
     var b = canvas.width;
     var h = canvas.height;
     var ctx = canvas.getContext('2d');
     ctx.drawImage(foto, (fb - sb) / 2, (fh - sh) / 2, sb, sh, 0, 0, b, h);
 
+    if (overlay) {
+      ctx.drawImage(overlay, 0, 0, b, h);
+      return;
+    }
     var grootte = Math.max(12, Math.round(Math.min(b, h) * 0.028));
     ctx.font = '400 ' + grootte + 'px "PSV Sans", Arial, sans-serif';
     var lw = ctx.measureText(PSVK_GF.aiLabel).width + grootte * 1.4;
@@ -136,6 +179,20 @@ var PSVK_GF = {
     ctx.textBaseline = 'middle';
     ctx.fillText(PSVK_GF.aiLabel, b - lw - marge + grootte * 0.7, h - lh / 2 - marge);
   }
+
+  /* Aantal gemaakte kaarten in deze sessie (deze tab), per campagne. */
+  function sessieSleutel() { return 'psvk-gf-kaarten-' + PSVK_GF.campagne; }
+  function aantalInSessie() {
+    try { return Number(window.sessionStorage.getItem(sessieSleutel())) || 0; } catch (e) { return 0; }
+  }
+  var aantalZonderOpslag = 0;
+  function telKaart() {
+    aantalZonderOpslag += 1;
+    try {
+      window.sessionStorage.setItem(sessieSleutel(), String(aantalInSessie() + 1));
+    } catch (e) {}
+  }
+  function kaartenGemaakt() { return Math.max(aantalInSessie(), aantalZonderOpslag); }
 
   function start(root) {
     if (root.getAttribute('data-psvk-gf') === 'aan') return;
@@ -181,7 +238,7 @@ var PSVK_GF = {
     }
 
     function werkKnopBij() {
-      knop.disabled = bezig || gesloten || !selfie || !gekozenFoto || !akkoord.checked || !token;
+      knop.disabled = bezig || gesloten || opMaximum() || !selfie || !gekozenFoto || !akkoord.checked || !token;
     }
 
     /* Nummers voor de zichtbare stappen: zonder fotokeuze begint het bij de selfie. */
@@ -366,6 +423,7 @@ var PSVK_GF = {
 
     function toonFout(err) {
       var code = err && err.code;
+      el('psvk-gf-error').querySelector('.psvk-gf-error-titel').textContent = 'Dat lukte niet';
       foutTekst.textContent = (err && err.melding) || 'Er ging iets mis bij het maken van je kaart. Probeer het opnieuw.';
       opnieuwProberen.hidden = NIET_OPNIEUW.indexOf(code) >= 0;
       opnieuwProberen.disabled = false;
@@ -394,7 +452,32 @@ var PSVK_GF = {
       cameraVak.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
+    /* De status van een kaart. Een tijdelijke fout (netwerk, drukte) is geen
+       mislukte kaart: dan geeft dit null en kijkt de widget straks opnieuw.
+       Alleen een onbekend of verlopen ticket is definitief. */
+    function fetchStatus(ticket) {
+      return api('status/' + ticket).then(function (res) {
+        if (res.ok) return res.json();
+        if (res.status === 404) return leesFout(res);
+        return null;
+      }, function () { return null; });
+    }
+
+    function opMaximum() {
+      return PSVK_GF.maxPerSessie > 0 && kaartenGemaakt() >= PSVK_GF.maxPerSessie;
+    }
+
+    function toonMaximum() {
+      foutTekst.textContent = 'Je hebt het maximum van ' + PSVK_GF.maxPerSessie +
+        ' kaarten voor deze deelname bereikt. Download de kaarten die je wilt bewaren.';
+      opnieuwProberen.hidden = true;
+      nieuweSelfie.hidden = true;
+      zetFase('fout');
+      el('psvk-gf-error').querySelector('.psvk-gf-error-titel').textContent = 'Maximum bereikt';
+    }
+
     function maak() {
+      if (opMaximum()) { toonMaximum(); werkKnopBij(); return Promise.resolve(); }
       wachtOpToken = false;
       bezig = true;
       werkKnopBij();
@@ -418,13 +501,14 @@ var PSVK_GF = {
           if (Date.now() - begin > PSVK_GF.maxWachtMs) {
             throw { melding: 'Het duurt te lang. Probeer het over een paar minuten opnieuw.' };
           }
-          if (Date.now() - begin > 20000) bezigTekst.textContent = 'Bijna klaar…';
-          return api('status/' + b.ticket).then(function (res) {
-            return res.ok ? res.json() : leesFout(res);
-          }).then(function (s) {
-            if (s.status === 'klaar') return b.ticket;
-            if (s.status === 'mislukt') throw { melding: s.melding, code: s.code || 'mislukt' };
-            return wacht(PSVK_GF.pollMs).then(peil);
+          var verstreken = Date.now() - begin;
+          if (verstreken > 20000) bezigTekst.textContent = 'Bijna klaar…';
+          var tussenpoos = verstreken < PSVK_GF.pollSnelMs ? PSVK_GF.pollMs : PSVK_GF.pollMsLater;
+          return fetchStatus(b.ticket).then(function (s) {
+            if (s && s.status === 'klaar') return b.ticket;
+            if (s && s.status === 'mislukt') throw { melding: s.melding, code: s.code || 'mislukt' };
+            /* Nog bezig, of een tijdelijke fout: gewoon opnieuw kijken. */
+            return wacht(tussenpoos).then(peil);
           });
         }
         return wacht(PSVK_GF.pollMs).then(peil);
@@ -438,8 +522,9 @@ var PSVK_GF = {
           ? document.fonts.load('400 32px "PSV Sans"').catch(function () {})
           : Promise.resolve();
         /* Bij het beeld hoort de foto die bij het maken gekozen was. */
-        return Promise.all([laadBeeld(url), fonts]).then(function (r) {
-          tekenKaart(canvas, r[0], verhoudingen[fotoVanKaart]);
+        return Promise.all([laadBeeld(url), fonts, laadOverlay()]).then(function (r) {
+          tekenKaart(canvas, r[0], verhoudingen[fotoVanKaart], r[2]);
+          telKaart();
           URL.revokeObjectURL(url);
           zetFase('klaar');
           deel.hidden = !(navigator.canShare && window.File && navigator.canShare({
@@ -488,6 +573,7 @@ var PSVK_GF = {
     });
 
     opnieuw.addEventListener('click', function () {
+      if (opMaximum()) { toonMaximum(); return; }
       zetFase('leeg');
       toon('');
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -496,8 +582,10 @@ var PSVK_GF = {
     zetFase('leeg');
     nummer();
     laadFotos();
+    laadOverlay();
     zetTurnstile();
     werkKnopBij();
+    if (opMaximum()) toonMaximum();
   }
 
   /* De huisstijlset kan zijn psvk:ready al gestuurd hebben voordat deze code draait,
