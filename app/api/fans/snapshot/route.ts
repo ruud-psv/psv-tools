@@ -15,6 +15,9 @@ import { chainRemaining, isCronOrSession, startNextRun } from "@/lib/ringside/ch
  *   recente logindatum bewaart.
  * - **Eerste vulling**: Maileon vanaf 1 juli. Past dat niet in één run, dan
  *   start deze run zelf de volgende.
+ * - **BlueConic** leest het hele segment, en dat past niet in één run. Is het
+ *   segment niet uit voor de deadline, dan start deze run ook de volgende, die
+ *   verdergaat met de cursor van BlueConic.
  *
  * Toegang: de cron met `CRON_SECRET`, of een ingelogde gebruiker (de knop Nu
  * bijwerken op de pagina).
@@ -54,7 +57,9 @@ export async function GET(req: NextRequest) {
       nu: new Date(),
       budgetMs: BUDGET_MS,
     });
-    const mijnpsvFout = verslag.mijnpsv && "fout" in verslag.mijnpsv ? `MijnPSV: ${verslag.mijnpsv.fout}` : null;
+    const bc = verslag.mijnpsv;
+    const mijnpsvFout = bc && "fout" in bc ? `MijnPSV: ${bc.fout}` : null;
+    const mijnpsvVerder = Boolean(bc && "klaar" in bc && !bc.klaar && bc.dezeRun > 0);
     await schrijfStatus(blobOpslag, {
       runs: status.runs + 1,
       lastRunAt: new Date().toISOString(),
@@ -63,13 +68,15 @@ export async function GET(req: NextRequest) {
     });
     console.info(
       `[fans] ${verslag.vandaag}: Maileon ${verslag.maileon.dagen.length} dagen (tot ${verslag.maileon.tot ?? "–"}), ` +
-        `${verslag.maileon.klaar ? "bij" : "nog niet bij"}${mijnpsvFout ? `; ${mijnpsvFout}` : ""}`
+        `${verslag.maileon.klaar ? "bij" : "nog niet bij"}` +
+        (bc && "klaar" in bc ? `; BlueConic ${bc.gelezen} van ${bc.totaal ?? "?"} profielen${bc.klaar ? ", klaar" : ", gaat verder"}` : "") +
+        (mijnpsvFout ? `; ${mijnpsvFout}` : "")
     );
 
-    // Eerste vulling nog niet af: de volgende run starten, zolang er voortgang is.
+    // Maileon of BlueConic nog niet af: de volgende run starten, zolang er voortgang is.
+    const maileonVerder = !verslag.maileon.klaar && verslag.maileon.dagen.length > 0;
     const remaining = chainRemaining(req.nextUrl.searchParams.get("chain"), DEFAULT_CHAIN, MAX_CHAIN);
-    const chained =
-      !verslag.maileon.klaar && verslag.maileon.dagen.length > 0 && remaining > 0 ? await startNextRun(req, remaining - 1, "fans") : false;
+    const chained = (maileonVerder || mijnpsvVerder) && remaining > 0 ? await startNextRun(req, remaining - 1, "fans") : false;
 
     return NextResponse.json({ ...verslag, chained }, { headers });
   } catch (err) {

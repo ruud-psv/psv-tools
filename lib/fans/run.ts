@@ -7,7 +7,9 @@
  *    in één run, dan gaat de volgende verder waar deze stopte.
  * 2. **MijnPSV (BlueConic)**: alle profielen waarvan de meest recente
  *    SSO-login op of na de vorige keer lezen valt. Elk profiel telt in de maand
- *    van die login. Alleen de maanden waarin gelezen is, zijn compleet.
+ *    van die login. Alleen de maanden waarin gelezen is, zijn compleet. Past het
+ *    segment niet in één run, dan gaat de volgende run verder met de cursor van
+ *    BlueConic. Wat al gelezen is, telt meteen mee.
  * 3. **De stand van vandaag**: per bron het aantal fans in de maand en in het
  *    seizoen, de overlap, en het ontdubbelde totaal.
  *
@@ -21,7 +23,7 @@ import type { MaileonKlikken } from "./maileon";
 import { maakSet, normaliseerSso, overlap, voegSamen, LEGE_SET, type FanSet } from "./sets";
 import { leesHistorie, leesSet, schrijfHistorie, schrijfSet, type BronSleutel, type Opslag } from "./store";
 import { amsterdamDag, maandenTussen, maandVan, plusDagen } from "./tijd";
-import { legeHistorie, type DagStand, type Telling } from "./types";
+import { legeHistorie, type DagStand, type SegmentVoortgang, type Telling } from "./types";
 
 export interface MijnpsvProfiel {
   sso: string;
@@ -29,18 +31,40 @@ export interface MijnpsvProfiel {
   laatsteLogin: string;
 }
 
-/** BlueConic: profielen met een SSO-id en een meest recente SSO-login op of na `sinds`. */
+export interface MijnpsvDeel {
+  /** Profielen met een SSO-id en een meest recente SSO-login op of na `sinds`, uit dit deel. */
+  profielen: MijnpsvProfiel[];
+  /** Tot waar het segment nu gelezen is. */
+  voortgang: SegmentVoortgang;
+  /** Het hele segment is gelezen. */
+  klaar: boolean;
+}
+
+/** BlueConic: het segment lezen vanaf `vanaf` (of vanaf het begin), zo ver als in de run past. */
 export interface MijnpsvBron {
-  profielenSinds(sinds: string): Promise<MijnpsvProfiel[]>;
+  lees(sinds: string, vanaf: SegmentVoortgang | null): Promise<MijnpsvDeel>;
 }
 
 export class FansFout extends Error {}
+
+export interface MijnpsvVerslag {
+  sinds: string;
+  /** Profielen met een login op of na `sinds`, uit deze run. */
+  fans: number;
+  /** Profielen gelezen in deze run, en in de hele lezing tot nu toe. */
+  dezeRun: number;
+  gelezen: number;
+  /** Het aantal profielen in het segment volgens BlueConic. */
+  totaal: number | null;
+  /** Het hele segment is gelezen; anders gaat de volgende run verder. */
+  klaar: boolean;
+}
 
 export interface FansRunVerslag {
   seizoen: string;
   vandaag: string;
   maileon: { dagen: string[]; tot: string | null; klaar: boolean; endpoint: string | null };
-  mijnpsv: { gelezen: number; sinds: string } | { fout: string } | null;
+  mijnpsv: MijnpsvVerslag | { fout: string } | null;
   stand: DagStand | null;
 }
 
@@ -108,15 +132,19 @@ export async function fansRun(opties: {
     historie.mijnpsv = { maanden: [], laatste: null };
   }
 
-  // 2. MijnPSV
+  // 2. MijnPSV: het hele segment, zo nodig verdeeld over meer runs. Wat een run
+  // leest, gaat meteen de sets in: dat zijn echte logins, ook als de lezing
+  // daarna stukloopt. De lezing telt pas als klaar als het hele segment gelezen is.
   let mijnpsvVerslag: FansRunVerslag["mijnpsv"] = null;
   if (klaar && mijnpsv) {
-    const sinds = historie.mijnpsv.laatste ?? seizoen.start;
+    const lezing = historie.mijnpsv.bezig ?? null;
+    const sinds = lezing?.sinds ?? historie.mijnpsv.laatste ?? seizoen.start;
+    const begonnen = lezing?.begonnen ?? vandaag;
     try {
-      const profielen = await mijnpsv.profielenSinds(sinds);
+      const deel = await mijnpsv.lees(sinds, lezing);
       const perMaand = new Map<string, string[]>();
       const seizoenIds: string[] = [];
-      for (const p of profielen) {
+      for (const p of deel.profielen) {
         const id = normaliseerSso(p.sso);
         if (!id || p.laatsteLogin < seizoen.start || p.laatsteLogin > eind) continue;
         seizoenIds.push(id);
@@ -127,10 +155,27 @@ export async function fansRun(opties: {
       }
       await voegToe("mijnpsv", "seizoen", maakSet(seizoenIds, vandaag));
       for (const [m, ids] of perMaand) await voegToe("mijnpsv", m, maakSet(ids, vandaag));
-      historie.mijnpsv.laatste = vandaag;
-      if (!historie.mijnpsv.maanden.includes(maandVan(vandaag))) historie.mijnpsv.maanden.push(maandVan(vandaag));
-      mijnpsvVerslag = { gelezen: profielen.length, sinds };
+      if (deel.klaar) {
+        historie.mijnpsv.laatste = begonnen;
+        for (const m of new Set([maandVan(begonnen), maandVan(vandaag)])) {
+          if (!historie.mijnpsv.maanden.includes(m)) historie.mijnpsv.maanden.push(m);
+        }
+        delete historie.mijnpsv.bezig;
+      } else {
+        historie.mijnpsv.bezig = { ...deel.voortgang, sinds, begonnen };
+      }
+      mijnpsvVerslag = {
+        sinds,
+        fans: deel.profielen.length,
+        dezeRun: deel.voortgang.gelezen - (lezing?.gelezen ?? 0),
+        gelezen: deel.voortgang.gelezen,
+        totaal: deel.voortgang.totaal,
+        klaar: deel.klaar,
+      };
     } catch (err) {
+      // Na een fout begint de volgende lezing opnieuw: een cursor van een
+      // mislukte lezing is niet te vertrouwen.
+      delete historie.mijnpsv.bezig;
       mijnpsvVerslag = { fout: err instanceof Error ? err.message : String(err) };
     }
   }

@@ -75,15 +75,21 @@ Elke avond om 21.30 uur UTC (22.30 uur in de winter, 23.30 uur in de zomer):
    gelezen. De **eerste vulling** begint op 1 juli; past die niet in één run,
    dan start de run zelf de volgende (`?chain=`), tot Maileon bij is.
 2. **MijnPSV**: het hele segment, pagina voor pagina. Profielen met een meest
-   recente SSO-login op of na de vorige keer lezen tellen mee, elk in de maand
-   van die login. Alleen als Maileon bij is; BlueConic moet binnen 280 seconden
-   na de start klaar zijn.
+   recente SSO-login op of na het begin van de vorige lezing tellen mee, elk in
+   de maand van die login. Alleen als Maileon bij is. Het segment past niet in
+   één run: een pagina begint alleen als hij binnen 280 seconden na de start
+   van de run klaar zou zijn (gerekend met de traagste pagina tot nu toe). Is
+   het segment dan nog niet uit, dan start de run de volgende, en die gaat
+   verder met de cursor van BlueConic. Wat een run leest, telt meteen mee. De
+   lezing is pas klaar als het hele segment gelezen is.
 3. **De stand**: per bron het aantal fans in de maand en in het seizoen, de
    overlap en het totaal. Alleen als Maileon bij is.
 
 Bij 429 of een storing bij Maileon wacht de lezer en probeert hij het opnieuw.
 Een fout bij BlueConic laat Maileon en de vorige BlueConic-stand staan, en komt
-als laatste fout op de pagina.
+als laatste fout op de pagina. De volgende lezing begint dan weer bij het begin
+van het segment. Loopt een lezing nog, dan staat op de pagina hoeveel profielen
+er gelezen zijn.
 
 ## BlueConic
 
@@ -150,7 +156,8 @@ Vercel Blob, privé, onder `fans/`:
 
 - `status.json`: het slot, de laatste run en de laatste fout.
 - `<seizoen>/historie.json`: per dag de aantallen, en tot waar elke bron is
-  ingelezen. Alleen aantallen.
+  ingelezen. Alleen aantallen, en tijdens een BlueConic-lezing over meer runs
+  de cursor van BlueConic (geen SSO-id). Die verdwijnt als de lezing klaar is.
 - `<seizoen>/sets/<maileon|mijnpsv>/<seizoen|JJJJ-MM>.bin`: wie er in het
   seizoen of in een maand actief was, als 48-bits hash per fan in het formaat
   van de Database-tool (`lib/database/index-format.ts`, 8 bytes per fan). Er
@@ -165,9 +172,14 @@ Vercel Blob, privé, onder `fans/`:
   met contactfilter 6027 (oktober: ongeveer 24.090; juli t/m oktober: ongeveer
   70.343). Afmeldingen sinds die export geven kleine verschillen.
 - **Duur van BlueConic**: het hele segment wordt elke avond gelezen, in
-  pagina's van 10.000. Is dat te traag (BlueConic moet binnen 280 seconden na
-  de start klaar zijn), dan kan de vraag kleiner met een `refinement` op de
-  logindatum, of moet BlueConic in een eigen run.
+  pagina's van 10.000. Op 2 december 2026 was dat te veel voor één run
+  ("BlueConic lezen duurde te lang (60000 profielen gelezen)"); sindsdien
+  loopt een lezing zo nodig over meer runs. Het segment groeit tot het eind
+  van het seizoen, dus het aantal runs ook. Start de volgende run niet, dan
+  gaat de lezing de avond erna verder; dat werkt als een gemiste avond (zie
+  hieronder). Misschien kan het sneller met een `refinement` op de logindatum,
+  zodat alleen de profielen sinds de vorige keer komen; dat is nog niet
+  uitgezocht.
 - **Een gemiste avond** aan het eind van een maand kost bij BlueConic de fans
   die die laatste dag inlogden en de dag erna opnieuw. De maand staat dan als
   "niet volledig geteld".
