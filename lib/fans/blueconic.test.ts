@@ -116,8 +116,10 @@ function segmentNep() {
 
 test("token met client credentials in de body, zonder scope; profielen per cursor", async () => {
   const { doeFetch, verzoeken } = segmentNep();
-  const uit = await blueconicBron(blueconicApi(CONFIG, { doeFetch, wachttijden: [] }), CONFIG).profielenSinds("2026-11-01");
-  assert.deepEqual(uit, [
+  const deel = await blueconicBron(blueconicApi(CONFIG, { doeFetch, wachttijden: [] }), CONFIG).lees("2026-11-01", null);
+  assert.equal(deel.klaar, true);
+  assert.deepEqual([deel.voortgang.gelezen, deel.voortgang.metSso, deel.voortgang.totaal, deel.voortgang.paginas], [3, 3, 3, 2]);
+  assert.deepEqual(deel.profielen, [
     { sso: "A", laatsteLogin: "2026-11-25" },
     { sso: "C", laatsteLogin: "2026-11-26" },
   ]);
@@ -131,22 +133,53 @@ test("token met client credentials in de body, zonder scope; profielen per curso
   assert.equal(new Headers(verzoeken[1].init?.headers).get("Authorization"), "Bearer tok");
 });
 
+test("stopt voor een pagina die niet meer voor de deadline klaar is, en gaat later verder met de cursor", async () => {
+  // Een klok die bij elke pagina 40 seconden verder springt.
+  let klok = 0;
+  const { doeFetch, verzoeken } = segmentNep();
+  const traag = (async (input: URL | string, init?: RequestInit) => {
+    if (String(input).includes("/profiles")) klok += 40_000;
+    return doeFetch(input, init);
+  }) as unknown as typeof fetch;
+  const api = blueconicApi(CONFIG, { doeFetch: traag, wachttijden: [] });
+
+  // Na de eerste pagina (40 s) past er geen tweede meer voor 70 s (40 · 1,25 = 50).
+  const eerste = await blueconicBron(api, CONFIG, { deadline: () => 70_000, nu: () => klok }).lees("2026-11-01", null);
+  assert.equal(eerste.klaar, false);
+  assert.deepEqual(eerste.profielen, [{ sso: "A", laatsteLogin: "2026-11-25" }]);
+  assert.deepEqual([eerste.voortgang.cursor, eerste.voortgang.gelezen, eerste.voortgang.paginaMs], ["c2", 2, 40_000]);
+
+  // Een volgende run gaat verder waar deze stopte, met een eigen deadline.
+  const tweede = await blueconicBron(api, CONFIG, { deadline: () => klok + 60_000, nu: () => klok }).lees("2026-11-01", eerste.voortgang);
+  assert.equal(tweede.klaar, true);
+  assert.deepEqual(tweede.profielen, [{ sso: "C", laatsteLogin: "2026-11-26" }]);
+  assert.equal(tweede.voortgang.gelezen, 3);
+  assert.deepEqual(
+    verzoeken.filter((v) => v.url.pathname.endsWith("/profiles")).map((v) => v.url.searchParams.get("cursor")),
+    ["*", "c2"]
+  );
+
+  // Past ook de eerste pagina van een run niet meer, dan leest hij niets en blijft de voortgang staan.
+  const niets = await blueconicBron(api, CONFIG, { deadline: () => klok + 45_000, nu: () => klok }).lees("2026-11-01", eerste.voortgang);
+  assert.deepEqual([niets.klaar, niets.profielen.length, niets.voortgang], [false, 0, eerste.voortgang]);
+});
+
 test("nul profielen of een veel te korte lijst is een fout, geen telling", async () => {
   const leeg = nep(({ url }) => (url.pathname.endsWith("/oauth/token") ? TOKEN() : json({ totalResults: 0, profiles: [] })));
-  await assert.rejects(blueconicBron(blueconicApi(CONFIG, { doeFetch: leeg.doeFetch, wachttijden: [] }), CONFIG).profielenSinds("2026-07-01"), /0 profielen/);
+  await assert.rejects(blueconicBron(blueconicApi(CONFIG, { doeFetch: leeg.doeFetch, wachttijden: [] }), CONFIG).lees("2026-07-01", null), /0 profielen/);
 
   // BlueConic zegt 100 profielen, maar er komt er één en geen cursor.
   const kort = nep(({ url }) =>
     url.pathname.endsWith("/oauth/token") ? TOKEN() : json({ totalResults: 100, profiles: [profiel("1", "A", "2026-11-01T10:00:00Z")] })
   );
-  await assert.rejects(blueconicBron(blueconicApi(CONFIG, { doeFetch: kort.doeFetch, wachttijden: [] }), CONFIG).profielenSinds("2026-07-01"), /onvolledig/);
+  await assert.rejects(blueconicBron(blueconicApi(CONFIG, { doeFetch: kort.doeFetch, wachttijden: [] }), CONFIG).lees("2026-07-01", null), /onvolledig/);
 });
 
 test("profielen zonder SSO-id wijzen op een PII-eigenschap", async () => {
   const { doeFetch } = nep(({ url }) =>
     url.pathname.endsWith("/oauth/token") ? TOKEN() : json({ totalResults: 1, profiles: [profiel("1", null, "2026-11-01T10:00:00Z")] })
   );
-  await assert.rejects(blueconicBron(blueconicApi(CONFIG, { doeFetch, wachttijden: [] }), CONFIG).profielenSinds("2026-07-01"), /PII/);
+  await assert.rejects(blueconicBron(blueconicApi(CONFIG, { doeFetch, wachttijden: [] }), CONFIG).lees("2026-07-01", null), /PII/);
 });
 
 test("zonder eigenschap-ID's zoekt Tools ze op in /profileProperties", async () => {
@@ -158,7 +191,7 @@ test("zonder eigenschap-ID's zoekt Tools ze op in /profileProperties", async () 
     }
     return json({ totalResults: 1, profiles: [{ id: "1", properties: [{ id: "sso_id", values: ["A"] }, { id: "datum", values: ["2026-11-01T10:00:00Z"] }] }] });
   });
-  await blueconicBron(blueconicApi(zonder, { doeFetch, wachttijden: [] }), zonder).profielenSinds("2026-07-01");
+  await blueconicBron(blueconicApi(zonder, { doeFetch, wachttijden: [] }), zonder).lees("2026-07-01", null);
   const profielen = verzoeken.find((v) => v.url.pathname.endsWith("/profiles"));
   assert.deepEqual(profielen?.url.searchParams.getAll("profileProperty"), ["sso_id", "datum"]);
 });

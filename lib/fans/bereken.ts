@@ -167,6 +167,8 @@ export interface Overzicht {
     mijnpsvGekoppeld: boolean;
     /** De laatste dag waarop BlueConic gelezen is. */
     mijnpsvLaatste: string | null;
+    /** Een BlueConic-lezing die nog loopt: hoeveel profielen er gelezen zijn, van hoeveel. */
+    mijnpsvBezig: { gelezen: number; totaal: number | null } | null;
     bijgewerkt: string | null;
     laatsteDag: DagStand | null;
   };
@@ -510,6 +512,7 @@ export function maakOverzicht(opties: {
       maileonSeizoen: laatsteDag?.active.maileon ?? null,
       mijnpsvGekoppeld: opties.mijnpsvGekoppeld,
       mijnpsvLaatste: historie?.mijnpsv.laatste ?? null,
+      mijnpsvBezig: historie?.mijnpsv.bezig ? { gelezen: historie.mijnpsv.bezig.gelezen, totaal: historie.mijnpsv.bezig.totaal } : null,
       bijgewerkt: historie?.bijgewerkt ?? null,
       laatsteDag,
     },

@@ -149,7 +149,9 @@ export function FansDashboard() {
           <span>
             {!o.automatisch.mijnpsvGekoppeld
               ? "BlueConic (MijnPSV) is nog niet gekoppeld."
-              : data.status.lastError?.startsWith("MijnPSV:")
+              : o.automatisch.mijnpsvBezig && !data.status.lastError
+                ? `BlueConic (MijnPSV) wordt gelezen: ${getal(o.automatisch.mijnpsvBezig.gelezen)}${o.automatisch.mijnpsvBezig.totaal ? ` van ${getal(o.automatisch.mijnpsvBezig.totaal)}` : ""} profielen. De volgende run gaat verder.`
+                : data.status.lastError?.startsWith("MijnPSV:")
                 ? `BlueConic (MijnPSV) lezen lukte nog niet. ${data.status.lastError.replace(/^MijnPSV:\s*/, "")}`
                 : "BlueConic (MijnPSV) is ingesteld maar nog niet gelezen. Dat gebeurt bij de eerste telling nadat Maileon is bijgewerkt."}{" "}
             Tot die tijd komen de totalen uit de handmatige updates.

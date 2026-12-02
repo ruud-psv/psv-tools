@@ -8,7 +8,9 @@
  * - Token: `POST /oauth/token`, client ID en secret in de body. De rechten
  *   komen uit de applicatie; een `scope` hoort niet in de vraag.
  * - Profielen: `GET /segments/{segment}/profiles`, met `cursor` (eerst `*`,
- *   daarna `nextCursor`), `count` en `profileProperty` per eigenschap.
+ *   daarna `nextCursor`), `count` en `profileProperty` per eigenschap. Het
+ *   hele segment past niet in één run; de volgende run gaat verder met de
+ *   cursor (`blueconicBron`).
  * - Segmenten: `GET /segments` (met `profileCount`); een segment los ophalen
  *   kan niet.
  * - Eigenschappen: `GET /profileProperties`.
@@ -22,13 +24,17 @@
 
 import type { MijnpsvBron, MijnpsvProfiel } from "./run";
 import { amsterdamDag } from "./tijd";
+import type { SegmentVoortgang } from "./types";
 
 /** Het segment uit BlueConic: "[Doelstelling] Ingelogd via login.psv.nl". */
 export const STANDAARD_SEGMENT = "ff5e51f8-3eb4-46cc-8640-6b66460d2633";
 export const STANDAARD_HOST = "psv.blueconic.com";
 /** Profielen per pagina; BlueConic staat tot 1.000.000 toe. */
 const PAGINA = 10_000;
+/** Over de hele lezing, ook als die over meer runs loopt. */
 const MAX_PAGINAS = 500;
+/** Een pagina begint alleen als hij, zo traag als de traagste tot nu toe plus deze marge, voor de deadline klaar is. */
+const MARGE_PAGINA = 1.25;
 const WACHTTIJDEN_MS = [2_000, 5_000, 15_000];
 /** Leest het segment minder dan dit deel van zijn `profileCount`, dan is de lijst onvolledig. */
 const MIN_DEEL_VAN_SEGMENT = 0.8;
@@ -344,73 +350,91 @@ export function profielVraag(segmentId: string, eigenschappen: string[], cursor:
   };
 }
 
-/**
- * Leest alle profielen van het segment, pagina voor pagina met de cursor van
- * BlueConic. Stopt bij een lege pagina, als er geen nieuwe cursor komt, of als
- * het totaal bereikt is.
- */
-export async function* profielenUitSegment(
-  api: BlueconicApi,
-  segmentId: string,
-  eigenschappen: string[],
-  deadline?: number
-): AsyncGenerator<{ profielen: RuwProfiel[]; totaal: number | null }> {
-  let cursor = "*";
-  let gezien = 0;
-  for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
-    if (deadline && Date.now() > deadline) throw new BlueconicFout(`BlueConic lezen duurde te lang (${gezien} profielen gelezen).`, 504);
-    const vraag = profielVraag(segmentId, eigenschappen, cursor);
-    const deel = leesProfielPagina(await api.get(vraag.pad, vraag.params));
-    if (!deel.profielen.length) return;
-    yield { profielen: deel.profielen, totaal: deel.totaal };
-    gezien += deel.profielen.length;
-    if (deel.totaal != null && gezien >= deel.totaal) return;
-    if (!deel.volgende || deel.volgende === cursor) return;
-    cursor = deel.volgende;
-  }
-  throw new BlueconicFout(`Meer dan ${MAX_PAGINAS} pagina's in het segment; het lezen is gestopt.`, 500);
-}
+/** Het begin van het segment. */
+export const BEGIN_SEGMENT: SegmentVoortgang = { cursor: "*", gelezen: 0, metSso: 0, metLogin: 0, totaal: null, paginas: 0, paginaMs: 0 };
 
 /* ---------- Bron voor de telling ---------- */
 
-export function blueconicBron(api: BlueconicApi, config: BlueconicConfig, opties: { deadline?: () => number | undefined } = {}): MijnpsvBron {
+/**
+ * Leest het segment pagina voor pagina met de cursor van BlueConic, vanaf
+ * `vanaf` of vanaf het begin. Klaar bij een lege pagina, als er geen nieuwe
+ * cursor komt, of als het totaal bereikt is.
+ *
+ * Het segment past niet in één run. Daarom begint een pagina alleen als hij
+ * voor de deadline klaar zou zijn, gerekend met de traagste pagina tot nu toe
+ * (ook uit eerdere runs van deze lezing). Anders stopt de lezer, en gaat de
+ * volgende run verder vanaf de teruggegeven voortgang. Een run die Vercel
+ * afbreekt omdat hij te lang duurt, bewaart niets.
+ *
+ * De controles op SSO-id en logindatum gebeuren na elke pagina, zodat een
+ * PII-probleem meteen opvalt; die op nul of te weinig profielen pas als het
+ * segment uit is.
+ */
+export function blueconicBron(
+  api: BlueconicApi,
+  config: BlueconicConfig,
+  opties: { deadline?: () => number | undefined; nu?: () => number } = {}
+): MijnpsvBron {
+  const nu = opties.nu ?? Date.now;
   return {
-    async profielenSinds(sinds) {
+    async lees(sinds, vanaf) {
       const { sso, login } = await eigenschappenVoor(api, config);
+      const deadline = opties.deadline?.();
+      const v: SegmentVoortgang = { ...(vanaf ?? BEGIN_SEGMENT) };
       const uit: MijnpsvProfiel[] = [];
-      let gelezen = 0;
-      let metSso = 0;
-      let metLogin = 0;
-      let totaal: number | null = null;
-      for await (const pagina of profielenUitSegment(api, config.segmentId, [sso, login], opties.deadline?.())) {
-        totaal ??= pagina.totaal;
-        for (const p of pagina.profielen) {
-          gelezen++;
+      let klaar = false;
+
+      for (;;) {
+        if (deadline && nu() + v.paginaMs * MARGE_PAGINA > deadline) break;
+        if (v.paginas >= MAX_PAGINAS) throw new BlueconicFout(`Meer dan ${MAX_PAGINAS} pagina's in het segment; het lezen is gestopt.`, 500);
+
+        const begin = nu();
+        const vraag = profielVraag(config.segmentId, [sso, login], v.cursor);
+        const deel = leesProfielPagina(await api.get(vraag.pad, vraag.params));
+        v.paginaMs = Math.max(v.paginaMs, nu() - begin);
+        v.paginas++;
+        v.totaal = deel.totaal ?? v.totaal;
+        if (!deel.profielen.length) {
+          klaar = true;
+          break;
+        }
+
+        for (const p of deel.profielen) {
+          v.gelezen++;
           const id = p.eigenschappen.get(sso)?.[0]?.trim();
           const dag = dagUitWaarde(p.eigenschappen.get(login)?.[0]);
-          if (id) metSso++;
-          if (dag) metLogin++;
+          if (id) v.metSso++;
+          if (dag) v.metLogin++;
           if (id && dag && dag >= sinds) uit.push({ sso: id, laatsteLogin: dag });
         }
+        if (v.metSso === 0) {
+          throw new BlueconicFout(
+            `BlueConic gaf ${v.gelezen} profielen maar geen SSO-id (eigenschap ${sso}). Is die eigenschap als PII gemarkeerd? Vink dan PII aan bij de applicatie in BlueConic.`,
+            502
+          );
+        }
+        if (v.metLogin === 0) {
+          throw new BlueconicFout(`BlueConic gaf ${v.gelezen} profielen maar geen logindatum (eigenschap ${login}).`, 502);
+        }
+
+        if ((v.totaal != null && v.gelezen >= v.totaal) || !deel.volgende || deel.volgende === v.cursor) {
+          klaar = true;
+          break;
+        }
+        v.cursor = deel.volgende;
       }
-      // Het segment heeft tienduizenden profielen. Nul is dus geen telling maar
-      // een fout, en mag nooit als "0 MijnPSV-fans" in de cijfers belanden.
-      if (gelezen === 0) {
-        throw new BlueconicFout(`BlueConic gaf 0 profielen in segment ${config.segmentId}; zie /api/fans/blueconic.`, 502);
+
+      if (klaar) {
+        // Het segment heeft tienduizenden profielen. Nul is dus geen telling maar
+        // een fout, en mag nooit als "0 MijnPSV-fans" in de cijfers belanden.
+        if (v.gelezen === 0) {
+          throw new BlueconicFout(`BlueConic gaf 0 profielen in segment ${config.segmentId}; zie /api/fans/blueconic.`, 502);
+        }
+        if (v.totaal != null && v.gelezen < v.totaal * MIN_DEEL_VAN_SEGMENT) {
+          throw new BlueconicFout(`BlueConic gaf ${v.gelezen} van de ${v.totaal} profielen in het segment; de lijst is onvolledig.`, 502);
+        }
       }
-      if (totaal != null && gelezen < totaal * MIN_DEEL_VAN_SEGMENT) {
-        throw new BlueconicFout(`BlueConic gaf ${gelezen} van de ${totaal} profielen in het segment; de lijst is onvolledig.`, 502);
-      }
-      if (metSso === 0) {
-        throw new BlueconicFout(
-          `BlueConic gaf ${gelezen} profielen maar geen SSO-id (eigenschap ${sso}). Is die eigenschap als PII gemarkeerd? Vink dan PII aan bij de applicatie in BlueConic.`,
-          502
-        );
-      }
-      if (metLogin === 0) {
-        throw new BlueconicFout(`BlueConic gaf ${gelezen} profielen maar geen logindatum (eigenschap ${login}).`, 502);
-      }
-      return uit;
+      return { profielen: uit, voortgang: v, klaar };
     },
   };
 }
