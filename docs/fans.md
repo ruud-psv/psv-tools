@@ -25,17 +25,43 @@ Gelijk aan de filters van de handmatige werkwijze:
   hoogste niveau waarvan de ondergrens gehaald is. Groen is niveau 3 of hoger,
   oranje 2, rood 1. In de doelstelling in Asana staat bij Engaged niveau 2 de
   bovengrens 44.4549; dat is gelezen als 44.549.
-- **Prognose met verzadiging** (`prognoseModel` in `lib/fans/bereken.ts`):
-  unieke fans groeien steeds langzamer, omdat wie al meetelt niet opnieuw telt.
-  Tools meet de groei per dag in perioden van minstens twee weken (per bron,
-  nooit over de overgang van handmatig naar automatisch), past daarop
-  `g(t) = g0 · e^(−λt)` met gewogen kleinste kwadraten (de laatste zes
-  perioden), en trekt dat door: `N + g0/λ · (1 − e^(−λd))`. Elke dag opnieuw,
-  met de nieuwste peilingen. Neemt de groei niet af, dan een rechte lijn. Met de
-  handmatige peilingen (270 per dag, daarna 202) is de afname zo'n 22% per
-  maand en komt het seizoen uit rond 121.700, in plaats van 148.100 bij een
-  rechte lijn. Eenmalige pieken, zoals een campagne of de kaartverkoop, zitten
-  er niet in.
+- **Prognose op registraties** (`registratieModel` in `lib/fans/bereken.ts`):
+  het aantal SSO-accounts groeit het hele seizoen door (Sports Alliance,
+  Tableau "SSO Registraties"), en de groei van Active Fans volgt die nieuwe
+  registraties. Van half september tot 26 november kwamen er zo'n 81 Active
+  Fans bij per 100 registraties, in beide perioden ongeveer even veel. De
+  afname van 270 naar 202 per dag is dus vooral de normale terugloop van
+  registraties na de start van het seizoen, geen verzadiging. Het model:
+  1. Active Fans per registratie: de groei gedeeld door de registraties in de
+     laatste drie perioden van minstens twee weken waarover beide bekend zijn.
+     Hooguit 1.
+  2. De registraties tot 30 juni: dezelfde dagen van vorig seizoen, maal
+     hoeveel registraties dit seizoen tot nu telt tegenover vorig seizoen
+     (vanaf vier weken in het seizoen).
+  3. Het totaal op een dag: `N + per registratie · verwachte registraties`.
+
+  Elke dag opnieuw, met de nieuwste peilingen. Pieken van vorig seizoen, zoals
+  de kaartverkoop, zitten erin; een nieuwe campagne niet. Met de afgelezen
+  registraties van 2 december komt het seizoen uit rond 140.500 (niveau 4).
+- **Registraties** staan in `lib/fans/registraties.ts`, als stand op een dag
+  (het cumulatieve totaal uit Tableau, met hover). Tussen twee standen telt
+  Tools rechtlijnig door. Nodig: standen vanaf 1 juli van vorig seizoen. Voeg
+  elke maand de stand op de 1e toe; een stand op een peildatum van Active Fans
+  maakt de verhouding nauwkeuriger. Zonder nieuwe standen rust de verhouding
+  op de perioden die wel gedekt zijn. De eerste standen zijn afgelezen uit
+  een screenshot van de grafiek (`geschat: true`, zo'n 1.500 onnauwkeurig);
+  de pagina zegt dat zolang er een geschatte stand in staat.
+- **Voorzichtige variant: verzadiging** (`prognoseModel` in
+  `lib/fans/bereken.ts`): unieke fans groeien steeds langzamer, omdat wie al
+  meetelt niet opnieuw telt. Tools meet de groei per dag in perioden van
+  minstens twee weken (per bron, nooit over de overgang van handmatig naar
+  automatisch), past daarop `g(t) = g0 · e^(−λt)` met gewogen kleinste
+  kwadraten (de laatste zes perioden), en trekt dat door:
+  `N + g0/λ · (1 − e^(−λd))`. Neemt de groei niet af, dan een rechte lijn.
+  Met de handmatige peilingen (270 per dag, daarna 202) is de afname zo'n 22%
+  per maand en komt het seizoen uit rond 121.700, in plaats van 148.100 bij
+  een rechte lijn. Deze variant staat als grijze lijn naast de prognose, en is
+  de prognose als er geen registraties zijn.
 - **Herkomst** staat als Venn-diagram met cirkels op schaal (`lib/fans/venn.ts`),
   voor de laatste peildatum; de tabel eronder toont alle peildata.
 
@@ -59,7 +85,7 @@ achteraf niet na te rekenen. Daarom:
 
 | Route | Wat |
 |---|---|
-| `GET /api/fans` | De cijfers voor de pagina: handmatig plus automatisch, met niveaus, tempo en prognose. Ingelogd, met toegang tot de pagina. |
+| `GET /api/fans` | De cijfers voor de pagina: handmatig plus automatisch, met niveaus, tempo en prognose (met de registraties). Ingelogd, met toegang tot de pagina. |
 | `GET /api/fans/snapshot` | De telling (`lib/fans/run.ts`). De cron met `CRON_SECRET`, of ingelogd via de knop **Nu bijwerken**. Geeft 409 als er al een telling loopt. |
 | `GET /api/fans/blueconic` | Controle van de BlueConic-koppeling, zonder SSO-id's. Ingelogd. |
 
@@ -179,6 +205,7 @@ Vercel Blob, privé, onder `fans/`:
 | Onderdeel | Bestand |
 |---|---|
 | Doelen en handmatige cijfers | `lib/fans/doelen.ts`, `lib/fans/handmatig.ts` |
+| SSO-registraties (voor de prognose) | `lib/fans/registraties.ts` |
 | Datums (Nederlandse tijd) | `lib/fans/tijd.ts` |
 | Maileon-lezer | `lib/fans/maileon.ts` |
 | BlueConic-lezer | `lib/fans/blueconic.ts` |

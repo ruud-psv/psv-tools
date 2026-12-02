@@ -7,7 +7,8 @@
 import { niveauVan, type SeizoenDoelen } from "./doelen";
 import type { Handmatig } from "./handmatig";
 import { zonderLegeMijnpsv } from "./herstel";
-import { dagenTussen, laatsteDag, maandenTussen, maandVan, plusDagen } from "./tijd";
+import { registratiesOp, type RegistratieStand } from "./registraties";
+import { dagenTussen, laatsteDag, maandenTussen, maandVan, plusDagen, plusJaren } from "./tijd";
 import type { DagStand, Historie } from "./types";
 
 export type MaandStatus = "volledig" | "lopend" | "onvolledig";
@@ -90,16 +91,60 @@ export interface PrognoseModel {
   lijn: { datum: string; waarde: number }[];
 }
 
+export interface RegistratiePeriode {
+  van: string;
+  tot: string;
+  /** Active Fans erbij. */
+  groei: number;
+  /** Nieuwe SSO-registraties in dezelfde dagen. */
+  registraties: number;
+  bron: Bron;
+}
+
+/**
+ * De prognose op nieuwe registraties. Het aantal SSO-accounts groeit het hele
+ * seizoen door (zie `registraties.ts`), en de groei van Active Fans volgt die
+ * aanwas: de afname na september is grotendeels de normale terugloop na de
+ * start van het seizoen, geen verzadiging. Het model:
+ * 1. Active Fans per registratie: de groei gedeeld door de registraties in de
+ *    laatste perioden waarover beide bekend zijn. Hooguit 1: meer zou
+ *    betekenen dat terugkerende fans blijven instromen.
+ * 2. De registraties tot 30 juni: dezelfde dagen van vorig seizoen, maal hoe
+ *    dit seizoen tot nu toe tegenover vorig seizoen staat.
+ * Het totaal op een dag is dan `N + per registratie · verwachte registraties`.
+ */
+export interface RegistratieModel {
+  perRegistratie: number;
+  perioden: RegistratiePeriode[];
+  /** Registraties dit seizoen tot `schaalTot`, gedeeld door die van vorig seizoen in dezelfde dagen. 1 als dat (nog) niet te zeggen is. */
+  schaal: number;
+  schaalTot: string | null;
+  /** Registraties van vorig seizoen in de dagen die dit seizoen nog komen. */
+  vorigSeizoen: number;
+  /** De registraties die nog verwacht worden: `vorigSeizoen · schaal`. */
+  verwacht: number;
+  /** Een of meer standen zijn afgelezen uit de grafiek, niet exact. */
+  geschat: boolean;
+  lijn: { datum: string; waarde: number }[];
+}
+
 export interface ActiveStand {
   laatste: ActivePunt;
   niveau: number;
   /** Groei per dag in de laatste periode van minstens twee weken. */
   tempo: { van: string; dagen: number; groei: number; perDag: number } | null;
   dagenResterend: number;
-  /** De verwachte stand op het einde van het seizoen, op honderdtallen. */
+  /** De verwachte stand op het einde van het seizoen, op honderdtallen: uit de registraties, anders uit de verzadiging. */
   prognose: number | null;
   niveauPrognose: number | null;
+  /** Op welk model `prognose` rust. */
+  methode: "registraties" | "verzadiging" | "lineair" | null;
+  /** De prognose op registraties, als er genoeg registraties bekend zijn. */
+  registraties: RegistratieModel | null;
+  /** De prognose met verzadiging. Naast die op registraties is dit de voorzichtige variant. */
   model: PrognoseModel | null;
+  /** `model` doorgetrokken tot 30 juni, op honderdtallen, als `prognose` op registraties rust. */
+  voorzichtig: number | null;
   nodig: { niveau: number; aantal: number; perDag: number | null }[];
 }
 
@@ -133,6 +178,10 @@ const MIN_INTERVAL_DAGEN = 14;
 const MAX_INTERVALLEN = 6;
 /** Kleiner dan dit telt niet als afname (minder dan 0,3% per maand). */
 const MIN_LAMBDA = 1e-4;
+/** Active Fans per registratie uit de laatste zoveel perioden: zes weken tot drie maanden. */
+const MAX_PERIODEN_REGISTRATIE = 3;
+/** Korter in het seizoen is de vergelijking met vorig seizoen nog te wankel. */
+const MIN_SCHAAL_DAGEN = 28;
 const NODIG_NIVEAUS = [3, 5];
 
 function gemiddelde(waarden: number[]): number {
@@ -315,11 +364,84 @@ export function prognoseModel(intervallen: GroeiInterval[], laatste: ActivePunt,
   };
 }
 
+/** Zie `RegistratieModel`. `null` als de registraties de perioden of de rest van het seizoen niet dekken. */
+export function registratieModel(
+  intervallen: GroeiInterval[],
+  laatste: ActivePunt,
+  seizoen: SeizoenDoelen,
+  standen: RegistratieStand[]
+): RegistratieModel | null {
+  if (!standen.length) return null;
+  const op = (datum: string) => registratiesOp(standen, datum);
+
+  const perioden = intervallen
+    .flatMap((i): RegistratiePeriode[] => {
+      const a = op(i.van);
+      const b = op(i.tot);
+      return a != null && b != null && b > a ? [{ van: i.van, tot: i.tot, groei: i.groei, registraties: b - a, bron: i.bron }] : [];
+    })
+    .slice(-MAX_PERIODEN_REGISTRATIE);
+  const groei = perioden.reduce((s, p) => s + p.groei, 0);
+  const registraties = perioden.reduce((s, p) => s + p.registraties, 0);
+  if (groei <= 0 || registraties <= 0) return null;
+  const perRegistratie = Math.min(1, groei / registraties);
+
+  // Wat er nog komt: dezelfde dagen van vorig seizoen.
+  const vanafVorig = op(plusJaren(laatste.datum, -1));
+  const eindVorig = op(plusJaren(seizoen.eind, -1));
+  if (vanafVorig == null || eindVorig == null) return null;
+
+  // Hoe dit seizoen er tot nu toe voor staat, tot de laatste bekende stand.
+  const laatsteStand = standen.reduce((m, s) => (s.datum > m ? s.datum : m), standen[0].datum);
+  const tot = laatsteStand < laatste.datum ? laatsteStand : laatste.datum;
+  let schaal = 1;
+  let schaalTot: string | null = null;
+  if (dagenTussen(seizoen.start, tot) >= MIN_SCHAAL_DAGEN) {
+    const nuStart = op(seizoen.start);
+    const nuTot = op(tot);
+    const vorigStart = op(plusJaren(seizoen.start, -1));
+    const vorigTot = op(plusJaren(tot, -1));
+    if (nuStart != null && nuTot != null && vorigStart != null && vorigTot != null && nuTot > nuStart && vorigTot > vorigStart) {
+      schaal = (nuTot - nuStart) / (vorigTot - vorigStart);
+      schaalTot = tot;
+    }
+  }
+
+  const waarde = (datum: string) => laatste.totaal + perRegistratie * schaal * ((op(plusJaren(datum, -1)) ?? vanafVorig) - vanafVorig);
+  const rest = Math.max(0, dagenTussen(laatste.datum, seizoen.eind));
+  const lijn: RegistratieModel["lijn"] = [];
+  for (let d = 0; d < rest; d += 7) {
+    const datum = plusDagen(laatste.datum, d);
+    lijn.push({ datum, waarde: waarde(datum) });
+  }
+  lijn.push({ datum: plusDagen(laatste.datum, rest), waarde: waarde(plusDagen(laatste.datum, rest)) });
+
+  return {
+    perRegistratie,
+    perioden,
+    schaal,
+    schaalTot,
+    vorigSeizoen: eindVorig - vanafVorig,
+    verwacht: (eindVorig - vanafVorig) * schaal,
+    geschat: standen.some((s) => s.geschat),
+    lijn,
+  };
+}
+
+const opHonderd = (n: number) => Math.round(n / 100) * 100;
+
 /**
  * @param reeksen Alle peilingen, ook een handmatige op een dag met een
  *   automatische: voor de groei per bron. Standaard `punten`.
+ * @param registraties Standen van de SSO-registraties, voor de prognose op
+ *   registraties. Zonder blijft alleen die met verzadiging.
  */
-export function activeStand(seizoen: SeizoenDoelen, punten: ActivePunt[], reeksen: ActivePunt[] = punten): ActiveStand | null {
+export function activeStand(
+  seizoen: SeizoenDoelen,
+  punten: ActivePunt[],
+  reeksen: ActivePunt[] = punten,
+  registraties: RegistratieStand[] = []
+): ActiveStand | null {
   const laatste = punten.at(-1);
   if (!laatste) return null;
   const intervallen = groeiIntervallen(reeksen);
@@ -329,17 +451,21 @@ export function activeStand(seizoen: SeizoenDoelen, punten: ActivePunt[], reekse
   const dagenResterend = Math.max(0, dagenTussen(laatste.datum, seizoen.eind));
   // Een uniek totaal kan niet dalen; zonder periode met groei is er geen prognose.
   const model = prognoseModel(intervallen, laatste, seizoen.eind);
-  const prognoseRuw = model ? model.lijn.at(-1)!.waarde : null;
-  const prognose = prognoseRuw == null ? null : Math.round(prognoseRuw / 100) * 100;
+  const reg = registratieModel(intervallen, laatste, seizoen, registraties);
+  const verzadigingRuw = model ? model.lijn.at(-1)!.waarde : null;
+  const prognoseRuw = reg ? reg.lijn.at(-1)!.waarde : verzadigingRuw;
 
   return {
     laatste,
     niveau: niveauVan(seizoen.active, laatste.totaal),
     tempo,
     dagenResterend,
-    prognose,
+    prognose: prognoseRuw == null ? null : opHonderd(prognoseRuw),
     niveauPrognose: prognoseRuw == null ? null : niveauVan(seizoen.active, prognoseRuw),
+    methode: reg ? "registraties" : model?.methode ?? null,
+    registraties: reg,
     model,
+    voorzichtig: reg && verzadigingRuw != null ? opHonderd(verzadigingRuw) : null,
     nodig: NODIG_NIVEAUS.flatMap((niveau) => {
       const van = seizoen.active.find((n) => n.niveau === niveau)?.van;
       if (van == null) return [];
@@ -355,6 +481,8 @@ export function maakOverzicht(opties: {
   historie: Historie | null;
   vandaag: string;
   mijnpsvGekoppeld: boolean;
+  /** Standen van de SSO-registraties; zonder rust de prognose alleen op verzadiging. */
+  registraties?: RegistratieStand[];
 }): Overzicht {
   const { seizoen, handmatig, historie, vandaag } = opties;
   const dagen = (historie?.dagen ?? []).map(zonderLegeMijnpsv).sort((a, b) => (a.datum < b.datum ? -1 : 1));
@@ -376,7 +504,7 @@ export function maakOverzicht(opties: {
     engaged: engagedStand(seizoen, maanden),
     punten,
     tabel: tabelPunten(punten),
-    active: activeStand(seizoen, punten, alleReeksen(handmatig, dagen)),
+    active: activeStand(seizoen, punten, alleReeksen(handmatig, dagen), opties.registraties ?? []),
     automatisch: {
       maileonTot: historie?.maileon.tot ?? null,
       maileonSeizoen: laatsteDag?.active.maileon ?? null,

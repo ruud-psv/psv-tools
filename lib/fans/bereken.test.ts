@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { activeStand, alleReeksen, engagedStand, groeiIntervallen, maakOverzicht, maandWaarden, tabelPunten, activePunten } from "./bereken";
 import { DOELEN, doelenVoor, niveauVan } from "./doelen";
 import { HANDMATIG, type Handmatig } from "./handmatig";
+import { REGISTRATIES, registratiesOp, type RegistratieStand } from "./registraties";
 import { amsterdamDag, amsterdamMiddernacht, laatsteDag, maandenTussen } from "./tijd";
 import { legeHistorie, type DagStand } from "./types";
 
@@ -114,6 +115,10 @@ test("Active Fans: tempo van de laatste periode, prognose met verzadiging, en wa
   assert.equal(m.lijn[0].waarde, 104_494);
   assert.equal(m.lijn.at(-1)!.datum, "2027-06-30");
   assert.ok(m.plafond! > stand.prognose! && m.plafond! < 130_000);
+  // Zonder registraties rust de prognose op de verzadiging, en is er geen voorzichtige variant ernaast.
+  assert.equal(stand.methode, "verzadiging");
+  assert.equal(stand.registraties, null);
+  assert.equal(stand.voorzichtig, null);
   assert.deepEqual(stand.nodig, [
     { niveau: 3, aantal: 29_156, perDag: 135 },
     { niveau: 5, aantal: 37_256, perDag: 173 },
@@ -192,4 +197,91 @@ test("een dalend uniek totaal geeft geen prognose", () => {
   assert.ok(stand.tempo!.perDag < 0);
   assert.equal(stand.prognose, null);
   assert.equal(stand.niveauPrognose, null);
+});
+
+/*
+ * Registraties met ronde getallen. Vorig seizoen: 50.000 van 1 juli tot 26
+ * november, daarna nog 46.000 tot 30 juni. Dit seizoen: 45.550 tot 26 november
+ * (0,911 keer vorig seizoen), waarvan 9.000 tussen de eerste twee peilingen en
+ * 11.550 tussen de laatste twee.
+ */
+const REG: RegistratieStand[] = [
+  { datum: "2025-07-01", totaal: 300_000 },
+  { datum: "2025-11-26", totaal: 350_000 },
+  { datum: "2026-06-30", totaal: 396_000 },
+  { datum: "2026-07-01", totaal: 396_100 },
+  { datum: "2026-09-15", totaal: 421_100 },
+  { datum: "2026-10-13", totaal: 430_100 },
+  { datum: "2026-11-26", totaal: 441_650 },
+];
+
+test("registraties: rechtlijnig tussen twee standen, niets buiten de reeks", () => {
+  assert.equal(registratiesOp(REG, "2026-10-13"), 430_100);
+  assert.equal(registratiesOp(REG, "2025-09-13"), 300_000 + (50_000 * 74) / 148);
+  assert.equal(registratiesOp([...REG].reverse(), "2026-07-01"), 396_100);
+  assert.equal(registratiesOp(REG, "2025-06-30"), null);
+  assert.equal(registratiesOp(REG, "2026-11-27"), null);
+  assert.equal(registratiesOp([], "2026-11-01"), null);
+});
+
+test("prognose op registraties: groei per registratie, maal de registraties van vorig seizoen in de rest van het seizoen", () => {
+  const stand = activeStand(SEIZOEN, activePunten(HANDMATIG, []), undefined, REG)!;
+  const r = stand.registraties!;
+  assert.equal(stand.methode, "registraties");
+  assert.deepEqual(
+    r.perioden.map((p) => [p.van, p.tot, p.groei, p.registraties]),
+    [
+      ["2026-09-15", "2026-10-13", 7_560, 9_000],
+      ["2026-10-13", "2026-11-26", 8_879, 11_550],
+    ]
+  );
+  // 16.439 Active Fans op 20.550 registraties: 0,8 per registratie.
+  assert.equal(r.perRegistratie.toFixed(3), "0.800");
+  assert.equal(r.schaal.toFixed(3), "0.911");
+  assert.equal(r.schaalTot, "2026-11-26");
+  assert.equal(r.vorigSeizoen, 46_000);
+  assert.equal(Math.round(r.verwacht), 41_906);
+  assert.equal(r.geschat, false);
+  // 104.494 + 0,8 · 41.906 ≈ 138.000: niveau 4, waar de verzadiging op 121.700 uitkomt.
+  assert.equal(stand.prognose, 138_000);
+  assert.equal(stand.niveauPrognose, 4);
+  assert.equal(stand.voorzichtig, 121_700);
+  assert.equal(r.lijn[0].datum, "2026-11-26");
+  assert.equal(r.lijn[0].waarde, 104_494);
+  assert.equal(r.lijn.at(-1)!.datum, "2027-06-30");
+  for (let i = 1; i < r.lijn.length; i++) assert.ok(r.lijn[i].waarde >= r.lijn[i - 1].waarde);
+});
+
+test("prognose op registraties: hooguit één Active Fan per registratie, en terug naar verzadiging zonder vorig seizoen", () => {
+  const weinig = REG.map((s) => (s.datum >= "2026-09-15" ? { ...s, totaal: 421_100 + (s.totaal - 421_100) / 4 } : s));
+  const stand = activeStand(SEIZOEN, activePunten(HANDMATIG, []), undefined, weinig)!;
+  assert.equal(stand.registraties!.perRegistratie, 1);
+
+  const zonderVorig = REG.filter((s) => s.datum >= "2026-07-01");
+  const terug = activeStand(SEIZOEN, activePunten(HANDMATIG, []), undefined, zonderVorig)!;
+  assert.equal(terug.registraties, null);
+  assert.equal(terug.methode, "verzadiging");
+  assert.equal(terug.prognose, 121_700);
+});
+
+test("prognose op registraties: standen die niet tot de peilingen reiken tellen niet, de schaal stopt bij de laatste stand", () => {
+  // De automatische periode na 26 november heeft (nog) geen registraties: alleen de handmatige tellen.
+  const dagen = [
+    dag("2026-11-26", {}, { maileon: 80_000, mijnpsv: 64_800, overlap: 36_000, totaal: 108_800 }),
+    dag("2026-12-10", {}, { maileon: 81_000, mijnpsv: 66_400, overlap: 36_600, totaal: 110_800 }),
+  ];
+  const stand = activeStand(SEIZOEN, activePunten(HANDMATIG, dagen), alleReeksen(HANDMATIG, dagen), REG)!;
+  const r = stand.registraties!;
+  assert.equal(r.perioden.length, 2);
+  assert.equal(r.schaalTot, "2026-11-26");
+  assert.equal(r.lijn[0].waarde, 110_800);
+  assert.equal(r.vorigSeizoen, 396_000 - registratiesOp(REG, "2025-12-10")!);
+});
+
+test("de registraties in Tools geven een prognose tussen verzadiging en een rechte lijn", () => {
+  const o = maakOverzicht({ seizoen: SEIZOEN, handmatig: HANDMATIG, historie: null, vandaag: "2026-12-02", mijnpsvGekoppeld: false, registraties: REGISTRATIES });
+  const a = o.active!;
+  assert.equal(a.methode, "registraties");
+  assert.ok(a.prognose! > 121_700 && a.prognose! < 148_100, String(a.prognose));
+  assert.equal(a.voorzichtig, 121_700);
 });

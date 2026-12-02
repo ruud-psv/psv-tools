@@ -214,12 +214,14 @@ function Samenvatting({ o }: { o: Overzicht }) {
       {a && (
         <>
           Active Fans staat op <b className="tabular-nums">{getal(a.laatste.totaal)}</b> unieke fans sinds 1 juli.
-          {a.prognose != null && a.model && (
+          {a.prognose != null && a.methode && (
             <>
               {" "}
-              {a.model.methode === "verzadiging"
-                ? "Neemt de groei verder af zoals in de afgelopen weken, dan komt het seizoen uit rond "
-                : "Blijft de groei zoals in de afgelopen weken, dan komt het seizoen uit rond "}
+              {a.methode === "registraties"
+                ? "Volgen de nieuwe registraties tot 30 juni het verloop van vorig seizoen, dan komt het seizoen uit rond "
+                : a.methode === "verzadiging"
+                  ? "Neemt de groei verder af zoals in de afgelopen weken, dan komt het seizoen uit rond "
+                  : "Blijft de groei zoals in de afgelopen weken, dan komt het seizoen uit rond "}
               <b className="tabular-nums">{getal(a.prognose)}</b>, goed voor niveau <b>{a.niveauPrognose}</b>.
             </>
           )}
@@ -289,6 +291,7 @@ function EngagedKaart({ o }: { o: Overzicht }) {
 
 function ActiveKaart({ o }: { o: Overzicht }) {
   const a = o.active;
+  const r = a?.registraties ?? null;
   return (
     <Card className="space-y-4 p-5">
       <KaartKop label="Active Fans" venster={a ? `Unieke fans sinds 1 juli · t/m ${datumLang(a.laatste.datum)}` : "Unieke fans sinds 1 juli"} />
@@ -321,7 +324,30 @@ function ActiveKaart({ o }: { o: Overzicht }) {
                 totaal kan niet dalen; controleer de bronnen.
               </p>
             )}
-            {a.model?.methode === "verzadiging" && (
+            {r && (
+              <>
+                <p>
+                  Van {datumKort(r.perioden[0].van)} tot {datumKort(r.perioden[r.perioden.length - 1].tot)} kwamen er per 100 nieuwe
+                  registraties <b className="text-foreground">{getal(r.perRegistratie * 100)}</b> Active Fans bij. Vorig seizoen kwamen er van{" "}
+                  {datumKort(a.laatste.datum)} tot 30 juni nog <b className="text-foreground">{getal(r.vorigSeizoen)}</b> registraties bij
+                  {r.schaalTot && Math.abs(r.schaal - 1) >= 0.005 ? (
+                    <>
+                      ; dit seizoen ligt het aantal registraties tot nu{" "}
+                      <b className="text-foreground">{getal(Math.abs(r.schaal - 1) * 100)}%</b> {r.schaal < 1 ? "lager" : "hoger"}
+                    </>
+                  ) : null}
+                  .
+                </p>
+                {a.voorzichtig != null && (
+                  <p>
+                    Neemt de groei alleen verder af, zoals in de afgelopen weken, dan wordt het ±{" "}
+                    <b className="text-foreground">{getal(a.voorzichtig)}</b>.
+                  </p>
+                )}
+                {r.geschat && <p>De registraties zijn voorlopig afgelezen uit de grafiek in Tableau, nog niet exact.</p>}
+              </>
+            )}
+            {!r && a.model?.methode === "verzadiging" && (
               <p>
                 De groei per dag neemt af met zo&apos;n <b className="text-foreground">{getal(a.model.afnamePerMaand * 100)}%</b> per maand,
                 omdat terugkerende fans niet opnieuw tellen. Nu is dat zo&apos;n <b className="text-foreground">{getal(a.model.tempoNu)}</b> per dag.
@@ -541,9 +567,12 @@ function ActiveGrafiek({ o }: { o: Overzicht }) {
   const eind = tijd(o.seizoen.eind);
 
   const reeks = o.punten.map((p) => ({ t: tijd(p.datum), totaal: p.totaal, datum: p.datum }));
-  // De verwachte stand per week, elke dag opnieuw berekend uit de peilingen tot nu (`prognoseModel`).
-  const prognose = (a?.model?.lijn ?? []).map((p) => ({ t: tijd(p.datum), prognose: Math.round(p.waarde), datum: p.datum }));
-  const waarden = [...reeks.map((r) => r.totaal), ...prognose.map((p) => p.prognose)];
+  // De verwachte stand per week, elke dag opnieuw berekend uit de peilingen tot nu: op registraties
+  // (`registratieModel`) als die er zijn, met de verzadiging (`prognoseModel`) als voorzichtige lijn eronder.
+  const r = a?.registraties ?? null;
+  const prognose = (r?.lijn ?? a?.model?.lijn ?? []).map((p) => ({ t: tijd(p.datum), prognose: Math.round(p.waarde), datum: p.datum }));
+  const voorzichtig = (r ? (a?.model?.lijn ?? []) : []).map((p) => ({ t: tijd(p.datum), voorzichtig: Math.round(p.waarde), datum: p.datum }));
+  const waarden = [...reeks.map((p) => p.totaal), ...prognose.map((p) => p.prognose), ...voorzichtig.map((p) => p.voorzichtig)];
   const lo = waarden.length ? Math.floor((Math.min(...waarden) - 8_000) / 10_000) * 10_000 : 0;
   const hi = Math.ceil((Math.max(...waarden, n5 ?? 0) + 6_000) / 10_000) * 10_000;
 
@@ -596,8 +625,24 @@ function ActiveGrafiek({ o }: { o: Overzicht }) {
                 contentStyle={CHART_TOOLTIP}
                 labelStyle={{ color: "var(--color-white)" }}
                 labelFormatter={(_l, p) => datumLang((p?.[0]?.payload as { datum?: string } | undefined)?.datum)}
-                formatter={(n, naam) => [getal(Number(n)), naam === "prognose" ? "Prognose" : "Active Fans"]}
+                formatter={(n, naam) => [
+                  getal(Number(n)),
+                  naam === "prognose" ? "Prognose" : naam === "voorzichtig" ? "Als de groei alleen afneemt" : "Active Fans",
+                ]}
               />
+              {voorzichtig.length > 0 && (
+                <Line
+                  data={voorzichtig}
+                  dataKey="voorzichtig"
+                  stroke={CHART.axis}
+                  strokeWidth={1.5}
+                  strokeDasharray="2 5"
+                  strokeLinecap="round"
+                  dot={false}
+                  activeDot={{ r: 3 }}
+                  isAnimationActive={false}
+                />
+              )}
               <Line
                 data={prognose}
                 dataKey="prognose"
@@ -625,10 +670,25 @@ function ActiveGrafiek({ o }: { o: Overzicht }) {
         <p className="text-sm text-muted-foreground">Nog geen telling.</p>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
-        {a?.model?.methode === "verzadiging"
-          ? `Unieke fans groeien steeds langzamer, omdat terugkerende fans niet opnieuw tellen. De stippellijn gaat ervan uit dat de groei per dag blijft afnemen zoals in de afgelopen weken (zo'n ${getal(a.model.afnamePerMaand * 100)}% per maand). `
-          : "Er is nog te weinig verloop om een afname te schatten, dus de stippellijn trekt het tempo van de laatste periode recht door. "}
-        Eenmalige pieken, zoals een campagne of de kaartverkoop, zitten er niet in.
+        {r ? (
+          <>
+            De rode stippellijn volgt de nieuwe registraties: het verloop van vorig seizoen in dezelfde dagen
+            {r.schaalTot && Math.abs(r.schaal - 1) >= 0.005
+              ? `, ${getal(Math.abs(r.schaal - 1) * 100)}% ${r.schaal < 1 ? "lager" : "hoger"} omdat dit seizoen tot nu ook ${getal(Math.abs(r.schaal - 1) * 100)}% ${r.schaal < 1 ? "minder" : "meer"} registraties telt`
+              : ""}
+            , met {getal(r.perRegistratie * 100)} Active Fans per 100 registraties. Pieken van vorig seizoen, zoals de kaartverkoop, zitten
+            erin; een nieuwe campagne niet.
+            {voorzichtig.length > 0 &&
+              ` De grijze stippellijn gaat ervan uit dat de groei per dag alleen blijft afnemen${a?.model?.methode === "verzadiging" ? `, zo'n ${getal(a.model.afnamePerMaand * 100)}% per maand` : ""}.`}
+          </>
+        ) : (
+          <>
+            {a?.model?.methode === "verzadiging"
+              ? `Unieke fans groeien steeds langzamer, omdat terugkerende fans niet opnieuw tellen. De stippellijn gaat ervan uit dat de groei per dag blijft afnemen zoals in de afgelopen weken (zo'n ${getal(a.model.afnamePerMaand * 100)}% per maand). `
+              : "Er is nog te weinig verloop om een afname te schatten, dus de stippellijn trekt het tempo van de laatste periode recht door. "}
+            Eenmalige pieken, zoals een campagne of de kaartverkoop, zitten er niet in.
+          </>
+        )}
       </p>
     </SectionCard>
   );
@@ -790,10 +850,17 @@ function Toelichting() {
           niveau 1. Wijs een niveau op de schaal aan om de grenzen te zien.
         </p>
         <p>
-          <b className="text-foreground">Prognose</b>: unieke fans groeien steeds langzamer, omdat wie al meetelt niet opnieuw telt.
-          Tools meet de groei per dag in perioden van minstens twee weken, schat hoe snel die afneemt, en trekt die afname door tot 30
-          juni. Elke dag opnieuw, met de nieuwste peilingen. Perioden lopen nooit over de overgang van handmatige naar automatische
-          tellingen, omdat die een paar procent kunnen verschillen. Neemt de groei niet af, dan is de prognose een rechte lijn.
+          <b className="text-foreground">Prognose</b>: het aantal SSO-accounts groeit het hele seizoen door, en de groei van Active
+          Fans volgt die nieuwe registraties (Sports Alliance, Tableau &ldquo;SSO Registraties&rdquo;). Tools meet hoeveel Active Fans er per
+          registratie bijkomen, in de laatste perioden van minstens twee weken, en neemt aan dat er tot 30 juni evenveel registraties
+          bijkomen als vorig seizoen in dezelfde dagen, naar verhouding van hoe dit seizoen er tot nu voor staat. Zo zit het verloop van
+          het seizoen erin, met pieken zoals de kaartverkoop. Elke dag opnieuw, met de nieuwste peilingen. Perioden lopen nooit over de
+          overgang van handmatige naar automatische tellingen, omdat die een paar procent kunnen verschillen.
+        </p>
+        <p>
+          <b className="text-foreground">Voorzichtige variant</b>: unieke fans groeien steeds langzamer, omdat wie al meetelt niet
+          opnieuw telt. Die variant schat hoe snel de groei per dag afneemt en trekt die afname door tot 30 juni. Zonder registraties is
+          dit de prognose; neemt de groei niet af, dan is het een rechte lijn.
         </p>
         <p>
           <b className="text-foreground">Handmatig en automatisch</b>: juli tot en met oktober komen uit de handmatige updates in Asana.

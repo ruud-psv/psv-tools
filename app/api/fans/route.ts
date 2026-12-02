@@ -4,6 +4,7 @@ import { maakOverzicht } from "@/lib/fans/bereken";
 import { isBlueconicIngesteld } from "@/lib/fans/blueconic";
 import { doelenVoor } from "@/lib/fans/doelen";
 import { HANDMATIG } from "@/lib/fans/handmatig";
+import { REGISTRATIES } from "@/lib/fans/registraties";
 import { blobOpslag, isBezig, leesHistorie, leesStatus } from "@/lib/fans/store";
 import { amsterdamDag } from "@/lib/fans/tijd";
 
@@ -11,7 +12,8 @@ import { amsterdamDag } from "@/lib/fans/tijd";
  * Data voor de pagina Active & Engaged Fans (`/dashboard/fans`). Alleen
  * ingelogd, en alleen voor wie de pagina mag zien (`API_PAGES` in
  * `lib/access.ts`). Leest de historie van de dagelijkse telling en voegt de
- * handmatige cijfers van vóór de automatische telling toe. Alleen aantallen.
+ * handmatige cijfers van vóór de automatische telling toe, en de
+ * SSO-registraties voor de prognose. Alleen aantallen.
  */
 
 export const dynamic = "force-dynamic";
@@ -29,7 +31,14 @@ export async function GET(req: NextRequest) {
 
   try {
     const [historie, status] = await Promise.all([leesHistorie(blobOpslag, seizoen.seizoen), leesStatus(blobOpslag)]);
-    const overzicht = maakOverzicht({ seizoen, handmatig: HANDMATIG, historie, vandaag, mijnpsvGekoppeld: isBlueconicIngesteld() });
+    const overzicht = maakOverzicht({
+      seizoen,
+      handmatig: HANDMATIG,
+      historie,
+      vandaag,
+      mijnpsvGekoppeld: isBlueconicIngesteld(),
+      registraties: REGISTRATIES,
+    });
     return NextResponse.json(
       {
         overzicht,

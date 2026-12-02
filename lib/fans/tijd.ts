@@ -7,9 +7,9 @@
  * vergelijken goed, en zomertijd speelt er geen rol in.
  */
 
-import { plusDagen } from "../jwplayer/periode";
+import { plusDagen, plusJaren } from "../jwplayer/periode";
 
-export { plusDagen };
+export { plusDagen, plusJaren };
 
 const DAG = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Amsterdam",
