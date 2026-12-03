@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CheckCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NIEUW, ongezien, perMaand, type NieuwItem, type NieuwSoort } from "@/lib/nieuw";
 import { markeerGezien, useGezien } from "@/lib/nieuw-gezien";
@@ -39,28 +40,41 @@ export function NieuwTijdlijn({ items }: { items: NieuwItem[] }) {
 
   return (
     <div>
-      <div role="group" aria-label="Filter op soort" className="mb-8 flex flex-wrap gap-2">
-        {FILTERS.map((f) => {
-          const aantal = f.value === "alles" ? items.length : items.filter((i) => i.soort === f.value).length;
-          if (aantal === 0 && f.value !== "alles") return null;
-          const actief = filter === f.value;
-          return (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFilter(f.value)}
-              aria-pressed={actief}
-              className={cn(
-                "rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                actief
-                  ? "border-psv-red-primary bg-psv-red-primary text-psv-white"
-                  : "border-border bg-card text-muted-foreground hover:border-psv-red-primary hover:text-foreground"
-              )}
-            >
-              {f.label} <span className={actief ? "opacity-80" : "opacity-60"}>({aantal})</span>
-            </button>
-          );
-        })}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Filter op soort" className="flex flex-wrap gap-2">
+          {FILTERS.map((f) => {
+            const aantal = f.value === "alles" ? items.length : items.filter((i) => i.soort === f.value).length;
+            if (aantal === 0 && f.value !== "alles") return null;
+            const actief = filter === f.value;
+            return (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setFilter(f.value)}
+                aria-pressed={actief}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  actief
+                    ? "border-psv-red-primary bg-psv-red-primary text-psv-white"
+                    : "border-border bg-card text-muted-foreground hover:border-psv-red-primary hover:text-foreground"
+                )}
+              >
+                {f.label} <span className={actief ? "opacity-80" : "opacity-60"}>({aantal})</span>
+              </button>
+            );
+          })}
+        </div>
+        {nieuwBijBinnenkomst !== null && nieuwBijBinnenkomst.size > 0 && (
+          // De meldingen staan al op gezien; dit haalt alleen de stippen van dit bezoek weg.
+          <button
+            type="button"
+            onClick={() => setNieuwBijBinnenkomst(new Set())}
+            className="inline-flex items-center gap-1.5 font-heading text-sm uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <CheckCheck className="h-4 w-4" />
+            Alles gelezen
+          </button>
+        )}
       </div>
 
       {groepen.length === 0 ? (

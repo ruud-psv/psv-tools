@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CheckCheck } from "lucide-react";
 import { NIEUW_HREF, ongezien, type NieuwItem } from "@/lib/nieuw";
 import { markeerGezien, useGezien } from "@/lib/nieuw-gezien";
 import { NieuwKaart } from "./nieuw-kaart";
@@ -34,13 +34,25 @@ export function NieuwInTools({ items }: { items: NieuwItem[] }) {
               : "Wat je sinds kort kunt doen in Tools."}
           </p>
         </div>
-        <Link
-          href={NIEUW_HREF}
-          className="group inline-flex items-center gap-1.5 font-heading text-sm uppercase tracking-wide text-psv-red-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          Alles bekijken
-          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {aantalNieuw > 0 && (
+            <button
+              type="button"
+              onClick={() => markeerGezien(items.map((i) => i.id))}
+              className="inline-flex items-center gap-1.5 font-heading text-sm uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <CheckCheck className="h-4 w-4" />
+              Alles gelezen
+            </button>
+          )}
+          <Link
+            href={NIEUW_HREF}
+            className="group inline-flex items-center gap-1.5 font-heading text-sm uppercase tracking-wide text-psv-red-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            Alles bekijken
+            <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
