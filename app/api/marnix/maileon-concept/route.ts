@@ -6,7 +6,7 @@ import { AsanaConfigError, AsanaFout, TESTPROJECT, asanaApi, asanaConfig, isGid,
 import { conceptReactie } from "@/lib/asana/reactie";
 import { briefHash, taakMetBrief } from "@/lib/asana/taak-brief";
 import { BewarenFout, ConceptFout, conceptNaam, controleerInvoer, maileonConceptApi, type MaileonConceptApi } from "@/lib/maileon/concept";
-import { conceptSleutel, getConcept } from "@/lib/maileon/concept-opslag";
+import { asanaSleutel, conceptSleutel, getConcept } from "@/lib/maileon/concept-opslag";
 import { voorbeeldPad, zetConceptMetVoorbeeld, type GezetConcept } from "@/lib/maileon/concept-zetten";
 import { MaileonConfigError, MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
 import { alleenAdmins } from "@/lib/marnix/toegang";
@@ -29,11 +29,14 @@ export async function GET(req: NextRequest) {
   const sessie = await alleenAdmins(req);
   if ("error" in sessie) return sessie.error;
 
+  // Mails uit Asana staan per taak; de rest per DMID of naam.
+  const asanaTaak = req.nextUrl.searchParams.get("asana")?.trim() ?? "";
   const dmid = req.nextUrl.searchParams.get("dmid")?.trim() ?? "";
   const naam = conceptNaam(req.nextUrl.searchParams.get("naam") ?? "", dmid);
-  if (!dmid && naam.length < 3) return NextResponse.json({ concept: null });
+  if (!isGid(asanaTaak) && !dmid && naam.length < 3) return NextResponse.json({ concept: null });
 
-  const record = await getConcept(conceptSleutel(dmid || undefined, naam)).catch(() => null);
+  const sleutel = isGid(asanaTaak) ? asanaSleutel(asanaTaak) : conceptSleutel(dmid || undefined, naam);
+  const record = await getConcept(sleutel).catch(() => null);
   if (!record) return NextResponse.json({ concept: null });
   return NextResponse.json({
     concept: {
@@ -124,12 +127,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: melding }, { status: 500 });
   }
 
+  // Een mail uit Asana: één concept per taak.
+  const sleutel = asana ? asanaSleutel(asana.taak.gid) : conceptSleutel(invoer.dmid, invoer.naam);
   let concept: GezetConcept;
   try {
-    concept = await zetConceptMetVoorbeeld(api, invoer, sessie.email);
+    concept = await zetConceptMetVoorbeeld(api, invoer, sessie.email, { sleutel });
   } catch (err) {
     if (err instanceof ConceptFout) {
-      const eerder = await getConcept(conceptSleutel(invoer.dmid, invoer.naam)).catch(() => null);
+      const eerder = await getConcept(sleutel).catch(() => null);
       return NextResponse.json({ error: err.message, code: err.code, mailingId: eerder?.mailingId }, { status: err.status });
     }
     if (err instanceof BewarenFout) return NextResponse.json({ error: err.message, mailingId: err.mailingId }, { status: 500 });

@@ -3,6 +3,7 @@ import { MaileonFout } from "@/lib/maileon/rapport";
 
 import type { MailOpzet, Punt } from "./brief";
 import { AsanaFout, TESTPROJECT, vanTestproject, type AsanaApi, type AsanaTaak } from "./client";
+import { builderPunten } from "./mail";
 import { conceptReactie, foutReactie, wachtReactie } from "./reactie";
 import type { TaakStatus, TaakStatusOpslag } from "./automaat-opslag";
 import { briefHash, briefVoorTaak } from "./taak-brief";
@@ -26,8 +27,8 @@ import { briefHash, briefVoorTaak } from "./taak-brief";
 
 export interface AutomaatDeps {
   asana: AsanaApi;
-  /** Concept zetten en de volledige voorbeeldlink teruggeven. */
-  maakConcept(invoer: SchoneInvoer): Promise<{ mailingId: number; nieuw: boolean; naam: string; voorbeeldUrl: string }>;
+  /** Concept zetten (één per taak) en de volledige voorbeeldlink teruggeven. */
+  maakConcept(invoer: SchoneInvoer, taakGid: string): Promise<{ mailingId: number; nieuw: boolean; naam: string; voorbeeldUrl: string }>;
   /** De mail uit de opzet: HTML voor Maileon en wat de Mail Builder zou weigeren. */
   maakMail(opzet: MailOpzet): { html: string; problemen: string[] };
   status: TaakStatusOpslag;
@@ -109,7 +110,7 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
 
       if (uitkomst.opzet) {
         const mail = deps.maakMail(uitkomst.opzet);
-        punten.push(...mail.problemen.map((tekst): Punt => ({ soort: "nodig", tekst: `Mail Builder: ${tekst}` })));
+        punten.push(...builderPunten(mail.problemen));
         const gecontroleerd = controleerInvoer({
           html: mail.html,
           naam: uitkomst.opzet.mailNaam,
@@ -131,7 +132,7 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
 
       let concept: Awaited<ReturnType<AutomaatDeps["maakConcept"]>>;
       try {
-        concept = await deps.maakConcept(invoer);
+        concept = await deps.maakConcept(invoer, taak.gid);
       } catch (err) {
         if (isStoring(err)) throw err;
         const melding = err instanceof Error ? err.message : String(err);

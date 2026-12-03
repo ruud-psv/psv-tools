@@ -7,6 +7,7 @@ import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
 import { AsanaConfigError, asanaApi, asanaConfig, type AsanaApi } from "@/lib/asana/client";
 import { mailUitOpzet } from "@/lib/asana/mail";
 import { maileonConceptApi, type MaileonConceptApi } from "@/lib/maileon/concept";
+import { asanaSleutel } from "@/lib/maileon/concept-opslag";
 import { zetConceptMetVoorbeeld } from "@/lib/maileon/concept-zetten";
 import { MaileonConfigError, maileonConfig } from "@/lib/maileon/rapport";
 
@@ -66,8 +67,8 @@ export async function GET(req: NextRequest) {
         const mail = mailUitOpzet(opzet);
         return { html: mail.html, problemen: mail.problemen };
       },
-      maakConcept: async (invoer) => {
-        const concept = await zetConceptMetVoorbeeld(maileon, invoer, "automaat (Asana)");
+      maakConcept: async (invoer, taakGid) => {
+        const concept = await zetConceptMetVoorbeeld(maileon, invoer, "automaat (Asana)", { sleutel: asanaSleutel(taakGid) });
         return {
           mailingId: concept.mailingId,
           nieuw: concept.nieuw,

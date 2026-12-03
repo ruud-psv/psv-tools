@@ -118,7 +118,7 @@ test("automaat: Real Madrid van Nieuwe aanvraag via Wachten op input naar een co
   assert.equal(t.sectieVan("1"), "s-feedback");
   assert.equal(t.concepten.length, 1);
   const invoer = t.concepten[0];
-  assert.equal(invoer.naam, "TEST 2026.11.27 PSV Kaartverkoop - Real Madrid - DMID26-22619");
+  assert.equal(invoer.naam, "TEST 1 PSV Kaartverkoop - Real Madrid-PSV - DMID26-22619");
   assert.equal(invoer.dmid, "DMID26-22619");
   assert.equal(invoer.onderwerp, "🎟️ Belangrijke ticketinformatie Real Madrid - PSV");
   assert.equal(invoer.previewTekst, "Lees deze informatie goed door");

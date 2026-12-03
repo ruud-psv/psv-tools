@@ -17,9 +17,9 @@ De mail komt uit Asana, of uit de Mail Builder.
 **Uit Asana** (alleen het testproject, zie hieronder):
 
 1. Kies op `/marnix/maileon-concept` een taak en klik op **Brief ophalen**.
-   PSV Tools zet de content brief om naar de Mail Builder (template
-   Kaartverkoop), toont het voorbeeld en de punten die opvallen, en vult
-   mailnaam, DMID, onderwerp en preview-tekst in.
+   PSV Tools kiest het template, zet de content brief om naar de Mail
+   Builder, toont het voorbeeld en de punten die opvallen, en vult mailnaam,
+   DMID, onderwerp en preview-tekst in.
 2. Klopt het? Klik op **Als concept in Maileon zetten**. Moet er nog iets
    aan, pas dan de brief in Asana aan en haal hem opnieuw op, of gebruik
    **Download voor de Mail Builder** en werk de mail daar bij.
@@ -173,10 +173,62 @@ vaste regels op het sjabloon van de content brief):
 | DMID (custom field, of in de tekst) | DMID, utm_campaign en de naam |
 | Deadline van de taak | Datum in de naam |
 
-De naam volgt de conventie, met TEST ervoor:
-`TEST 2026.11.27 PSV Kaartverkoop - Real Madrid - DMID26-22619`. Het
-onderwerp-deel komt uit de taaknaam en wordt zo nodig ingekort tot de naam
-binnen 64 tekens blijft. Op de pagina is de naam nog aan te passen.
+De naam in het testproject: `TEST 18834 PSV Kaartverkoop - Real Madrid-PSV - DMID26-22619`.
+Het getal is het einde van het ID van de Asana-taak, zodat kopieën van
+dezelfde testtaak elk een eigen mailing krijgen (Maileon wil unieke namen).
+Het onderwerp-deel komt uit de taaknaam; bij een template-taak (of een kopie
+daarvan) uit het onderwerp van de mail. Zo nodig wordt het ingekort tot de
+naam binnen 64 tekens blijft. Buiten de test volgt de naam de conventie
+"[DATUM] [EXPLOITATIE] - [ONDERWERP] - [DMID]". Op de pagina is de naam nog
+aan te passen.
+
+Een concept uit Asana hoort bij de taak (`asanaSleutel` in
+`lib/maileon/concept-opslag.ts`), niet bij de DMID: elke kopie van een
+testtaak krijgt zo een eigen concept, en een gewijzigde brief werkt het
+concept van díe taak bij.
+
+## Templates
+
+Alle 13 templates van de Mail Builder doen mee (`TEMPLATES` en
+`kiesTemplate` in `lib/asana/brief.ts`). Welk template, in deze volgorde:
+
+1. een regel `Template: …` in de beschrijving (in het testproject in de
+   TEST-METADATA-regel), of een custom field met "template" in de naam;
+2. woorden in de taaknaam: Pre-match (met Vrouwen: Pre-match Vrouwen),
+   Enquête, Phoxy, O12, O16, PSV Play, Soccer School/Starclinic,
+   Kidstour/Stadiontour;
+3. de exploitatie: Ticketing → Kaartverkoop, Merch → FANstore, Business →
+   Business, Partner → Partnerships, Soccerschool → Soccer School, Tours →
+   Tours, Play → PSV Play.
+
+Lukt dat niet, dan een punt "nodig" dat vraagt om een regel `Template: …`.
+
+| Template | Wat er uit de brief komt |
+|---|---|
+| Kaartverkoop | Tekstblokken met titel (om en om grijs en wit), knoppen, afsluiting |
+| FANstore, Business, Partnerships, Soccer School, Tours, FC PSV O12/O16 | Tekstblokken; een titel komt vet bovenaan het blok |
+| Pre-match (PSV 1 en Vrouwen) | Elk blok met titel wordt een pre-match-blok met tekst en knop; de link uit de brief wordt de knop onder de header. Een blok zonder titel is "nodig" |
+| PSV Play | De copy wordt de intro, de eerste twee knoppen de twee CTA's; de video's blijven de standaard ("let op") |
+| Enquête | De eerste knop wordt de knop naar het onderzoek |
+| Phoxy | De eerste knop wordt de link onder de knopafbeelding |
+
+Beelden komen niet uit de brief. Wat de Mail Builder over beelden zegt
+("afbeelding ontbreekt", "alt-tekst ontbreekt", het footerbeeld) is daarom
+"let op" en houdt het concept niet tegen (`builderPunten` in
+`lib/asana/mail.ts`); de rest van die controle is "nodig". Templates die in
+de Mail Builder tijdelijk uit de keuzelijst zijn, geven een "let op" om de
+opmaak te controleren.
+
+## Testtaken in het testbord
+
+In de sectie **Pipeline** van het testbord staat per template een taak
+"TEST … TEMPLATE | ALLEEN DUPLICEREN", met een complete brief
+(`lib/asana/testtaken.ts`; `testtaken.test.ts` bewaakt dat elke brief een
+concept geeft zonder punten "nodig"). De automaat kijkt niet in Pipeline.
+
+Testen: dupliceer zo'n taak, zet de kopie in **Nieuwe aanvraag** en klik
+**Nu verwerken** (of wacht op de cron). De kopie mag je aanpassen, om ook
+"nog niet klaar" en het bijwerken van een concept te testen.
 
 **Punten** ("nodig" en "let op") komen in de pagina en in de reactie in
 Asana: ontbrekende velden, placeholders zoals `<KORTINGSCODE>`, een
@@ -185,11 +237,9 @@ onbekende dynamische velden, en wat de Mail Builder zelf zou weigeren.
 
 **Nog niet automatisch:**
 
-- Alleen Ticketing-mails (template Kaartverkoop). Andere exploitaties geven
-  een punt en geen opzet.
-- De header: een afbeelding als bijlage of als link in de brief gaat nog niet
-  mee. De mail krijgt de standaardheader van het template, en er komt een
-  punt bij.
+- Beelden: de header, de beelden per pre-match-blok en de video's van PSV
+  Play komen niet uit de brief. De mail krijgt de standaard van het template
+  (of geen beeld), en er komt een "let op" bij.
 - Feedback uit reacties verwerken: de aanvrager past de brief aan; de
   automaat werkt dan hetzelfde concept bij, met dezelfde voorbeeldlink.
 - Meteen reageren (webhook van Asana): nu kijkt de cron elke 5 minuten.
@@ -231,7 +281,8 @@ bij de eerste keer op het volgende:
 | Formulier | `components/marnix/maileon-concept.tsx` |
 | Toegang (alleen admins) | `lib/access.ts` (`TEST_HREF`, `TEST_API`), `lib/marnix/toegang.ts` |
 | Asana: client, alleen het testproject | `lib/asana/client.ts` (met tests) |
-| Asana: brief naar Mail Builder | `lib/asana/brief.ts` (met tests op drie echte briefs in `brief.fixtures.ts`) |
+| Asana: brief naar Mail Builder, template kiezen | `lib/asana/brief.ts` (met tests op drie echte briefs in `brief.fixtures.ts`) |
+| Asana: testtaken per template (Pipeline) | `lib/asana/testtaken.ts` (met tests) |
 | Asana: taak ophalen en controleren | `lib/asana/taak-brief.ts` |
 | Asana: de reactie | `lib/asana/reactie.ts` (met tests) |
 | Asana: taken en één taak | `app/api/marnix/asana/route.ts`, `app/api/marnix/asana/[taak]/route.ts` |
