@@ -14,6 +14,7 @@ export const SUGGESTIES = [
   "Waar gingen de vragen aan de FANdesk deze week over?",
   "Hoeveel plekken voor twee naast elkaar zijn er nog?",
   "Hoe deel ik een bestand met persoonsgegevens?",
+  "Wat is er nieuw in Tools?",
 ];
 
 export function zetEersteVraag(vraag: string): boolean {

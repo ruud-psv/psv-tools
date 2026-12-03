@@ -1,0 +1,58 @@
+"use client";
+
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { NIEUW_HREF, ongezien, type NieuwItem } from "@/lib/nieuw";
+import { markeerGezien, useGezien } from "@/lib/nieuw-gezien";
+import { NieuwKaart } from "./nieuw-kaart";
+
+/** Zoveel meldingen op het dashboard; de rest staat op `/dashboard/nieuw`. */
+export const OP_DASHBOARD = 3;
+
+/**
+ * Het blok "Nieuw in Tools" op het dashboard: de nieuwste meldingen voor deze
+ * collega, met een link naar het hele overzicht.
+ */
+export function NieuwInTools({ items }: { items: NieuwItem[] }) {
+  const gezien = useGezien();
+  if (items.length === 0) return null;
+
+  const getoond = items.slice(0, OP_DASHBOARD);
+  const nieuweIds = new Set(gezien ? ongezien(items, gezien).map((i) => i.id) : []);
+  const aantalNieuw = nieuweIds.size;
+
+  return (
+    <section aria-labelledby="nieuw-in-tools" className="mt-14">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="nieuw-in-tools" className="font-heading text-2xl uppercase tracking-tight">
+            Nieuw in Tools
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {aantalNieuw > 0
+              ? `${aantalNieuw} ${aantalNieuw === 1 ? "melding" : "meldingen"} die je nog niet hebt gezien.`
+              : "Wat je sinds kort kunt doen in Tools."}
+          </p>
+        </div>
+        <Link
+          href={NIEUW_HREF}
+          className="group inline-flex items-center gap-1.5 font-heading text-sm uppercase tracking-wide text-psv-red-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          Alles bekijken
+          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+        </Link>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {getoond.map((item) => (
+          <NieuwKaart
+            key={item.id}
+            item={item}
+            isNieuw={nieuweIds.has(item.id)}
+            onOpen={() => markeerGezien([item.id])}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}

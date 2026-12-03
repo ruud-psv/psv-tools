@@ -3,6 +3,7 @@ import { alsChatTool, type ChatTool } from "./toegang";
 import { ASSISTENT_TOOLS } from "./tools";
 import { stukTools } from "./stukken-tools";
 import { creativeTools } from "./creative-tools";
+import { nieuwTool } from "./nieuw-tool";
 import { VAARDIGHEID_TOOL_NAAM } from "./vaardigheden";
 
 /**
@@ -79,6 +80,12 @@ export function eigenTools(): CatalogusGroep[] {
       titel: "Data uit PSV Tools",
       uitleg: "Dezelfde data als de pagina's van PSV Tools. Een collega krijgt een tool alleen als hij de pagina mag zien.",
       tools: ASSISTENT_TOOLS.map((t) => regel(alsChatTool(t))),
+    },
+    {
+      id: "nieuw",
+      titel: "Wat is er nieuw",
+      uitleg: "De meldingen over nieuwe tools en functies. Iedereen met de assistent krijgt deze tool; een collega hoort alleen over pagina's die hij mag zien.",
+      tools: [regel(nieuwTool([]))],
     },
     {
       id: "creatives",

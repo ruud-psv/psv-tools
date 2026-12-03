@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
-import { LogOut, PanelLeftClose, PanelLeftOpen, Settings } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen, Rocket, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ADMIN_HREF } from "@/lib/access";
 import { activeHref, firstHref, isUnder, sectionForPath, sectionsFor, type NavSection } from "@/lib/navigation";
+import { NIEUW_HREF, nieuwVoor, ongezien } from "@/lib/nieuw";
+import { useGezien } from "@/lib/nieuw-gezien";
 
 const COLLAPSED_KEY = "sidebar-panel-collapsed";
 
@@ -18,12 +20,15 @@ function RailItem({
   active,
   href,
   onClick,
+  badge,
 }: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   active: boolean;
   href?: string;
   onClick?: () => void;
+  /** Een teller rechtsboven op het icoon, zoals ongelezen berichten. */
+  badge?: number;
 }) {
   const className = cn(
     "group relative flex w-full flex-col items-center gap-1 px-1 py-2 transition-colors",
@@ -47,11 +52,22 @@ function RailItem({
       >
         <Icon className="h-5 w-5" />
       </span>
+      {badge !== undefined && badge > 0 && (
+        <span className="absolute right-3 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-psv-red-primary px-1 font-text text-[10px] font-bold leading-none text-psv-white ring-2 ring-sidebar">
+          {badge > 9 ? "9+" : badge}
+        </span>
+      )}
       <span className="max-w-full truncate font-text text-[11px] leading-tight">{label}</span>
     </>
   );
   return href ? (
-    <Link href={href} onClick={onClick} aria-current={active ? "page" : undefined} className={className}>
+    <Link
+      href={href}
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      aria-label={badge ? `${label} (${badge} nieuw)` : undefined}
+      className={className}
+    >
       {inner}
     </Link>
   ) : (
@@ -155,6 +171,9 @@ export function AppSidebar({
   const sections = useMemo(() => sectionsFor(allowedPages), [allowedPages]);
   const active = sectionForPath(sections, pathname);
   const [collapsed, setCollapsed] = useState(false);
+  const meldingen = useMemo(() => nieuwVoor(allowedPages), [allowedPages]);
+  const gezien = useGezien();
+  const aantalNieuw = gezien ? ongezien(meldingen, gezien).length : 0;
 
   useEffect(() => {
     try {
@@ -220,6 +239,14 @@ export function AppSidebar({
           {hasPanel && collapsed && (
             <RailItem label="Paneel" icon={PanelLeftOpen} active={false} onClick={() => setPanelCollapsed(false)} />
           )}
+          <RailItem
+            label="Nieuw"
+            icon={Rocket}
+            active={isUnder(pathname, NIEUW_HREF)}
+            href={NIEUW_HREF}
+            onClick={onMobileClose}
+            badge={aantalNieuw}
+          />
           {isAdmin && (
             <RailItem
               label="Beheer"

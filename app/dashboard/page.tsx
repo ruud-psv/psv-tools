@@ -5,6 +5,8 @@ import { firstNameFrom, greetingFor } from "@/lib/greeting";
 import { DashboardEntries } from "@/components/dashboard-entries";
 import { DashboardChat } from "@/components/dashboard-chat";
 import { ASSISTENT_HREF } from "@/lib/assistent-start";
+import { nieuwVoor } from "@/lib/nieuw";
+import { NieuwInTools } from "@/components/nieuw/nieuw-in-tools";
 
 // De begroeting leest de sessiecookie, dus de pagina mag niet statisch worden
 // voorgerenderd — anders staat er bij iedereen dezelfde naam en hetzelfde
@@ -26,6 +28,7 @@ export default async function DashboardPage({
 
   const pages = access?.pages ?? [];
   const metAssistent = pages.includes(ASSISTENT_HREF);
+  const nieuw = nieuwVoor(pages);
 
   return (
     <div className="flex min-h-full flex-col p-4 sm:p-6 lg:p-8">
@@ -59,6 +62,8 @@ export default async function DashboardPage({
             <DashboardEntries allowedPages={pages} />
           </>
         )}
+
+        <NieuwInTools items={nieuw} />
       </div>
     </div>
   );

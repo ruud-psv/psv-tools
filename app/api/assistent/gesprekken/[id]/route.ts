@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
 import { deleteGesprek, getGesprek } from "@/lib/assistent/gesprekken";
 import { ASSISTENT_TOOLS } from "@/lib/assistent/tools";
+import { NIEUW_TOOL_LABEL, NIEUW_TOOL_NAAM } from "@/lib/assistent/nieuw-tool";
+import { NIEUW_HREF } from "@/lib/nieuw";
 import { mcpSources } from "@/lib/mcp/config";
 import { deleteStuk } from "@/lib/stukken/store";
 import { readServers } from "@/lib/mcp/store";
@@ -21,6 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const bronnen = {
       ...mcpSources(await readServers()),
       ...Object.fromEntries(ASSISTENT_TOOLS.map((t) => [t.name, { naam: t.name, label: t.label, href: t.href ?? t.page }])),
+      [NIEUW_TOOL_NAAM]: { naam: NIEUW_TOOL_NAAM, label: NIEUW_TOOL_LABEL, href: NIEUW_HREF },
     };
     return NextResponse.json({ gesprek, bronnen });
   } catch (err) {

@@ -71,3 +71,10 @@ Gebruik in componenten:
 - Geen hardcoded kleuren — gebruik Tailwind tokens of CSS custom properties
 - Sidebar: donker thema (neutralDark achtergrond), alle teksten in `font-text` (PSV Text)
 - Alleen PSV Condensed (`font-heading`) mag in hoofdletters (`uppercase`); tekst in PSV Sans of PSV Text nooit in all caps
+
+## Wat is er nieuw
+
+- Merkt een gebruiker iets van een wijziging (nieuwe tool, nieuwe functie, iets wat duidelijk beter werkt)? Voeg dan in dezelfde wijziging een melding toe bovenaan `NIEUW` in `lib/nieuw.ts`
+- Volg de schrijfregels in `docs/wat-is-er-nieuw.md`: gewone taal, "je", geen jargon, maximaal twee zinnen, wat kun je nu en waarom is dat handig
+- Leg de tekst van de melding voor ter goedkeuring voordat de wijziging live gaat
+- Geen melding voor bugfixes en onderhoud waar gebruikers niets van merken

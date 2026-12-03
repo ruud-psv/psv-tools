@@ -9,6 +9,7 @@ import { mcpToolsVoor } from "@/lib/mcp/assistent";
 import { stukTools } from "@/lib/assistent/stukken-tools";
 import { creativeTools, eerdereCreativesContext, MAX_CREATIVES, type AssistentCreative } from "@/lib/assistent/creative-tools";
 import { creativeBeeldVoorStuk } from "@/lib/stukken/creative-beeld";
+import { nieuwTool } from "@/lib/assistent/nieuw-tool";
 import { vaardighedenContext, vaardighedenVoor, vaardigheidTool } from "@/lib/assistent/vaardigheden";
 import { readVaardigheden } from "@/lib/assistent/vaardigheden-store";
 import { fetchMetaAdCreatives, isMetaConfigured } from "@/lib/paid-ads/connectors/meta";
@@ -183,6 +184,7 @@ export async function POST(req: NextRequest) {
   const leesVaardigheid = vaardigheidTool(vaardigheden);
   const tools = [
     ...bronTools,
+    nieuwTool(access.pages),
     ...stukTools({
       gesprekId,
       email: auth.email,
