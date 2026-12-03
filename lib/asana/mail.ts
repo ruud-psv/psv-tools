@@ -1,7 +1,7 @@
-import { generateEmailHTML, makeInitialState, newBlock, type MailBuilderState } from "@/lib/mail-builder/html";
+import { generateEmailHTML, makeInitialState, newBlock, newPrematchBlock, type MailBuilderState } from "@/lib/mail-builder/html";
 import { mailProblemen } from "@/lib/mail-builder/validate";
 
-import type { MailOpzet } from "./brief";
+import type { MailOpzet, Punt } from "./brief";
 
 /**
  * Van de opzet uit een content brief naar de mail zelf, met de generator van
@@ -17,10 +17,12 @@ export function mailUitOpzet(opzet: MailOpzet): {
   /** Wat de Mail Builder zelf zou weigeren bij Download. */
   problemen: string[];
 } {
+  const { prematchBlocks, ...rest } = opzet;
   const state: MailBuilderState = {
     ...makeInitialState(opzet.template),
-    ...opzet,
+    ...rest,
     blocks: opzet.blocks.map((b) => newBlock(b)),
+    ...(prematchBlocks && { prematchBlocks: prematchBlocks.map((b) => newPrematchBlock(b)) }),
   };
   return {
     state,
@@ -28,4 +30,16 @@ export function mailUitOpzet(opzet: MailOpzet): {
     voorbeeld: generateEmailHTML(state, false),
     problemen: mailProblemen(state),
   };
+}
+
+/** Beelden komen niet uit de brief: een ontbrekend beeld is een "let op", geen blokkade. */
+const BEELD = /afbeelding ontbreekt|alt-tekst ontbreekt|footerbeeld/i;
+
+/** De controle van de Mail Builder als punten: beelden "let op", de rest "nodig". */
+export function builderPunten(problemen: string[]): Punt[] {
+  return problemen.map((tekst) =>
+    BEELD.test(tekst)
+      ? { soort: "let-op", tekst: `Mail Builder: ${tekst} (beelden gaan nog niet automatisch mee)` }
+      : { soort: "nodig", tekst: `Mail Builder: ${tekst}` }
+  );
 }

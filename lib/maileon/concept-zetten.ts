@@ -21,8 +21,17 @@ export function voorbeeldPad(voorbeeldId: string): string {
   return `/share/mail/${voorbeeldId}`;
 }
 
-export async function zetConceptMetVoorbeeld(api: MaileonConceptApi, invoer: SchoneInvoer, door: string): Promise<GezetConcept> {
-  const sleutel = conceptSleutel(invoer.dmid, invoer.naam);
+/**
+ * `opties.sleutel`: waaronder het concept wordt onthouden. Standaard de DMID
+ * (of de naam); voor mails uit Asana de taak (`asanaSleutel`).
+ */
+export async function zetConceptMetVoorbeeld(
+  api: MaileonConceptApi,
+  invoer: SchoneInvoer,
+  door: string,
+  opties: { sleutel?: string } = {}
+): Promise<GezetConcept> {
+  const sleutel = opties.sleutel ?? conceptSleutel(invoer.dmid, invoer.naam);
   const bestaand = await getConcept(sleutel).catch(() => null);
   const eerder = invoer.nieuw ? null : bestaand;
 

@@ -49,6 +49,15 @@ export function conceptSleutel(dmid: string | undefined, naam: string): string {
   return mailId(dmid || naam);
 }
 
+/**
+ * Voor mails uit Asana: één concept per taak. Zo krijgt elke kopie van een
+ * testtaak (met dezelfde DMID) een eigen concept, en werkt een gewijzigde
+ * brief het concept van díe taak bij.
+ */
+export function asanaSleutel(taakGid: string): string {
+  return mailId(`asana:${taakGid}`);
+}
+
 export function nieuwVoorbeeldId(): string {
   return randomBytes(16).toString("hex");
 }

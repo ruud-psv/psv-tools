@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { MailOpzet, Punt } from "@/lib/asana/brief";
-import { mailUitOpzet } from "@/lib/asana/mail";
+import { builderPunten, mailUitOpzet } from "@/lib/asana/mail";
 import { MAX_NAAM, NAAM_ADVIES, conceptNaam } from "@/lib/maileon/concept-naam";
 import { generateEmailHTML, type MailBuilderState } from "@/lib/mail-builder/html";
 
@@ -192,6 +192,8 @@ export function MaileonConcept() {
   }
 
   // Staat er al een concept voor deze mail? Dan werkt opnieuw zetten dat concept bij.
+  // Mails uit Asana staan per taak, de rest per DMID of naam.
+  const asanaTaakId = bestand?.asanaTaakId ?? "";
   useEffect(() => {
     if (!dmid.trim() && maileonNaam.length < 3) {
       setBestaand(null);
@@ -200,7 +202,7 @@ export function MaileonConcept() {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ dmid: dmid.trim(), naam });
+        const params = new URLSearchParams({ dmid: dmid.trim(), naam, ...(asanaTaakId && { asana: asanaTaakId }) });
         const res = await fetch(`/api/marnix/maileon-concept?${params}`, { signal: controller.signal });
         const data = await res.json().catch(() => ({}));
         setBestaand(res.ok ? ((data.concept as Bestaand | null) ?? null) : null);
@@ -212,7 +214,7 @@ export function MaileonConcept() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [dmid, naam, maileonNaam.length, uitkomst]);
+  }, [dmid, naam, maileonNaam.length, uitkomst, asanaTaakId]);
 
   function wisUitkomst() {
     setUitkomst(null);
@@ -246,7 +248,7 @@ export function MaileonConcept() {
       const opzet = u.opzet;
       const mail = mailUitOpzet(opzet);
       // Wat de Mail Builder zelf zou weigeren bij Download, hoort er ook bij.
-      const builder = mail.problemen.map((tekst): Punt => ({ soort: "nodig", tekst: `Mail Builder: ${tekst}` }));
+      const builder = builderPunten(mail.problemen);
       setBrief({ taak, punten: [...u.punten, ...builder] });
       setBuilderState(mail.state);
       setBestand({

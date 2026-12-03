@@ -98,18 +98,30 @@ test("copyNaarBlokken: KNVB, knop zonder 'Button:' en placeholders geëscapet", 
 
 /* ---------- Naam en DMID ---------- */
 
-test("onderwerpUitTaaknaam haalt TEST, exploitatie en E-mail weg", () => {
+test("onderwerpUitTaaknaam haalt TEST, exploitatie en E-mail weg; leeg bij een template-taak", () => {
   assert.equal(onderwerpUitTaaknaam(REAL_MADRID.naam), "Real Madrid-PSV Bezoekersinfo ticketing");
   assert.equal(onderwerpUitTaaknaam(KNVB_VITESSE.naam), "KNVB Beker PSV-Vitesse Verenigingen al eerder gebruikt");
   assert.equal(onderwerpUitTaaknaam("MKT | Winteritems | E-mail"), "Winteritems");
+  assert.equal(onderwerpUitTaaknaam("TEST KAARTVERKOOP TEMPLATE | ALLEEN DUPLICEREN"), "");
+  assert.equal(onderwerpUitTaaknaam("Duplicate of TEST KAARTVERKOOP TEMPLATE | ALLEEN DUPLICEREN"), "");
 });
 
-test("maakMailnaam: conventie, TEST ervoor, ingekort tot 64 op een woordgrens", () => {
-  const naam = maakMailnaam({ dueOn: "2026-11-27", exploitatie: "PSV Kaartverkoop", taaknaam: REAL_MADRID.naam, dmid: "DMID26-22619", test: true });
-  assert.equal(naam, "TEST 2026.11.27 PSV Kaartverkoop - Real Madrid - DMID26-22619");
-  assert.ok(naam.length <= 64);
-  const kort = maakMailnaam({ dueOn: "2026-11-27", exploitatie: "PSV Kaartverkoop", taaknaam: "TICKETING | Wachtlijst SCC", dmid: "DMID26-1", test: false });
-  assert.equal(kort, "2026.11.27 PSV Kaartverkoop - Wachtlijst SCC - DMID26-1");
+test("maakMailnaam: in de test met een uniek stuk, anders volgens de conventie, ingekort tot 64", () => {
+  const test = maakMailnaam({ label: "PSV Kaartverkoop", taaknaam: REAL_MADRID.naam, dmid: "DMID26-22619", test: true, uniek: "18834" });
+  assert.equal(test, "TEST 18834 PSV Kaartverkoop - Real Madrid-PSV - DMID26-22619");
+  assert.ok(test.length <= 64);
+  const template = maakMailnaam({
+    label: "PSV Kaartverkoop",
+    taaknaam: "TEST KAARTVERKOOP TEMPLATE | ALLEEN DUPLICEREN",
+    onderwerp: "🎟️ Jouw tickets voor PSV - Ajax",
+    dmid: "DMID26-TEST01",
+    test: true,
+    uniek: "12345",
+  });
+  assert.equal(template, "TEST 12345 PSV Kaartverkoop - Jouw tickets voor - DMID26-TEST01");
+  assert.ok(template.length <= 64);
+  const echt = maakMailnaam({ dueOn: "2026-11-27", label: "PSV Kaartverkoop", taaknaam: "TICKETING | Wachtlijst SCC", dmid: "DMID26-1", test: false });
+  assert.equal(echt, "2026.11.27 PSV Kaartverkoop - Wachtlijst SCC - DMID26-1");
 });
 
 test("dmidVan: custom field gaat voor de tekst", () => {
@@ -157,14 +169,20 @@ test("briefNaarMail: KNVB heeft de kortingscode nodig en waarschuwt voor SharePo
   assert.match(letOp, /78 tekens/);
 });
 
-test("briefNaarMail: Winteritems (Merch, lege brief) geeft geen opzet", () => {
+test("briefNaarMail: Winteritems (Merch) wordt FANstore, maar de lege brief houdt hem tegen", () => {
   const u = briefNaarMail(WINTERITEMS, { test: true, vandaag: VANDAAG });
-  assert.equal(u.opzet, null);
+  assert.equal(u.opzet?.template, "fanstore");
   const nodig = soorten(u.punten, "nodig").join("\n");
-  assert.match(nodig, /Alleen Ticketing/);
   assert.match(nodig, /Onderwerp ontbreekt/);
   assert.match(nodig, /Copy ontbreekt/);
   assert.match(nodig, /NAAM OPT-IN/);
+  assert.match(soorten(u.punten, "let-op").join("\n"), /tijdelijk uit/);
+});
+
+test("briefNaarMail: zonder herkenbaar template vraagt hij om een regel Template:", () => {
+  const u = briefNaarMail({ ...REAL_MADRID, notes: REAL_MADRID.notes.replace("Exploitatie: MKT, TICKETING", "Exploitatie: MKT") }, { test: true });
+  assert.equal(u.opzet, null);
+  assert.match(soorten(u.punten, "nodig").join("\n"), /Template: …/);
 });
 
 test("briefNaarMail: verzenddatum in het verleden", () => {

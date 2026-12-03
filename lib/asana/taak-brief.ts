@@ -21,7 +21,8 @@ export function briefHash(taak: Pick<AsanaTaak, "naam" | "dueOn" | "notes">): st
  * bijlage worden gemeld: die gaan nog niet automatisch mee in de mail.
  */
 export async function briefVoorTaak(api: AsanaApi, taak: AsanaTaak): Promise<BriefUitkomst> {
-  const uitkomst = briefNaarMail(taak, { test: true, vandaag: vandaag() });
+  // In het testproject: een stuk van het taak-ID in de naam, zodat kopieën van een testtaak elk een eigen mailing krijgen.
+  const uitkomst = briefNaarMail(taak, { test: true, vandaag: vandaag(), uniek: taak.gid.slice(-5) });
   const beelden = (await api.bijlagen(taak.gid).catch(() => [])).filter((b) => b.isAfbeelding);
   if (beelden.length) {
     uitkomst.punten.push({
