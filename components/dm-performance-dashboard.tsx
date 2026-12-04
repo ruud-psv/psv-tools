@@ -12,6 +12,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  ACCOUNT_KEUZES,
+  MAILEON_ACCOUNTS,
+  TOTAAL,
+  accountNaam,
+  type AccountKeuze,
+  type MailingSoort,
+} from "@/lib/maileon/accounts";
+import { cn } from "@/lib/utils";
 import {
   Mail,
   Users,
@@ -48,8 +58,11 @@ import {
 
 interface MailingSummary {
   id: number;
+  /** Het Maileon-account (psv, operational, business, campaigns). */
+  account: string;
+  accountNaam: string;
   name: string;
-  subject: string;
+  subject?: string;
   state: string;
   type: string;
   scheduleTime: string;
@@ -83,11 +96,38 @@ interface Totals {
   avgCtor: number;
 }
 
+interface AccountInfo {
+  id: string;
+  naam: string;
+  /** Triggers waarvan Maileon de cijfers niet gaf. */
+  overgeslagen?: number;
+  fout?: string;
+}
+
 interface ApiResponse {
   mailings: MailingSummary[];
   totals: Totals;
+  accounts?: AccountInfo[];
   fetchedAt: string;
 }
+
+/** Uniek over accounts heen: mailing-id's zijn per account. */
+const mailingKey = (m: Pick<MailingSummary, "account" | "id">) => `${m.account}-${m.id}`;
+
+const TYPE_LABELS: Record<string, string> = {
+  regular: "Campagne",
+  trigger: "Trigger",
+  doi: "Bevestigingsmail",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  done: "verzonden",
+  archived: "gearchiveerd",
+  released: "actief",
+  draft: "concept",
+};
+
+const typeLabel = (type: string) => TYPE_LABELS[type] ?? type;
 
 function computeTotals(mailings: MailingSummary[]): Totals {
   if (mailings.length === 0) {
@@ -241,9 +281,12 @@ function KpiCard({
 
 function MailingDetailPanel({
   mailing,
+  periodeLabel,
   onClose,
 }: {
   mailing: MailingSummary;
+  /** Bij triggers: over welke periode de cijfers gaan. */
+  periodeLabel: string;
   onClose: () => void;
 }) {
   const [archiveLoading, setArchiveLoading] = useState(false);
@@ -253,7 +296,7 @@ function MailingDetailPanel({
     setArchiveLoading(true);
     setArchiveError(null);
     try {
-      const res = await fetch(`/api/maileon/archive?mailingId=${mailing.id}`);
+      const res = await fetch(`/api/maileon/archive?mailingId=${mailing.id}&account=${mailing.account}`);
       const data = await res.json();
       if (!res.ok || !data.archiveUrl) throw new Error(data.error ?? "Ophalen mislukt");
       window.open(data.archiveUrl, "_blank", "noopener,noreferrer");
@@ -262,7 +305,7 @@ function MailingDetailPanel({
     } finally {
       setArchiveLoading(false);
     }
-  }, [mailing.id]);
+  }, [mailing.id, mailing.account]);
 
   return (
     <Card className="mb-6">
@@ -274,14 +317,19 @@ function MailingDetailPanel({
               Onderwerp: {mailing.subject}
             </p>
           )}
-          <div className="flex items-center gap-2 mt-2">
-            <Badge variant="secondary">{mailing.type}</Badge>
-            <Badge variant={mailing.state === "done" ? "success" : "info"}>
-              {mailing.state}
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <Badge variant="outline">{mailing.accountNaam}</Badge>
+            <Badge variant="secondary">{typeLabel(mailing.type)}</Badge>
+            <Badge variant={mailing.state === "done" || mailing.state === "released" ? "success" : "info"}>
+              {STATUS_LABELS[mailing.state] ?? mailing.state}
             </Badge>
-            {mailing.scheduleTime && (
+            {mailing.scheduleTime ? (
               <span className="text-xs text-muted-foreground">
                 Verzonden: {formatDate(mailing.scheduleTime)}
+              </span>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Cijfers over {periodeLabel}
               </span>
             )}
           </div>
@@ -472,6 +520,8 @@ function MailingTable({
   preset,
   customFrom,
   customTo,
+  account,
+  soort,
 }: {
   mailings: MailingSummary[];
   onSelect: (m: MailingSummary) => void;
@@ -479,9 +529,13 @@ function MailingTable({
   preset: string;
   customFrom: string;
   customTo: string;
+  account: AccountKeuze;
+  soort: MailingSoort;
 }) {
+  const triggers = soort === "triggers";
   const [search, setSearch] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("scheduleTime");
+  // Triggers hebben geen verzenddatum: daar eerst de grootste.
+  const [sortKey, setSortKey] = useState<SortKey>(triggers ? "recipients" : "scheduleTime");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [filterActive, setFilterActive] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -491,7 +545,7 @@ function MailingTable({
       const res = await fetch("/api/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: search, preset, customFrom, customTo }),
+        body: JSON.stringify({ q: search, preset, customFrom, customTo, account, soort }),
       });
       if (!res.ok) throw new Error("Share aanmaken mislukt");
       const { token } = await res.json();
@@ -501,7 +555,7 @@ function MailingTable({
     } catch {
       // silently fail
     }
-  }, [search, preset, customFrom, customTo]);
+  }, [search, preset, customFrom, customTo, account, soort]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -549,7 +603,7 @@ function MailingTable({
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <CardTitle className="text-base">Mailings</CardTitle>
+          <CardTitle className="text-base">{triggers ? "Triggers & automations" : "Mailings"}</CardTitle>
           {filterActive && (
             <Badge variant="secondary" className="text-xs gap-1">
               <Filter className="h-3 w-3" />
@@ -606,7 +660,11 @@ function MailingTable({
                 <th className="text-left px-4 py-3 font-heading uppercase tracking-wide text-xs">
                   Mailing
                 </th>
-                <SortTh column="scheduleTime" label="Datum" sortKey={sortKey} sortDir={sortDir} toggleSort={toggleSort} SortIcon={SortIcon} />
+                {triggers ? (
+                  <th className="text-left px-4 py-3 font-heading uppercase tracking-wide text-xs">Soort</th>
+                ) : (
+                  <SortTh column="scheduleTime" label="Datum" sortKey={sortKey} sortDir={sortDir} toggleSort={toggleSort} SortIcon={SortIcon} />
+                )}
                 <SortTh column="recipients" label="Ontvangers" sortKey={sortKey} sortDir={sortDir} toggleSort={toggleSort} SortIcon={SortIcon} />
                 <SortTh column="uniqueOpens" label="Opens" sortKey={sortKey} sortDir={sortDir} toggleSort={toggleSort} SortIcon={SortIcon} />
                 <SortTh column="openRate" label="Open %" sortKey={sortKey} sortDir={sortDir} toggleSort={toggleSort} SortIcon={SortIcon} />
@@ -619,18 +677,21 @@ function MailingTable({
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="text-center py-8 text-muted-foreground">
-                    Geen mailings gevonden
+                    {triggers ? "Geen triggers gevonden" : "Geen mailings gevonden"}
                   </td>
                 </tr>
               ) : (
                 filtered.map((m) => (
                   <tr
-                    key={m.id}
+                    key={mailingKey(m)}
                     onClick={() => onSelect(m)}
                     className="border-b hover:bg-muted/30 cursor-pointer transition-colors"
                   >
                     <td className="px-4 py-3 max-w-xs">
                       <div className="font-medium truncate">{m.name}</div>
+                      {account === TOTAAL && (
+                        <div className="text-xs text-muted-foreground truncate">{m.accountNaam}</div>
+                      )}
                       {m.subject && (
                         <div className="text-xs text-muted-foreground truncate">
                           {m.subject}
@@ -638,7 +699,7 @@ function MailingTable({
                       )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-                      {formatDate(m.scheduleTime)}
+                      {triggers ? typeLabel(m.type) : formatDate(m.scheduleTime)}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
                       {formatNumber(m.recipients)}
@@ -1037,6 +1098,122 @@ function DmInsightsPanel({
   );
 }
 
+/* ---------- Account en soort ---------- */
+
+function AccountKiezer({ value, onChange }: { value: AccountKeuze; onChange: (a: AccountKeuze) => void }) {
+  return (
+    <div role="group" aria-label="Maileon-account" className="flex flex-wrap gap-2">
+      {ACCOUNT_KEUZES.map((a) => {
+        const actief = value === a.id;
+        return (
+          <button
+            key={a.id}
+            type="button"
+            onClick={() => onChange(a.id)}
+            aria-pressed={actief}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-sm font-heading uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              actief
+                ? "border-psv-red-primary bg-psv-red-primary text-psv-white"
+                : "border-border bg-card text-muted-foreground hover:border-psv-red-primary hover:text-foreground"
+            )}
+          >
+            {a.naam}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SoortTabs({ value, onChange }: { value: MailingSoort; onChange: (s: MailingSoort) => void }) {
+  return (
+    <Tabs value={value} onValueChange={(v) => onChange(v as MailingSoort)}>
+      <TabsList>
+        <TabsTrigger value="campagnes" className="font-heading uppercase tracking-wide">
+          Campagnes
+        </TabsTrigger>
+        <TabsTrigger value="triggers" className="font-heading uppercase tracking-wide">
+          Triggers & automations
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+}
+
+/** Bij Totaal: de cijfers per account, op dezelfde manier berekend als de kerncijfers. */
+function AccountOverzicht({
+  mailings,
+  accounts,
+  soort,
+  onKies,
+}: {
+  mailings: MailingSummary[];
+  accounts: AccountInfo[];
+  soort: MailingSoort;
+  onKies: (a: AccountKeuze) => void;
+}) {
+  const rijen = MAILEON_ACCOUNTS.map((a) => ({
+    ...a,
+    info: accounts.find((x) => x.id === a.id),
+    totals: computeTotals(mailings.filter((m) => m.account === a.id)),
+  }));
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle className="text-base">Per account</CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="border-b bg-muted/50">
+                <th className="text-left px-4 py-3 font-heading uppercase tracking-wide text-xs">Account</th>
+                <th className="text-right px-4 py-3 font-heading uppercase tracking-wide text-xs">
+                  {soort === "triggers" ? "Triggers" : "Mailings"}
+                </th>
+                <th className="text-right px-4 py-3 font-heading uppercase tracking-wide text-xs">Ontvangers</th>
+                <th className="text-right px-4 py-3 font-heading uppercase tracking-wide text-xs">Gem. open %</th>
+                <th className="text-right px-4 py-3 font-heading uppercase tracking-wide text-xs">Gem. click %</th>
+                <th className="text-right px-4 py-3 font-heading uppercase tracking-wide text-xs">Gem. CTOR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rijen.map((r) => (
+                <tr key={r.id} className="border-b last:border-b-0">
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => onKies(r.id)}
+                      className="font-medium hover:text-psv-red-primary transition-colors text-left"
+                    >
+                      {r.naam}
+                    </button>
+                  </td>
+                  {r.info?.fout ? (
+                    <td colSpan={5} className="px-4 py-3 text-right text-xs text-destructive">
+                      {r.info.fout}
+                    </td>
+                  ) : (
+                    <>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatNumber(r.totals.mailings)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatNumber(r.totals.recipients)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{r.totals.mailings ? formatPct(r.totals.avgOpenRate) : "—"}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{r.totals.mailings ? formatPct(r.totals.avgClickRate) : "—"}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{r.totals.mailings ? formatPct(r.totals.avgCtor) : "—"}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 /* ---------- Main Dashboard ---------- */
 
 const PRESET_OPTIONS = [
@@ -1065,6 +1242,8 @@ export function DmPerformanceDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [preset, setPreset] = useState("30d");
+  const [account, setAccount] = useState<AccountKeuze>(TOTAAL);
+  const [soort, setSoort] = useState<MailingSoort>("campagnes");
   const [selectedMailing, setSelectedMailing] = useState<MailingSummary | null>(null);
   const [lastFetched, setLastFetched] = useState<string | null>(null);
 
@@ -1076,6 +1255,8 @@ export function DmPerformanceDashboard() {
   const defaultCustomTo = new Date().toISOString().slice(0, 10);
   const [customFrom, setCustomFrom] = useState(defaultCustomFrom);
   const [customTo, setCustomTo] = useState(defaultCustomTo);
+  /** De periode die nu getoond wordt; bij "Aangepast bereik" pas na "Ophalen". */
+  const [periode, setPeriode] = useState(() => getDateRange("30d"));
 
   const [activeMailings, setActiveMailings] = useState<MailingSummary[]>([]);
 
@@ -1083,52 +1264,60 @@ export function DmPerformanceDashboard() {
   const [insightsLoading, setInsightsLoading] = useState(false);
   const [insightsError, setInsightsError] = useState<string | null>(null);
   const insightsCache = useRef<Map<string, DmInsightsResponse>>(new Map());
+  /** Alleen het laatste verzoek telt, als je snel wisselt van account of soort. */
+  const verzoek = useRef(0);
 
-  const getActiveDateRange = useCallback(() => {
-    return getDateRange(preset, customFrom, customTo);
-  }, [preset, customFrom, customTo]);
-
-  const getInsightsCacheKey = useCallback(() => {
-    if (preset === "custom") {
-      const { from, to } = getDateRange("custom", customFrom, customTo);
-      return `custom:${from}:${to}`;
-    }
-    return preset;
-  }, [preset, customFrom, customTo]);
+  const getInsightsCacheKey = useCallback(
+    () => `${account}:${soort}:${periode.from}:${periode.to}`,
+    [account, soort, periode]
+  );
 
   const getDateLabel = useCallback(() => {
     if (preset === "custom") {
-      return `${formatDate(customFrom)} – ${formatDate(customTo)}`;
+      return `${formatDate(periode.from)} – ${formatDate(periode.to)}`;
     }
     return PRESET_LABELS[preset] ?? preset;
-  }, [preset, customFrom, customTo]);
+  }, [preset, periode]);
 
-  const fetchData = useCallback(async (datePreset: string, cfrom?: string, cto?: string) => {
-    const cacheKey = datePreset === "custom" ? `custom:${cfrom}:${cto}` : datePreset;
-    setLoading(true);
-    setError(null);
-    insightsCache.current.delete(cacheKey);
-    try {
-      const { from, to } = getDateRange(datePreset, cfrom, cto);
-      const res = await fetch(`/api/maileon?from=${from}&to=${to}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || `API gaf status ${res.status}`);
+  const fetchData = useCallback(
+    async (vers = false) => {
+      const nummer = ++verzoek.current;
+      setLoading(true);
+      setError(null);
+      setSelectedMailing(null);
+      // Bij een ander account, soort of periode niet de oude cijfers laten staan.
+      if (!vers) {
+        setData(null);
+        setActiveMailings([]);
       }
-      const json: ApiResponse = await res.json();
-      setData(json);
-      setActiveMailings(json.mailings);
-      setLastFetched(json.fetchedAt);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Ophalen mislukt");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      insightsCache.current.delete(`${account}:${soort}:${periode.from}:${periode.to}`);
+      try {
+        const params = new URLSearchParams({ from: periode.from, to: periode.to, account, soort });
+        if (vers) params.set("vers", "1");
+        const res = await fetch(`/api/maileon?${params}`);
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || `API gaf status ${res.status}`);
+        }
+        const json: ApiResponse = await res.json();
+        if (nummer !== verzoek.current) return;
+        setData(json);
+        setActiveMailings(json.mailings);
+        setLastFetched(json.fetchedAt);
+      } catch (err) {
+        if (nummer !== verzoek.current) return;
+        setError(err instanceof Error ? err.message : "Ophalen mislukt");
+      } finally {
+        if (nummer === verzoek.current) setLoading(false);
+      }
+    },
+    [account, soort, periode]
+  );
+
+  const dmContext = useMemo(() => ({ account: accountNaam(account), soort }), [account, soort]);
 
   const fetchInsights = useCallback(async () => {
     if (!data?.mailings.length || !data.totals) return;
-    const { from, to } = getActiveDateRange();
     const cacheKey = getInsightsCacheKey();
     const cached = insightsCache.current.get(cacheKey);
     if (cached) {
@@ -1142,7 +1331,7 @@ export function DmPerformanceDashboard() {
       const res = await fetch("/api/dm-insights", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mailings: data.mailings, totals: data.totals, dateRange: { preset, from, to } }),
+        body: JSON.stringify({ mailings: data.mailings, totals: data.totals, dateRange: { preset, ...periode }, context: dmContext }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -1156,40 +1345,53 @@ export function DmPerformanceDashboard() {
     } finally {
       setInsightsLoading(false);
     }
-  }, [data, preset, getActiveDateRange, getInsightsCacheKey]);
+  }, [data, preset, periode, dmContext, getInsightsCacheKey]);
 
   const fetchDmAnswer = useCallback(async (messages: { role: "user" | "assistant"; content: string }[]): Promise<string> => {
     if (!data?.mailings.length || !data.totals) throw new Error("Geen data beschikbaar.");
-    const { from, to } = getActiveDateRange();
     const res = await fetch("/api/dm-insights/question", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages, mailings: data.mailings, totals: data.totals, dateRange: { preset, from, to } }),
+      body: JSON.stringify({ messages, mailings: data.mailings, totals: data.totals, dateRange: { preset, ...periode }, context: dmContext }),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || `API gaf status ${res.status}`);
     return json.answer;
-  }, [data, preset, getActiveDateRange]);
+  }, [data, preset, periode, dmContext]);
+
+  // Een vaste periode gaat meteen in; een aangepast bereik pas na "Ophalen".
+  useEffect(() => {
+    if (preset === "custom") return;
+    const nieuw = getDateRange(preset);
+    setPeriode((p) => (p.from === nieuw.from && p.to === nieuw.to ? p : nieuw));
+  }, [preset]);
 
   useEffect(() => {
-    if (preset !== "custom") {
-      fetchData(preset);
-    }
-  }, [preset, fetchData]);
+    fetchData();
+  }, [fetchData]);
 
-  // Reset insights panel when switching presets
+  // Andere cijfers, dus de AI-inzichten van daarnet gelden niet meer.
   useEffect(() => {
     setInsights(null);
     setInsightsError(null);
-  }, [preset]);
+  }, [account, soort, periode]);
 
   const mailings = data?.mailings ?? [];
   const totals = activeMailings.length > 0 ? computeTotals(activeMailings) : data?.totals;
 
   const dateLabel = getDateLabel();
+  const triggers = soort === "triggers";
+  const accountFouten = (data?.accounts ?? []).filter((a) => a.fout);
+  const overgeslagen = (data?.accounts ?? []).reduce((n, a) => n + (a.overgeslagen ?? 0), 0);
 
   return (
     <div className="space-y-6">
+      {/* Account en soort */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <AccountKiezer value={account} onChange={setAccount} />
+        <SoortTabs value={soort} onChange={setSoort} />
+      </div>
+
       {/* Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -1226,7 +1428,7 @@ export function DmPerformanceDashboard() {
                 className="rounded-md border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-psv-red-primary"
               />
               <button
-                onClick={() => fetchData("custom", customFrom, customTo)}
+                onClick={() => setPeriode({ from: customFrom, to: customTo })}
                 disabled={loading || !customFrom || !customTo}
                 className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm bg-psv-red-primary text-white hover:bg-psv-red-secondary transition-colors disabled:opacity-50"
               >
@@ -1237,7 +1439,7 @@ export function DmPerformanceDashboard() {
 
           {preset !== "custom" && (
             <button
-              onClick={() => fetchData(preset)}
+              onClick={() => fetchData(true)}
               disabled={loading}
               className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted transition-colors disabled:opacity-50"
             >
@@ -1270,12 +1472,36 @@ export function DmPerformanceDashboard() {
         </Card>
       )}
 
+      {/* Accounts die niet lukten (bij Totaal) en triggers zonder cijfers */}
+      {!error && (accountFouten.length > 0 || overgeslagen > 0) && (
+        <Card className="border-warning">
+          <CardContent className="flex items-start gap-3 py-4">
+            <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
+            <div className="text-sm space-y-1">
+              {accountFouten.map((a) => (
+                <p key={a.id}>
+                  {a.fout} De cijfers hieronder zijn zonder {a.naam}.
+                </p>
+              ))}
+              {overgeslagen > 0 && (
+                <p>
+                  Van {overgeslagen} {overgeslagen === 1 ? "trigger" : "triggers"} kon Maileon de cijfers niet geven; die
+                  tellen niet mee.
+                </p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Loading state */}
       {loading && !data && (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-8 w-8 animate-spin text-psv-red-primary" />
           <span className="ml-3 text-muted-foreground">
-            Maileon data ophalen...
+            {triggers
+              ? "Triggers ophalen bij Maileon; per trigger worden de cijfers van de periode geteld, dat kan even duren..."
+              : "Maileon data ophalen..."}
           </span>
         </div>
       )}
@@ -1299,8 +1525,9 @@ export function DmPerformanceDashboard() {
       {totals && (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
           <KpiCard
-            title="Mailings"
+            title={triggers ? "Triggers" : "Mailings"}
             value={formatNumber(totals.mailings)}
+            subtitle={triggers ? "met verzendingen in de periode" : undefined}
             icon={Mail}
           />
           <KpiCard
@@ -1343,13 +1570,24 @@ export function DmPerformanceDashboard() {
         </div>
       )}
 
-      {/* Chart */}
-      {activeMailings.length > 0 && <PerformanceChart mailings={activeMailings} />}
+      {/* Per account, bij Totaal */}
+      {account === TOTAAL && data && (
+        <AccountOverzicht
+          mailings={activeMailings}
+          accounts={data.accounts ?? []}
+          soort={soort}
+          onKies={setAccount}
+        />
+      )}
+
+      {/* Chart: triggers hebben geen verzenddatum */}
+      {!triggers && activeMailings.length > 0 && <PerformanceChart mailings={activeMailings} />}
 
       {/* Selected mailing detail */}
       {selectedMailing && (
         <MailingDetailPanel
           mailing={selectedMailing}
+          periodeLabel={dateLabel}
           onClose={() => setSelectedMailing(null)}
         />
       )}
@@ -1357,12 +1595,15 @@ export function DmPerformanceDashboard() {
       {/* Mailing table */}
       {mailings.length > 0 && (
         <MailingTable
+          key={`${account}-${soort}`}
           mailings={mailings}
           onSelect={setSelectedMailing}
           onFilterApply={setActiveMailings}
           preset={preset}
           customFrom={customFrom}
           customTo={customTo}
+          account={account}
+          soort={soort}
         />
       )}
 
@@ -1372,10 +1613,12 @@ export function DmPerformanceDashboard() {
           <CardContent className="flex flex-col items-center justify-center py-16">
             <Mail className="h-12 w-12 text-muted-foreground mb-4" />
             <p className="text-lg font-heading uppercase">
-              Geen mailings gevonden
+              {triggers ? "Geen triggers gevonden" : "Geen mailings gevonden"}
             </p>
             <p className="text-sm text-muted-foreground mt-1">
-              Pas de periode aan om mailings te zien.
+              {triggers
+                ? "Er zijn in deze periode geen trigger- of automationmails verstuurd. Kies een andere periode of een ander account."
+                : "Pas de periode aan om mailings te zien."}
             </p>
           </CardContent>
         </Card>

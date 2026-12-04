@@ -1,6 +1,9 @@
 export interface MailingSummary {
   id: number;
   name: string;
+  /** Het Maileon-account; staat erbij als het dashboard meerdere accounts toont. */
+  accountNaam?: string;
+  type?: string;
   scheduleTime: string;
   recipients: number;
   opens: number;
@@ -32,12 +35,22 @@ export interface Totals {
   avgCtor: number;
 }
 
+/** Welk account en welke soort mails het dashboard toont. */
+export interface DmContext {
+  /** "PSV", "PSV Business", … of "Totaal" (alle accounts samen). */
+  account?: string;
+  soort?: "campagnes" | "triggers";
+}
+
 export function buildAnalysisContext(
   mailings: MailingSummary[],
   totals: Totals,
-  dateRange: { preset: string; from: string; to: string }
+  dateRange: { preset: string; from: string; to: string },
+  dm: DmContext = {}
 ): string {
   const lines: string[] = [];
+  const triggers = dm.soort === "triggers";
+  const naam = (m: MailingSummary) => (dm.account === "Totaal" && m.accountNaam ? `[${m.accountNaam}] ${m.name}` : m.name);
 
   const presetLabels: Record<string, string> = {
     "7d": "laatste 7 dagen",
@@ -48,6 +61,22 @@ export function buildAnalysisContext(
   };
 
   lines.push(`PERIODE: ${presetLabels[dateRange.preset] || dateRange.preset} (${dateRange.from} t/m ${dateRange.to})`);
+  if (dm.account) {
+    lines.push(
+      dm.account === "Totaal"
+        ? "MAILEON-ACCOUNT: alle accounts samen (PSV, PSV Operational, PSV Business en PSV Campaigns); het account staat tussen [ ] voor de naam"
+        : `MAILEON-ACCOUNT: ${dm.account}`
+    );
+  }
+  if (triggers) {
+    lines.push(
+      "SOORT: triggers en automations (doorlopende mails, zoals een welkomstflow, en bevestigingsmails bij aanmelden). " +
+        "Ze hebben geen verzenddatum; de cijfers zijn wat er in de periode is verstuurd, geopend en geklikt. " +
+        "Triggers halen meestal hogere open rates dan campagnes; vergelijk ze met elkaar, niet met de benchmark voor campagnes."
+    );
+  } else if (dm.soort) {
+    lines.push("SOORT: campagnes (mailings die op één moment zijn verstuurd)");
+  }
   lines.push("");
 
   lines.push("TOTALEN:");
@@ -70,12 +99,12 @@ export function buildAnalysisContext(
   const capped = sorted.slice(0, 50);
 
   lines.push(`MAILINGS (${capped.length}${mailings.length > 50 ? ` van ${mailings.length}` : ""}):`);
-  lines.push("Naam | Datum | Ontvangers | Open% | Click% | Bounce% | Unsub% | CTOR%");
+  lines.push(`Naam | ${triggers ? "Soort" : "Datum"} | Ontvangers | Open% | Click% | Bounce% | Unsub% | CTOR%`);
   lines.push("-".repeat(90));
   for (const m of capped) {
-    const date = m.scheduleTime ? m.scheduleTime.slice(0, 10) : "—";
+    const date = triggers ? (m.type === "doi" ? "bevestigingsmail" : "trigger") : m.scheduleTime ? m.scheduleTime.slice(0, 10) : "—";
     lines.push(
-      `${m.name} | ${date} | ${m.recipients} | ${m.openRate.toFixed(1)} | ${m.clickRate.toFixed(1)} | ${m.bounceRate.toFixed(1)} | ${m.unsubscribeRate.toFixed(1)} | ${m.clickToOpenRate.toFixed(1)}`
+      `${naam(m)} | ${date} | ${m.recipients} | ${m.openRate.toFixed(1)} | ${m.clickRate.toFixed(1)} | ${m.bounceRate.toFixed(1)} | ${m.unsubscribeRate.toFixed(1)} | ${m.clickToOpenRate.toFixed(1)}`
     );
   }
   lines.push("");
@@ -84,16 +113,17 @@ export function buildAnalysisContext(
     const byOpen = [...mailings].sort((a, b) => b.openRate - a.openRate);
     lines.push("TOP 3 (open rate):");
     for (const m of byOpen.slice(0, 3)) {
-      lines.push(`  ${m.name} — ${m.openRate.toFixed(1)}% open, ${m.clickRate.toFixed(1)}% click`);
+      lines.push(`  ${naam(m)} — ${m.openRate.toFixed(1)}% open, ${m.clickRate.toFixed(1)}% click`);
     }
     lines.push("BOTTOM 3 (open rate):");
     for (const m of byOpen.slice(-3).reverse()) {
-      lines.push(`  ${m.name} — ${m.openRate.toFixed(1)}% open, ${m.clickRate.toFixed(1)}% click`);
+      lines.push(`  ${naam(m)} — ${m.openRate.toFixed(1)}% open, ${m.clickRate.toFixed(1)}% click`);
     }
     lines.push("");
   }
 
-  if (sorted.length >= 4) {
+  // Triggers hebben geen verzenddatum, dus geen trend over de periode.
+  if (!triggers && sorted.length >= 4) {
     const mid = Math.floor(sorted.length / 2);
     const firstHalf = sorted.slice(0, mid);
     const secondHalf = sorted.slice(mid);

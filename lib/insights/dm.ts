@@ -1,10 +1,12 @@
-import { buildAnalysisContext, type MailingSummary, type Totals } from "@/lib/dm-analysis";
+import { buildAnalysisContext, type DmContext, type MailingSummary, type Totals } from "@/lib/dm-analysis";
 import { insightSchema, runInsightAnalysis, uitgelicht } from "./runner";
 
 export interface DmInsightInput {
   mailings: MailingSummary[];
   totals: Totals;
   dateRange: { preset: string; from: string; to: string };
+  /** Account en soort (campagnes of triggers); zonder: campagnes van PSV. */
+  context?: DmContext;
 }
 
 export interface DmInsightResult {
@@ -57,7 +59,7 @@ REGELS:
 const SCHEMA = insightSchema({ topPerformer: uitgelicht("name", "metric", "why"), bottomPerformer: uitgelicht("name", "metric", "suggestion") });
 
 export async function analyzeDmMailings(input: DmInsightInput): Promise<DmInsightResult> {
-  const context = buildAnalysisContext(input.mailings, input.totals, input.dateRange);
+  const context = buildAnalysisContext(input.mailings, input.totals, input.dateRange, input.context);
   return runInsightAnalysis<DmInsightResult>({
     plek: "inzichten-dm",
     schema: SCHEMA,

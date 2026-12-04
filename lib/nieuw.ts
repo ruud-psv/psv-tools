@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-dm-accounts-triggers",
+    datum: "2026-12-04",
+    soort: "nieuw-in",
+    titel: "Alle Maileon-accounts en triggers in DM Performance",
+    tekst:
+      "Je kiest nu tussen PSV, PSV Operational, PSV Business en PSV Campaigns, en je ziet ook hoe triggers en automations het doen. Handig als je wilt weten hoe bijvoorbeeld een welkomstflow presteert.",
+    href: "/dashboard/dm-performance",
+  },
+  {
     id: "2026-12-assistent-spraak",
     datum: "2026-12-04",
     soort: "nieuw-in",

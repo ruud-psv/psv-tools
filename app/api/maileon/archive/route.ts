@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { isAccountId, sleutelNaam, sleutelVoor, type MaileonAccountId } from "@/lib/maileon/accounts";
+
 const BASE_URL = "https://api.maileon.com/1.0";
 const MAILEON_MIME = "application/vnd.maileon.api+xml";
 
-function getAuthHeader(): string | null {
-  const key = process.env.MAILEON_API_KEY;
+function getAuthHeader(account: MaileonAccountId): string | null {
+  const key = sleutelVoor(account);
   if (!key) return null;
   return `Basic ${Buffer.from(key).toString("base64")}`;
 }
@@ -14,10 +16,15 @@ export async function GET(req: NextRequest) {
   if (!mailingId || !/^\d+$/.test(mailingId)) {
     return NextResponse.json({ error: "Invalid mailingId" }, { status: 400 });
   }
+  // Mailing-id's zijn per account; zonder account het PSV-account, zoals vroeger.
+  const account = req.nextUrl.searchParams.get("account") ?? "psv";
+  if (!isAccountId(account)) {
+    return NextResponse.json({ error: "Onbekend account" }, { status: 400 });
+  }
 
-  const auth = getAuthHeader();
+  const auth = getAuthHeader(account);
   if (!auth) {
-    console.error("[maileon/archive] MAILEON_API_KEY niet geconfigureerd.");
+    console.error(`[maileon/archive] ${sleutelNaam(account)} niet geconfigureerd.`);
     return NextResponse.json({ error: "Server configuratie fout" }, { status: 500 });
   }
 

@@ -20,13 +20,20 @@ import {
 import {
   SortHeader, sortRows, timeValue, useTableSort, type SortAccessors,
 } from "@/lib/table-sort";
+import { TOTAAL, accountNaam, leesAccountKeuze, leesSoort, type AccountKeuze, type MailingSoort } from "@/lib/maileon/accounts";
 
 interface FilterParams {
   q: string;
   preset: string;
   customFrom: string;
   customTo: string;
+  /** Ontbreekt bij oude links: dan PSV en campagnes, zoals toen. */
+  account?: string;
+  soort?: string;
 }
+
+const TYPE_LABELS: Record<string, string> = { regular: "Campagne", trigger: "Trigger", doi: "Bevestigingsmail" };
+const mailingKey = (m: MailingSummary) => `${m.account ?? "psv"}-${m.id}`;
 
 /* ---------- Mailing detail panel ---------- */
 
@@ -48,7 +55,7 @@ function MailingDetail({ mailing, onClose }: { mailing: MailingSummary; onClose:
     setArchiveLoading(true);
     setArchiveError(null);
     try {
-      const res = await fetch(`/api/maileon/archive?mailingId=${mailing.id}`);
+      const res = await fetch(`/api/maileon/archive?mailingId=${mailing.id}&account=${mailing.account ?? "psv"}`);
       const data = await res.json();
       if (!res.ok || !data.archiveUrl) throw new Error(data.error ?? "Ophalen mislukt");
       window.open(data.archiveUrl, "_blank", "noopener,noreferrer");
@@ -57,7 +64,7 @@ function MailingDetail({ mailing, onClose }: { mailing: MailingSummary; onClose:
     } finally {
       setArchiveLoading(false);
     }
-  }, [mailing.id]);
+  }, [mailing.id, mailing.account]);
 
   return (
     <Card>
@@ -68,7 +75,8 @@ function MailingDetail({ mailing, onClose }: { mailing: MailingSummary; onClose:
             <p className="text-sm text-muted-foreground mt-1 truncate">Onderwerp: {mailing.subject}</p>
           )}
           <div className="flex items-center gap-2 mt-2">
-            {mailing.type && <Badge variant="secondary">{mailing.type}</Badge>}
+            {mailing.accountNaam && <Badge variant="outline">{mailing.accountNaam}</Badge>}
+            {mailing.type && <Badge variant="secondary">{TYPE_LABELS[mailing.type] ?? mailing.type}</Badge>}
             {mailing.state && (
               <Badge variant={mailing.state === "done" ? "success" : "info"}>{mailing.state}</Badge>
             )}
@@ -129,12 +137,15 @@ const MAILING_SORT: SortAccessors<MailingSummary, MailingSortKey> = {
   bounceRate: (m) => m.bounceRate,
 };
 
-function MailingsTable({ mailings, onSelect, selected }: {
+function MailingsTable({ mailings, onSelect, selected, soort, toonAccount }: {
   mailings: MailingSummary[];
   onSelect: (m: MailingSummary | null) => void;
   selected: MailingSummary | null;
+  soort: MailingSoort;
+  toonAccount: boolean;
 }) {
-  const { sort, toggle } = useTableSort<MailingSortKey>("date");
+  const triggers = soort === "triggers";
+  const { sort, toggle } = useTableSort<MailingSortKey>(triggers ? "recipients" : "date");
   const sorted = useMemo(
     () => sortRows(mailings, MAILING_SORT[sort.key], sort.dir),
     [mailings, sort]
@@ -143,7 +154,7 @@ function MailingsTable({ mailings, onSelect, selected }: {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Mailings</CardTitle>
+        <CardTitle className="text-base">{triggers ? "Triggers & automations" : "Mailings"}</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
@@ -151,7 +162,11 @@ function MailingsTable({ mailings, onSelect, selected }: {
             <thead>
               <tr className="border-b bg-muted/50">
                 <SortHeader label="Naam" sortKey="name" sort={sort} onSort={toggle} align="left" firstDir="asc" />
-                <SortHeader label="Datum" sortKey="date" sort={sort} onSort={toggle} align="left" />
+                {triggers ? (
+                  <th className="text-left px-4 py-3 font-heading uppercase tracking-wide text-xs">Soort</th>
+                ) : (
+                  <SortHeader label="Datum" sortKey="date" sort={sort} onSort={toggle} align="left" />
+                )}
                 <SortHeader label="Ontvangers" sortKey="recipients" sort={sort} onSort={toggle} />
                 <SortHeader label="Opens" sortKey="uniqueOpens" sort={sort} onSort={toggle} />
                 <SortHeader label="Open %" sortKey="openRate" sort={sort} onSort={toggle} />
@@ -161,17 +176,22 @@ function MailingsTable({ mailings, onSelect, selected }: {
               </tr>
             </thead>
             <tbody>
-              {sorted.map((m) => (
+              {sorted.map((m) => {
+                const gekozen = selected !== null && mailingKey(m) === mailingKey(selected);
+                return (
                 <tr
-                  key={m.id}
-                  onClick={() => onSelect(m.id === selected?.id ? null : m)}
-                  className={`border-b hover:bg-muted/30 cursor-pointer transition-colors ${m.id === selected?.id ? "bg-primary/5" : ""}`}
+                  key={mailingKey(m)}
+                  onClick={() => onSelect(gekozen ? null : m)}
+                  className={`border-b hover:bg-muted/30 cursor-pointer transition-colors ${gekozen ? "bg-primary/5" : ""}`}
                 >
                   <td className="px-4 py-3 max-w-xs">
                     <div className="font-medium truncate">{stripName(m.name)}</div>
+                    {toonAccount && m.accountNaam && <div className="text-xs text-muted-foreground truncate">{m.accountNaam}</div>}
                     {m.subject && <div className="text-xs text-muted-foreground truncate">{m.subject}</div>}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{formatDate(m.scheduleTime)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                    {triggers ? TYPE_LABELS[m.type] ?? m.type : formatDate(m.scheduleTime)}
+                  </td>
                   <td className="px-4 py-3 text-right tabular-nums">{formatNumber(m.recipients)}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{formatNumber(m.uniqueOpens)}</td>
                   <td className="px-4 py-3 text-right tabular-nums"><RateBadge rate={m.openRate} thresholds={[15, 25]} /></td>
@@ -179,7 +199,8 @@ function MailingsTable({ mailings, onSelect, selected }: {
                   <td className="px-4 py-3 text-right tabular-nums"><RateBadge rate={m.clickRate} thresholds={[2, 5]} /></td>
                   <td className="px-4 py-3 text-right tabular-nums"><RateBadge rate={m.bounceRate} thresholds={[5, 2]} inverted /></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -222,13 +243,15 @@ function ShareDmContent() {
     () => filter ? getDateRange(filter.preset, filter.customFrom || undefined, filter.customTo || undefined) : { from: "", to: "" },
     [filter]
   );
+  const account: AccountKeuze = leesAccountKeuze(filter?.account) ?? "psv";
+  const soort: MailingSoort = leesSoort(filter?.soort) ?? "campagnes";
 
   const fetchData = useCallback(async () => {
     if (!filter) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/maileon?from=${from}&to=${to}`);
+      const res = await fetch(`/api/maileon?${new URLSearchParams({ from, to, account, soort })}`);
       if (!res.ok) throw new Error(`API fout ${res.status}`);
       const json = await res.json();
       setMailings(json.mailings ?? []);
@@ -238,7 +261,7 @@ function ShareDmContent() {
     } finally {
       setLoading(false);
     }
-  }, [filter, from, to]);
+  }, [filter, from, to, account, soort]);
 
   useEffect(() => {
     if (!filter) return;
@@ -285,9 +308,14 @@ function ShareDmContent() {
               alt="PSV"
               className="h-9 w-9 shrink-0"
             />
-            <h1 className="text-xl font-heading uppercase text-sidebar-foreground leading-tight">
-              Mailing rapportage
-            </h1>
+            <div>
+              <h1 className="text-xl font-heading uppercase text-sidebar-foreground leading-tight">
+                {soort === "triggers" ? "Triggers & automations" : "Mailing rapportage"}
+              </h1>
+              <p className="text-xs text-sidebar-foreground/60">
+                {account === TOTAAL ? "Alle Maileon-accounts" : accountNaam(account)}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2 text-xs text-sidebar-foreground/60 shrink-0">
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -307,7 +335,7 @@ function ShareDmContent() {
         {/* KPI's */}
         {!error && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <KpiCard label="Mailings" value={formatNumber(totals.mailings)} icon={Mail} />
+            <KpiCard label={soort === "triggers" ? "Triggers" : "Mailings"} value={formatNumber(totals.mailings)} icon={Mail} />
             <KpiCard label="Ontvangers" value={formatNumber(totals.recipients)} icon={Users} />
             <KpiCard label="Totaal clicks" value={formatNumber(totals.uniqueClicks)} sub={`${formatPct(totals.avgClickRate)} click rate`} icon={MousePointerClick} />
             <KpiCard label="Gem. Open Rate" value={formatPct(totals.avgOpenRate)} sub={`${formatNumber(totals.uniqueOpens)} unieke opens`} icon={Eye} />
@@ -323,7 +351,7 @@ function ShareDmContent() {
 
         {/* Tabel */}
         {!error && filtered.length > 0 && (
-          <MailingsTable mailings={filtered} onSelect={setSelected} selected={selected} />
+          <MailingsTable mailings={filtered} onSelect={setSelected} selected={selected} soort={soort} toonAccount={account === TOTAAL} />
         )}
 
         {/* Lege state */}

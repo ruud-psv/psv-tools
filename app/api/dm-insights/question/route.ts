@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { GEWEIGERD, outputConfigVoor, plek, tekstUit } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
 import { buildAnalysisContext } from "@/lib/dm-analysis";
-import type { MailingSummary, Totals } from "@/lib/dm-analysis";
+import type { DmContext, MailingSummary, Totals } from "@/lib/dm-analysis";
 import { authorize } from "@/lib/auth";
 
 
@@ -19,6 +19,7 @@ interface RequestBody {
   mailings: MailingSummary[];
   totals: Totals;
   dateRange: { preset: string; from: string; to: string };
+  context?: DmContext;
 }
 
 /* ---------- System Prompt ---------- */
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
   if (!body.messages?.length) return NextResponse.json({ error: "Geen berichten opgegeven." }, { status: 400 });
   if (!body.mailings?.length) return NextResponse.json({ error: "Geen data beschikbaar om de vraag te beantwoorden." }, { status: 400 });
 
-  const context = buildAnalysisContext(body.mailings, body.totals, body.dateRange);
+  const context = buildAnalysisContext(body.mailings, body.totals, body.dateRange, body.context);
   const systemPrompt = `${ROLE_INSTRUCTIONS}\n\nHUIDIGE DATA:\n${context}`;
   const client = new Anthropic({ apiKey });
 

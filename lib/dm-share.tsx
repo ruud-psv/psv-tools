@@ -3,8 +3,11 @@ import { Badge } from "@/components/ui/badge";
 
 export interface MailingSummary {
   id: number;
+  /** Het Maileon-account; mailing-id's zijn per account. */
+  account?: string;
+  accountNaam?: string;
   name: string;
-  subject: string;
+  subject?: string;
   scheduleTime: string;
   recipients: number;
   uniqueOpens: number;

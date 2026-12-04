@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { leesAccountKeuze, leesSoort } from "@/lib/maileon/accounts";
+
 interface DmShareParams {
   q?: string;
   preset?: string;
   customFrom?: string;
   customTo?: string;
+  /** Maileon-account (of totaal); oude links hebben er geen en tonen PSV. */
+  account?: string;
+  soort?: string;
 }
 
 interface CampaignShareParams {
@@ -45,8 +50,15 @@ export async function POST(req: NextRequest) {
     } else if (body && typeof body === "object" && (body as { kind?: string }).kind === "ticket-event") {
       params = body as Record<string, unknown>;
     } else {
-      const { q = "", preset = "30d", customFrom = "", customTo = "" } = body ?? {};
-      params = { q, preset, customFrom, customTo };
+      const { q = "", preset = "30d", customFrom = "", customTo = "", account, soort } = body ?? {};
+      params = {
+        q,
+        preset,
+        customFrom,
+        customTo,
+        account: leesAccountKeuze(account) ?? "psv",
+        soort: leesSoort(soort) ?? "campagnes",
+      };
     }
 
     const token = Buffer.from(JSON.stringify(params)).toString("base64url");
