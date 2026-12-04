@@ -5,9 +5,9 @@ import { categorizeProduct, matchSubCategory } from "@/lib/ringside/ticket-event
  * bovenaan Contactdruk en als context voor het advies (een pre-match-mail
  * hoort bij een wedstrijd en ligt dan vast).
  *
- * Bron: de producten uit Ringside (ticketverkoop). Daar staan de
- * thuiswedstrijden in, en uitwedstrijden waarvoor PSV zelf tickets verkoopt.
- * Een uitwedstrijd zonder kaartverkoop via PSV ontbreekt dus.
+ * Twee bronnen: de agenda's per ploeg (`agenda.ts`, thuis én uit) en de
+ * producten uit Ringside (ticketverkoop, vooral thuiswedstrijden) als
+ * aanvulling. Dit bestand leest Ringside.
  *
  * Puur: de producten komen van `readKnownProducts()`.
  */

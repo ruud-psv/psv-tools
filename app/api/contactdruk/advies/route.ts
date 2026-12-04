@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const wedstrijden = await wedstrijdenVanWeek(maandagVan(week));
+    const wedstrijden = await wedstrijdenVanWeek(maandagVan(week), vaardigheid.agendas);
     const { model } = await modelVoor("contactdruk-advies");
     const invoer = { taken: gegevens.taken, wedstrijden, maandag: gegevens.maandag, vaardigheid };
     const sleutel = adviesSleutel(invoer, model);

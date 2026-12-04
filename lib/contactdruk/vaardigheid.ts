@@ -9,8 +9,13 @@
  * waardoor een taak helemaal niet meetelt (zoals Paid Social). Het formaat
  * van het antwoord ligt vast in de code (`advies.ts`).
  *
+ * Ook de wedstrijdagenda's (.ics per ploeg) staan hier, zodat je een link kunt
+ * vervangen zonder code.
+ *
  * Puur: geen opslag. Zie `vaardigheid-store.ts`.
  */
+
+import { TEAMS, type Agenda } from "./agenda";
 
 export interface Doelgroep {
   naam: string;
@@ -23,6 +28,8 @@ export interface ContactdrukVaardigheid {
   doelgroepen: Doelgroep[];
   /** Een taak waarvan de naam een van deze woorden bevat, telt niet mee en staat niet in het overzicht. */
   nietMeetellen: string[];
+  /** Per ploeg de link naar een wedstrijdagenda (.ics), voor thuis- en uitwedstrijden. */
+  agendas: Agenda[];
   bijgewerktOp?: string;
   bijgewerktDoor?: string;
 }
@@ -68,10 +75,23 @@ export const STANDAARD_DOELGROEPEN: Doelgroep[] = [
 
 export const STANDAARD_NIET_MEETELLEN = ["Paid Social"];
 
+/**
+ * De agenda's van FotMob ("Synchroniseren naar kalender" op de teampagina):
+ * PSV 8640, Jong PSV 455494, PSV Vrouwen 856501. Niet getest vanuit de
+ * ontwikkelomgeving; geeft een link niets, plak dan in Beheer de .ics-link
+ * die FotMob zelf toont.
+ */
+export const STANDAARD_AGENDAS: Agenda[] = [
+  { team: "PSV 1", url: "https://pub.fotmob.com/prod/pub/api/v2/calendar/team/8640.ics" },
+  { team: "Jong PSV", url: "https://pub.fotmob.com/prod/pub/api/v2/calendar/team/455494.ics" },
+  { team: "PSV Vrouwen", url: "https://pub.fotmob.com/prod/pub/api/v2/calendar/team/856501.ics" },
+];
+
 export const STANDAARD: ContactdrukVaardigheid = {
   werkwijze: STANDAARD_WERKWIJZE,
   doelgroepen: STANDAARD_DOELGROEPEN,
   nietMeetellen: STANDAARD_NIET_MEETELLEN,
+  agendas: STANDAARD_AGENDAS,
 };
 
 /** Telt een taak mee, of staat er een van de woorden uit `nietMeetellen` in de naam? */
@@ -125,5 +145,15 @@ export function leesVaardigheid(invoer: unknown): { vaardigheid: Omit<Contactdru
   if (nietMeetellen.length > LIMIETEN.nietMeetellen) return { fout: `Hooguit ${LIMIETEN.nietMeetellen} woorden bij Niet meetellen.` };
   if (nietMeetellen.some((w) => w.length > LIMIETEN.woord)) return { fout: `Een woord bij Niet meetellen is te lang: hooguit ${LIMIETEN.woord} tekens.` };
 
-  return { vaardigheid: { werkwijze, doelgroepen, nietMeetellen } };
+  const agendas: Agenda[] = [];
+  for (const a of Array.isArray(o.agendas) ? o.agendas : []) {
+    const team = TEAMS.find((t) => t === a?.team);
+    const url = typeof a?.url === "string" ? a.url.trim() : "";
+    if (!team || !url) continue;
+    if (!/^(https?|webcal):\/\/[^\s]+$/i.test(url) || url.length > 500) return { fout: `De agenda-link van ${team} is geen geldige link.` };
+    if (agendas.some((x) => x.team === team)) return { fout: `${team} heeft twee agenda-links.` };
+    agendas.push({ team, url });
+  }
+
+  return { vaardigheid: { werkwijze, doelgroepen, nietMeetellen, agendas } };
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { agendasAlsTekst, agendasUitTekst } from "@/lib/contactdruk/agenda";
 import {
   LIMIETEN,
   doelgroepenAlsTekst,
@@ -24,10 +25,16 @@ interface Concept {
   werkwijze: string;
   doelgroepen: string;
   nietMeetellen: string;
+  agendas: string;
 }
 
 function naarConcept(v: ContactdrukVaardigheid): Concept {
-  return { werkwijze: v.werkwijze, doelgroepen: doelgroepenAlsTekst(v.doelgroepen), nietMeetellen: v.nietMeetellen.join("\n") };
+  return {
+    werkwijze: v.werkwijze,
+    doelgroepen: doelgroepenAlsTekst(v.doelgroepen),
+    nietMeetellen: v.nietMeetellen.join("\n"),
+    agendas: agendasAlsTekst(v.agendas),
+  };
 }
 
 async function api<T>(init?: RequestInit): Promise<T> {
@@ -81,6 +88,7 @@ export function VaardighedenBeheer() {
           werkwijze: concept.werkwijze,
           doelgroepen: doelgroepenUitTekst(concept.doelgroepen),
           nietMeetellen: concept.nietMeetellen.split("\n"),
+          agendas: agendasUitTekst(concept.agendas),
         }),
       });
       setOpgeslagen(contactdruk);
@@ -201,6 +209,24 @@ export function VaardighedenBeheer() {
             <p className="form-hint">
               Eén woord of stukje titel per regel. Een taak waarvan de naam dit bevat, staat niet op Contactdruk en gaat niet naar Claude.
               Hoofdletters maken niet uit.
+            </p>
+          </div>
+
+          <div className="form-group">
+            <Label htmlFor="cd-agendas" className="form-label">
+              Wedstrijdagenda&apos;s
+            </Label>
+            <Textarea
+              id="cd-agendas"
+              rows={3}
+              value={concept.agendas}
+              onChange={(e) => setConcept({ ...concept, agendas: e.target.value })}
+              className="font-mono text-xs"
+            />
+            <p className="form-hint">
+              Eén per regel, als <code>PSV 1: link</code>, <code>Jong PSV: link</code> of <code>PSV Vrouwen: link</code>. De link naar een
+              agenda (.ics of webcal), bijvoorbeeld van FotMob: open de teampagina, kies Synchroniseren naar kalender en kopieer de
+              ICS-link. Hier komen de thuis- en uitwedstrijden vandaan; de thuiswedstrijden uit de ticketverkoop vullen aan.
             </p>
           </div>
 

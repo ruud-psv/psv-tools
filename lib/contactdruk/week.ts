@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { AsanaConfigError, AsanaFout, asanaConfig } from "@/lib/asana/client";
 import { kalenderTaken, maandagVan, plusDagen, productiebordConfig, type KalenderTaak } from "@/lib/asana/kalender";
 import { readKnownProducts } from "@/lib/ringside/store";
+import { agendaUrl, leesAgenda, voegSamen, type Agenda } from "./agenda";
 import { teltMee } from "./vaardigheid";
 import { wedstrijdenUit, type Wedstrijd } from "./wedstrijden";
 
@@ -28,18 +29,60 @@ export async function takenVanWeek(
 const PRODUCTEN_MS = 60 * 60 * 1000;
 let producten: { lijst: { name: string; eventDate: string }[]; at: number } | null = null;
 
-/** De wedstrijden van PSV 1, Jong PSV en PSV Vrouwen in de week. Gooit nooit: zonder data een lege lijst. */
-export async function wedstrijdenVanWeek(maandag: string): Promise<Wedstrijd[]> {
+async function ringsideWedstrijden(van: string, tot: string): Promise<Wedstrijd[]> {
   try {
     if (!producten || Date.now() - producten.at > PRODUCTEN_MS) {
       const lijst = process.env.BLOB_READ_WRITE_TOKEN ? await readKnownProducts() : [];
       if (lijst.length || !producten) producten = { lijst, at: Date.now() };
     }
-    return wedstrijdenUit(producten.lijst, maandag, plusDagen(maandag, 6));
+    return wedstrijdenUit(producten.lijst, van, tot);
   } catch (err) {
-    console.error("[contactdruk] wedstrijden lezen mislukt:", err instanceof Error ? err.message : err);
+    console.error("[contactdruk] wedstrijden uit Ringside lezen mislukt:", err instanceof Error ? err.message : err);
     return [];
   }
+}
+
+/** Een agenda wordt een uur per serverinstantie bewaard. */
+const AGENDA_MS = 60 * 60 * 1000;
+const agendaCache = new Map<string, { ics: string; at: number }>();
+
+async function haalAgenda(url: string): Promise<string> {
+  const bewaard = agendaCache.get(url);
+  if (bewaard && Date.now() - bewaard.at < AGENDA_MS) return bewaard.ics;
+  const res = await fetch(agendaUrl(url), {
+    headers: { Accept: "text/calendar, */*", "User-Agent": "PSV-Tools-Contactdruk/1.0" },
+    signal: AbortSignal.timeout(8000),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  const ics = await res.text();
+  if (!/BEGIN:VCALENDAR/i.test(ics)) throw new Error("geen agenda (.ics) teruggekregen");
+  agendaCache.set(url, { ics, at: Date.now() });
+  return ics;
+}
+
+/**
+ * De wedstrijden van PSV 1, Jong PSV en PSV Vrouwen in de week: uit de
+ * agenda's in de vaardigheid (thuis en uit), aangevuld met Ringside. Gooit
+ * nooit: een agenda die faalt wordt overgeslagen en gelogd.
+ */
+export async function wedstrijdenVanWeek(maandag: string, agendas: Agenda[]): Promise<Wedstrijd[]> {
+  const van = maandagVan(maandag);
+  const tot = plusDagen(van, 6);
+  const [uitAgendas, uitRingside] = await Promise.all([
+    Promise.all(
+      agendas.map(async (a) => {
+        try {
+          return leesAgenda(await haalAgenda(a.url), a.team, van, tot);
+        } catch (err) {
+          console.error(`[contactdruk] agenda ${a.team} niet te lezen (${a.url}):`, err instanceof Error ? err.message : err);
+          return [];
+        }
+      })
+    ).then((l) => l.flat()),
+    ringsideWedstrijden(van, tot),
+  ]);
+  return voegSamen(uitAgendas, uitRingside);
 }
 
 export function asanaFoutAntwoord(err: unknown, bron: string, headers: Record<string, string>): NextResponse {

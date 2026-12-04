@@ -29,6 +29,7 @@ Het is een schatting op basis van de briefings, geen telling van echte ontvanger
   vast, hoe kies je verschuivingen). Zie je steeds dezelfde fout in het advies, schrijf het hier bij.
 - **Doelgroepen**: `Naam: uitleg` per regel. Dit zijn de rijen van het overzicht; Claude kiest alleen uit deze namen.
 - **Niet meetellen**: stukjes titel waardoor een taak helemaal wegvalt (standaard `Paid Social`).
+- **Wedstrijdagenda's**: per ploeg de .ics-link voor het wedstrijdprogramma (zie Wedstrijden).
 
 Zonder aanpassing geldt de standaard uit `lib/contactdruk/vaardigheid.ts`; **Terug naar standaard** zet hem terug.
 Opgeslagen in Vercel Blob (`beheer/contactdruk-vaardigheid.json`). Het antwoordformaat ligt vast in de code.
@@ -42,10 +43,15 @@ vanzelf een nieuw advies. **Opnieuw analyseren** maakt altijd een nieuw advies.
 
 ## Wedstrijden
 
-Uit Ringside (`readKnownProducts()`, de producten van de ticketverkoop), gefilterd op wedstrijden
-(`categorizeProduct`) en per ploeg ingedeeld (`matchSubCategory`). Daar staan de thuiswedstrijden in en de
-uitwedstrijden waarvoor PSV zelf tickets verkoopt; een uitwedstrijd zonder kaartverkoop via PSV ontbreekt. De
-lijst wordt een uur per serverinstantie bewaard.
+Twee bronnen, samengevoegd per ploeg per dag (`voegSamen` in `lib/contactdruk/agenda.ts`):
+
+1. **Agenda's (.ics) per ploeg**, thuis én uit, ook beker en Europees. De links staan in de vaardigheid
+   (**Wedstrijdagenda's**, `PSV 1: link` per regel). Standaard de agenda's van FotMob (PSV 8640, Jong PSV 455494,
+   PSV Vrouwen 856501). Die standaardlinks zijn niet getest vanuit de ontwikkelomgeving: komt er voor een ploeg niets
+   binnen, open dan de teampagina op FotMob, kies **Synchroniseren naar kalender**, kopieer de ICS-link en plak die in
+   Beheer. Een agenda wordt een uur per serverinstantie bewaard; een agenda die faalt wordt gelogd
+   (`[contactdruk] agenda … niet te lezen`) en overgeslagen.
+2. **Ringside** (`readKnownProducts()`, de ticketverkoop) als aanvulling: vooral thuiswedstrijden.
 
 ## Techniek
 
@@ -54,7 +60,7 @@ lijst wordt een uur per serverinstantie bewaard.
 - `lib/contactdruk/advies.ts`: prompt (werkwijze + doelgroepen uit de vaardigheid + vast formaat), JSON-schema met de
   doelgroepen als enum, en `leesAdvies` dat alleen bekende taken, doelgroepen en geldige verschuivingen overhoudt.
 - `lib/contactdruk/per-fan.ts`: de matrix, puur (ook in de browser).
-- `lib/contactdruk/week.ts`, `wedstrijden.ts`, `vaardigheid.ts`, `vaardigheid-store.ts`, `advies-cache.ts`.
+- `lib/contactdruk/agenda.ts` (ICS lezen), `week.ts`, `wedstrijden.ts` (Ringside), `vaardigheid.ts`, `vaardigheid-store.ts`, `advies-cache.ts`.
 - `GET /api/contactdruk?week=`, `POST /api/contactdruk/advies { week, opnieuw? }`, `GET|PUT|DELETE /api/beheer/vaardigheden`.
 - Model: plek **Contactdruk-advies** in Beheer > Model garden (standaard Claude Sonnet 5.5, effort medium).
 

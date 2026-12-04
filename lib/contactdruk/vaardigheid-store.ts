@@ -20,6 +20,7 @@ async function load(): Promise<ContactdrukVaardigheid> {
     werkwijze: typeof data.werkwijze === "string" && data.werkwijze.trim() ? data.werkwijze : STANDAARD.werkwijze,
     doelgroepen: Array.isArray(data.doelgroepen) && data.doelgroepen.length ? data.doelgroepen : STANDAARD.doelgroepen,
     nietMeetellen: Array.isArray(data.nietMeetellen) ? data.nietMeetellen : STANDAARD.nietMeetellen,
+    agendas: Array.isArray(data.agendas) ? data.agendas : STANDAARD.agendas,
     ...(data.bijgewerktOp && { bijgewerktOp: data.bijgewerktOp }),
     ...(data.bijgewerktDoor && { bijgewerktDoor: data.bijgewerktDoor }),
   };

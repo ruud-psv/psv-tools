@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     const vaardigheid = await readContactdrukVaardigheid();
     const [{ maandag, zondag, taken }, wedstrijden] = await Promise.all([
       takenVanWeek(week, vaardigheid.nietMeetellen),
-      wedstrijdenVanWeek(week),
+      wedstrijdenVanWeek(week, vaardigheid.agendas),
     ]);
     return NextResponse.json(
       { maandag, zondag, taken, wedstrijden, doelgroepen: vaardigheid.doelgroepen, opgehaaldOm: new Date().toISOString() },
