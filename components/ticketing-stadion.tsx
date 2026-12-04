@@ -140,7 +140,7 @@ function MatchDetail({ match }: { match: MatchRow }) {
           <p className="label text-xs text-muted-foreground">
             Vergeleken met eerder, {match.daysOut === 0 ? "op de wedstrijddag" : `${match.daysOut} dagen voor de aftrap`}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {sameOpponent && (
               <Delta
                 label={`${sameOpponent.name} (${sameOpponent.season})`}

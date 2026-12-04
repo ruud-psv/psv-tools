@@ -531,7 +531,7 @@ export function MaileonConcept() {
           <CardTitle className="text-xl">2. Gegevens</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_12rem]">
             <div className="space-y-2">
               <Label htmlFor="mc-naam">Mailnaam</Label>
               <Input

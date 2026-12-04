@@ -101,7 +101,7 @@ function Settings({ eventId, recette, onSaved }: { eventId: string; recette: Rec
       <summary className="cursor-pointer text-xs font-heading uppercase tracking-wide text-muted-foreground">
         Target en afname aanpassen
       </summary>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="form-group">
           <label className="form-label" htmlFor="recette-target">
             Target deze wedstrijd (€, incl. btw)
@@ -201,7 +201,7 @@ export function StadionRecette({
         <RecetteBar recette={recette} />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="space-y-3 border-t border-border pt-4">
           <h3 className="text-lg">Vrije verkoop</h3>
           <div className="grid grid-cols-2 gap-4">

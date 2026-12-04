@@ -619,7 +619,7 @@ function WebConfig({ state, patch }: { state: WizardState; patch: WizardPatch })
     <>
       <div className="space-y-1.5">
         <Label className="text-sm font-heading uppercase tracking-wide">Sites</Label>
-        <div className="grid gap-1.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {siteOptions.map((o) => {
             const active = selected.some((s) => s.site === o.value);
             return (

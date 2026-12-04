@@ -188,7 +188,7 @@ function NewCampaignForm({
         <CardTitle className="text-base">Nieuwe campagne</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="sm:col-span-3">
             <Label htmlFor="campaign-title" className="mb-1.5 block">
               Titel
@@ -256,7 +256,7 @@ function NewCampaignForm({
         )}
 
         {result && (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatTile
               label="Deelnames"
               value={formatNumber(result.index.count + result.report.duplicates)}
@@ -410,7 +410,7 @@ function CampaignCard({
       <CardContent className="space-y-4">
         {editing && (
           <div className="space-y-3 rounded-lg border border-border p-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="sm:col-span-3">
                 <Label className="mb-1.5 block text-xs">Titel</Label>
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -475,7 +475,7 @@ function CampaignCard({
           </Notice>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <StatTile label="Deelnames" value={formatNumber(campaign.participations)} />
           <StatTile
             label="Unieke deelnemers"

@@ -89,7 +89,7 @@ export function NieuwTijdlijn({ items }: { items: NieuwItem[] }) {
               >
                 {groep.maand}
               </h2>
-              <ol className="grid gap-4 md:grid-cols-2">
+              <ol className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {groep.items.map((item) => (
                   <li key={item.id}>
                     <NieuwKaart item={item} isNieuw={nieuwBijBinnenkomst?.has(item.id) ?? false} />

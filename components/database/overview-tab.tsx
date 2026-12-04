@@ -148,7 +148,7 @@ export function OverviewTab({ campaigns }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Campagnes" value={formatNumber(campaigns.length)} />
         <StatTile
           label="Deelnames totaal"
@@ -397,7 +397,7 @@ function OverlapTable({ overlap }: { overlap: OverlapResult }) {
         <p className="mb-2 font-heading text-xs uppercase tracking-wide text-muted-foreground">
           Aan hoeveel campagnes deed iemand mee
         </p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {participation.map((count, i) => (
             <StatTile
               key={i}

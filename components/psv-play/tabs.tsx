@@ -58,7 +58,7 @@ export function OverzichtTab({ data }: { data: OverzichtData }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="sm:col-span-2 lg:col-span-1 [&>div]:h-full [&>div]:border-psv-red-primary">
           <KpiCard
             label="Kijktijd (uren)"
@@ -234,7 +234,7 @@ export function ContentTab({ data, afhaak }: { data: ContentData; afhaak: Uitleg
   const o = data.ongecategoriseerd;
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TotalTile label="Video's met kijkers" value={getal(data.videos_met_kijkers)} />
         <TotalTile label="Ongecategoriseerd (kijktijd)" value={procent(o.aandeel_kijktijd_pct)} />
         <TotalTile label="Video's zonder type-tag" value={getal(o.videos)} />
@@ -293,7 +293,7 @@ export function ContentTab({ data, afhaak }: { data: ContentData; afhaak: Uitleg
         </p>
       </SectionCard>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <GroepTabel titel="Per type" groepen={data.per_type} />
         <GroepTabel titel="Per team" groepen={data.per_team} />
       </div>
@@ -416,7 +416,7 @@ export function PubliekTab({ data, onderdelen }: { data: PubliekData; onderdelen
   const uitleg = (o: string) => (onderdelen[o] && !onderdelen[o].ok ? (onderdelen[o] as { uitleg: string }).uitleg : undefined);
 
   return (
-    <div className="grid gap-5 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
       <SectionCard title="Device" hint="aandeel in de plays">
         {device ? device.length ? <VerdelingLijst rijen={device} /> : <EmptySection /> : <EmptySection>{uitleg("device")}</EmptySection>}
       </SectionCard>
@@ -440,7 +440,7 @@ export function PubliekTab({ data, onderdelen }: { data: PubliekData; onderdelen
       <SectionCard title="Land" hint="top 10 op plays" className="xl:col-span-2">
         {land ? (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <TotalTile label="Nederland" value={procent(land.nederland_pct)} />
               <TotalTile label="Buitenland totaal" value={procent(land.buitenland_totaal.aandeel_plays_pct)} />
               <TotalTile label="Landen buiten Nederland" value={getal(land.buitenland_totaal.landen)} />

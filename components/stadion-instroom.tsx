@@ -71,7 +71,7 @@ function Progress({ status }: { status: InstroomStatus }) {
   const stream = (rows: number, complete: boolean) =>
     `${number.format(rows)} rijen gelezen${complete ? ", klaar" : ""}`;
   return (
-    <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+    <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
       <div>
         <dt className="text-xs font-heading uppercase tracking-wide text-muted-foreground">Verkoop</dt>
         <dd className="tabular-nums">{stream(status.salesRead, status.salesComplete)}</dd>

@@ -799,7 +799,7 @@ export function PlayableLoader() {
 
       {/* ---------- 2. Aanpassen ---------- */}
       {stap === "aanpassen" && data && (
-        <div className="grid gap-6 xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] xl:items-start">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] xl:items-start">
           <Card className="flex flex-col p-6">
             <h2 className="text-xl mb-1">Wat moet er anders?</h2>
             <p className="text-sm text-muted-foreground mb-4">

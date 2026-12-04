@@ -481,7 +481,7 @@ export function GroepsfotoCreator() {
   /* -------------------------------------------------------------- */
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
       {/* ---------------- Instellingen ---------------- */}
       <div className="space-y-6">
         {/* Selfie */}
@@ -607,7 +607,7 @@ export function GroepsfotoCreator() {
                 alt="Voorbeeld van de nieuwe foto"
                 className="w-full rounded-md"
               />
-              <div className="grid gap-3 sm:grid-cols-[1fr_140px]">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
                 <div className="space-y-1">
                   <Label htmlFor="foto-label">Naam</Label>
                   <Input
@@ -797,7 +797,7 @@ export function GroepsfotoCreator() {
         <section className="space-y-5 rounded-lg border border-border bg-card p-4 shadow-card">
           <h2 className="text-lg">Instellingen</h2>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="positie">Wie vervang je?</Label>
               <Select value={positie} onValueChange={(v) => setPositie(v as Positie)}>

@@ -369,7 +369,7 @@ export function StukWeergave({
     <article className={cn("mx-auto w-full bg-background text-foreground", metHalf ? "max-w-4xl" : "max-w-3xl", className)}>
       <Kop stuk={stuk} peildatum={peildatum} />
 
-      <div className="grid gap-x-6 gap-y-9 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-9 sm:grid-cols-2">
         {stuk.blokken.map((blok) => (
           <div key={blok.id} className={cn("min-w-0 break-inside-avoid", breedte(blok))}>
             <RapportBlok blok={blok} />

@@ -183,7 +183,7 @@ function SlideVeldenForm({
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {tekstVeld("titel", "Titel (wit op het zwarte blok, één regel)", "Kort: wat moet de lezer onthouden?")}
         {tekstVeld("subkop", slide.layout === "welkom" || slide.layout === "hoofdstuk" ? "Regel onder de titel" : "Subkop (rood)")}
       </div>

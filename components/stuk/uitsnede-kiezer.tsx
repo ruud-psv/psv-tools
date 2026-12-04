@@ -48,7 +48,7 @@ export function UitsnedeKiezer({
 
   return (
     <div className="space-y-3 border border-border bg-card p-3">
-      <div className="grid gap-3 sm:grid-cols-[1fr_200px]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_200px]">
         <div>
           <p className="mb-1 font-heading text-[11px] uppercase tracking-wide text-muted-foreground">Klik of sleep naar wat in beeld moet blijven</p>
           <div

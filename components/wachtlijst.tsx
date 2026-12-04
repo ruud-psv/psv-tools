@@ -366,7 +366,7 @@ function Analysis({ analysis, status }: { analysis: WaitlistAnalysis; status: Wa
           <CardTitle>Actuele omvang</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
               label="Op de wachtlijst"
               value={number.format(size.people)}
@@ -391,7 +391,7 @@ function Analysis({ analysis, status }: { analysis: WaitlistAnalysis; status: Wa
           <CardTitle>Verloop</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {launch ? (
               <Stat label="Bij de start" value={number.format(launch.size)} hint={`op de lijst op ${dayLabel(launch.day, { day: "numeric", month: "long" })}`} />
             ) : (
@@ -446,7 +446,7 @@ function Analysis({ analysis, status }: { analysis: WaitlistAnalysis; status: Wa
             </table>
           </details>
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="space-y-2">
               <h4 className="font-heading text-sm uppercase tracking-wide">Hoe lang staat men er al op</h4>
               <BucketChart buckets={waiting.buckets} unit="" />
@@ -477,7 +477,7 @@ function Analysis({ analysis, status }: { analysis: WaitlistAnalysis; status: Wa
             </p>
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="Gemiddelde leeftijd" value={age.average === null ? "–" : `${decimal.format(age.average)} jaar`} />
                 <Stat label="Mediaan" value={age.median === null ? "–" : `${decimal.format(age.median)} jaar`} />
                 <Stat
@@ -487,7 +487,7 @@ function Analysis({ analysis, status }: { analysis: WaitlistAnalysis; status: Wa
                 />
                 <Stat label="Geboortedatum bekend" value={share(age.known, age.known + age.unknown)} hint={`${number.format(age.unknown)} onbekend`} />
               </div>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <BucketChart buckets={age.buckets} unit="jaar" />
                 <BucketTable buckets={age.buckets} head="Leeftijd" />
               </div>
@@ -512,13 +512,13 @@ function Analysis({ analysis, status }: { analysis: WaitlistAnalysis; status: Wa
             </p>
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="Regio Eindhoven" value={share(eindhovenRegion, postcode.known)} hint={`${number.format(eindhovenRegion)} mensen in 55xx, 56xx en 57xx`} />
                 <Stat label="Nederland" value={number.format(postcode.netherlands)} hint={`${number.format(postcode.distinct)} verschillende postcodes (4 cijfers)`} />
                 <Stat label="Buitenland" value={number.format(postcode.belgium + postcode.germany + postcode.other)} hint={`België ${number.format(postcode.belgium)}, Duitsland ${number.format(postcode.germany)}, overig of onleesbaar ${number.format(postcode.other)}`} />
                 <Stat label="Postcode bekend" value={share(postcode.known, postcode.known + postcode.unknown)} hint={`${number.format(postcode.unknown)} onbekend`} />
               </div>
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <div className="space-y-2">
                   <h4 className="font-heading text-sm uppercase tracking-wide">Per postcodegebied</h4>
                   <RankList rows={regions} total={postcode.known} />

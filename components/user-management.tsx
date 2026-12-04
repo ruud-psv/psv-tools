@@ -209,7 +209,7 @@ export function UserManagement() {
                 <legend className="label mb-2 font-heading uppercase tracking-wide">
                   Toegang
                 </legend>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {ACCESS_LEVELS.map((level) => {
                     const disabled = isSelf && level.value !== "admin";
                     return (
@@ -248,7 +248,7 @@ export function UserManagement() {
               </fieldset>
 
               {draft.level === "custom" && (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
                   {PAGE_GROUPS.map((group) => {
                     const hrefs = group.pages.map((p) => p.href);
                     const all = hrefs.every((h) => draft.pages.includes(h));

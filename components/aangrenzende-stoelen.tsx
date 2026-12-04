@@ -370,7 +370,7 @@ export function AangrenzendeStoelen() {
           ) : (
             <div className="space-y-2">
               <div className="flex flex-wrap items-end gap-4">
-                <div className="space-y-1.5 min-w-[18rem] flex-1 max-w-xl">
+                <div className="space-y-1.5 min-w-[min(18rem,100%)] flex-1 max-w-xl">
                   <label
                     htmlFor="wedstrijd"
                     className="text-xs font-heading uppercase tracking-wide text-muted-foreground"

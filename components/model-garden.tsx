@@ -183,7 +183,7 @@ export function ModelGarden() {
               const nietMeer = data.modellen.length > 0 && !beschikbaar.has(actief.model);
               const waarschuwingen = opmerkingen(p, actief.model, actief.kenmerken);
               return (
-                <div key={p.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_minmax(0,340px)]">
+                <div key={p.id} className="grid grid-cols-1 gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_minmax(0,340px)]">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-heading text-base uppercase tracking-wide">{p.naam}</span>

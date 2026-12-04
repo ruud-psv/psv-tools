@@ -396,7 +396,7 @@ function ServerKaart({
         </div>
       </div>
 
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="label font-heading uppercase tracking-wide">Id</dt>
           <dd className="font-mono text-xs">{server.id}</dd>
@@ -654,7 +654,7 @@ export function McpBeheer() {
               </div>
             ))}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="form-group">
               <Label htmlFor="mcp-name" className="form-label">
                 Naam
@@ -707,7 +707,7 @@ export function McpBeheer() {
 
           <fieldset>
             <legend className="label mb-2 font-heading uppercase tracking-wide">Inloggen</legend>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {(
                 [
                   { value: "bearer", label: "Bearer-token", description: "Authorization: Bearer <token>" },
@@ -742,7 +742,7 @@ export function McpBeheer() {
           </fieldset>
 
           {draft.authType !== "geen" && (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {draft.authType === "header" && (
                 <div className="form-group">
                   <Label htmlFor="mcp-header" className="form-label">
@@ -777,7 +777,7 @@ export function McpBeheer() {
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="form-group">
               <Label htmlFor="mcp-page" className="form-label">
                 Hoort bij pagina

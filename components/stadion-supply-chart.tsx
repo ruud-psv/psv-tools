@@ -83,7 +83,7 @@ export function StadionSupplyChart({ total, areas }: { total: Occupancy; areas: 
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat label="Totaal aanbod" value={number.format(supply)} hint={`${share(supply, total.capacity)} van de capaciteit`} />
         <Stat label="Vrije verkoop" value={number.format(total.free)} hint={`${share(total.free, supply)} van het aanbod`} />
         <Stat label="Resale" value={number.format(total.resale)} hint={`${share(total.resale, supply)} van het aanbod`} />

@@ -149,7 +149,7 @@ function JobCard({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3 text-sm">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-sm">
         <div>
           <p className="label text-xs text-muted-foreground">Nu</p>
           <p className="font-medium">{job.status.summary}</p>

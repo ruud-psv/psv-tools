@@ -83,7 +83,7 @@ export function StadiumOccupancyMap({
         ))}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
         {/* Op een smal scherm liever scrollen dan onleesbaar kleine vaknamen. */}
         <div className="overflow-x-auto">
           <svg

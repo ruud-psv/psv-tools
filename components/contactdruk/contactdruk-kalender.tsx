@@ -507,7 +507,7 @@ function AdviesBlok({
         {advies && (
           <>
             {advies.samenvatting && <p className="lead max-w-4xl text-base">{advies.samenvatting}</p>}
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <div>
                 <h3 className="label mb-2 text-muted-foreground">Voorstel om te verschuiven</h3>
                 {advies.verschuivingen.length === 0 ? (

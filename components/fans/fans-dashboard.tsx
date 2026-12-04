@@ -162,12 +162,12 @@ export function FansDashboard() {
 
       <Samenvatting o={o} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <EngagedKaart o={o} />
         <ActiveKaart o={o} />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <EngagedGrafiek o={o} />
         <ActiveGrafiek o={o} />
       </div>

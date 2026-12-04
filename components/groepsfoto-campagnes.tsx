@@ -319,7 +319,7 @@ export function GroepsfotoCampagnes() {
 
           {formulierMelding && <p className="rounded-md bg-warning-bg p-3 text-sm text-warning">{formulierMelding}</p>}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="campagne-naam">Naam</Label>
               <Input
@@ -357,7 +357,7 @@ export function GroepsfotoCampagnes() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="campagne-positie">Welke speler wordt vervangen</Label>
               <select
@@ -529,7 +529,7 @@ export function GroepsfotoCampagnes() {
 
           <div className="space-y-2">
             <p className="font-heading text-sm uppercase tracking-wide">Limieten</p>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {(Object.keys(LIMIET_GRENZEN) as LimietSleutel[]).map((sleutel) => (
                 <div key={sleutel} className="space-y-1">
                   <Label htmlFor={`limiet-${sleutel}`} className="text-xs">

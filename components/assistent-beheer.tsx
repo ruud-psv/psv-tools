@@ -214,7 +214,7 @@ function ToolRij({ tool, paginaNaam }: { tool: CatalogusTool; paginaNaam: Record
         </summary>
         <div className="space-y-2 pb-3 pl-7 text-sm">
           <p className="whitespace-pre-line text-muted-foreground">{tool.beschrijving}</p>
-          <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
             <dt className="font-heading uppercase tracking-wide text-muted-foreground">Invoer</dt>
             <dd className="font-mono">{tool.velden.length ? tool.velden.join(", ") : "geen"}</dd>
             {tool.voorwaarde && (
@@ -383,7 +383,7 @@ function Vaardigheden({
                   : "Een korte omschrijving. Niet verplicht, want de assistent kiest hier niet op."}
               </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <fieldset className="form-group">
                 <legend className="form-label">Assistent</legend>
                 <div className="space-y-1.5">
@@ -452,7 +452,7 @@ function Vaardigheden({
                 Niets aangevinkt: iedereen met de assistent. Anders alleen wie een van deze pagina&apos;s mag zien. Geldt niet
                 voor de gekoppelde databron.
               </p>
-              <div className="grid max-h-48 gap-1 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 max-h-48 gap-1 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2 lg:grid-cols-3">
                 {paginas.map((p) => (
                   <label key={p.href} className="flex items-center gap-2 text-sm">
                     <input

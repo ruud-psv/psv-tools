@@ -678,7 +678,7 @@ export function KleurplaatCreator() {
   /* -------------------------------------------------------------- */
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
       {/* ---------------- Instellingen ---------------- */}
       <div className="space-y-6">
         {/* Referenties */}
@@ -833,7 +833,7 @@ export function KleurplaatCreator() {
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="detail">Detailniveau</Label>
               <Select value={detail} onValueChange={(v) => setDetail(v as DetailNiveau)}>
@@ -869,7 +869,7 @@ export function KleurplaatCreator() {
 
           <Separator />
 
-          <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_120px]">
             <div className="space-y-2">
               <Label htmlFor="naam">Naam op de plaat</Label>
               <Input
@@ -898,7 +898,7 @@ export function KleurplaatCreator() {
             zelf op het shirt; dat gaat niet altijd foutloos.
           </p>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="logo-hoek">Phoxy Club-logo</Label>
               <Select value={logoHoek} onValueChange={(v) => setLogoHoek(v as LogoHoek)}>

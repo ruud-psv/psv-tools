@@ -267,7 +267,7 @@ export function SourceTab({
         <CardContent className="space-y-4">
           {active ? (
             <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <StatTile
                   label="Records"
                   value={formatNumber(active.recordCount)}
@@ -551,7 +551,7 @@ export function SourceTab({
 
           {result && (phase === "ready" || phase === "uploading") && (
             <div className="space-y-4 rounded-lg border border-border p-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <StatTile
                   label="Unieke records"
                   value={formatNumber(result.index.count)}
@@ -579,7 +579,7 @@ export function SourceTab({
 
               {/* Kolomherkenning — zichtbaar en corrigeerbaar, zodat de aanname
                   tegen het bestand te controleren is. */}
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(Object.keys(COLUMN_LABELS) as (keyof ColumnMap)[]).map((key) => (
                   <div key={key}>
                     <Label className="mb-1.5 block text-xs">

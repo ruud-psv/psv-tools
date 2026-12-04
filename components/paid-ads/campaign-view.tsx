@@ -243,7 +243,7 @@ function ScoreExplainer() {
         alleen vergeleken met campagnes in dezelfde fase én exploitatie. 100 is de beste van die
         groep, 0 de zwakste. Zonder vergelijkingsmateriaal staat er een streepje.
       </p>
-      <ul className="mt-1.5 grid gap-x-6 gap-y-0.5 sm:grid-cols-3">
+      <ul className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-0.5 sm:grid-cols-3">
         {(["bereik", "verkeer", "conversie"] as PaidPhase[]).map((phase) => (
           <li key={phase}>
             <span className="font-semibold text-foreground">{PHASE_LABELS[phase]}:</span>{" "}

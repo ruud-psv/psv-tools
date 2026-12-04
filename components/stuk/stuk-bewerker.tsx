@@ -69,7 +69,7 @@ function OpmaakEditor({
   return (
     <div className="space-y-3 rounded-md border border-psv-red-primary bg-card p-3">
       <p className={VELD_LABEL}>Opmaak van dit blok</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block space-y-1">
           <span className={VELD_LABEL}>Grootte</span>
           <select value={grootte} onChange={(e) => setGrootte(e.target.value as Grootte)} className={cn(SELECT, "w-full")}>
@@ -353,7 +353,7 @@ export function BlokEditor({
       const g = concept;
       velden = (
         <>
-          <div className="grid gap-2 sm:grid-cols-[1fr_8rem_8rem]">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_8rem_8rem]">
             <Input value={g.titel} aria-label="Titel van de grafiek" onChange={(e) => zet({ titel: e.target.value })} />
             <select value={g.soort} aria-label="Soort grafiek" className={SELECT} onChange={(e) => zet({ soort: e.target.value === "lijn" ? "lijn" : "staaf" })}>
               <option value="staaf">Staven</option>
