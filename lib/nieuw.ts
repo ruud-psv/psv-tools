@@ -44,9 +44,9 @@ export const NIEUW: NieuwItem[] = [
     id: "2026-12-contactdruk",
     datum: "2026-12-04",
     soort: "nieuwe-tool",
-    titel: "Alle geplande mails per dag in Contactdruk",
+    titel: "Zie per dag welke mails fans krijgen in Contactdruk",
     tekst:
-      "Contactdruk zet de mails uit het productiebord in Asana in een kalender, met de volledige naam bij elke dag. Zo zie je meteen op welke dagen fans veel mails krijgen, zonder elke taak te openen.",
+      "Contactdruk zet de mails uit het productiebord in Asana per dag onder elkaar, met de volledige naam. Claude leest de briefings, wijst mails aan die bij dezelfde fans landen en stelt voor hoe je ze beter over de week verdeelt.",
     href: "/dashboard/contactdruk",
   },
   {

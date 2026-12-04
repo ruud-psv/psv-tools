@@ -14,8 +14,8 @@ export default function ContactdrukPage() {
           <span className="tag tag--gold">Asana</span>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Alle e-mails uit het productiebord in Asana, op de dag van hun vervaldatum, met de volledige naam. Zo zie je in één
-          oogopslag op welke dagen fans veel mails krijgen. Klik op een mail voor de details en de link naar Asana.
+          Per dag alle e-mails uit het productiebord in Asana, met de volledige naam. Laat Claude de briefings lezen om te zien welke
+          mails waarschijnlijk bij dezelfde fans landen, en krijg een voorstel om ze beter over de week te verdelen.
         </p>
       </div>
       <ContactdrukKalender />

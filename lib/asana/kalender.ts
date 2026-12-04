@@ -19,8 +19,6 @@ import { ASANA_API, AsanaConfigError, AsanaFout, isGid } from "./client";
 export interface KalenderVeld {
   naam: string;
   waarde: string;
-  /** Asana-kleurnaam van een keuzeveld, zoals "green" of "hot-pink". */
-  kleur?: string;
 }
 
 export interface KalenderTaak {
@@ -34,15 +32,13 @@ export interface KalenderTaak {
   eigenaar?: string;
   sectie?: string;
   url?: string;
-  /** Het deel van de naam voor de eerste "|", zoals "MKT" of "MIJN PSV+". */
-  onderwerp: string;
   velden: KalenderVeld[];
   tags: string[];
-  /** Het begin van de beschrijving. */
+  /** De beschrijving (de briefing), ingekort tot `NOTES_MAX` tekens. */
   notes: string;
 }
 
-export const NOTES_MAX = 700;
+export const NOTES_MAX = 2500;
 const MAX_PAGINAS = 30;
 
 /** `ASANA_PRODUCTIEBORD` in Vercel: de GID van het productiebord. */
@@ -72,13 +68,9 @@ export function weekdag(dag: string): number {
   return (new Date(`${dag}T12:00:00Z`).getUTCDay() + 6) % 7;
 }
 
-/** De dagen die de maandkalender toont: van de maandag voor de 1e tot de zondag na de laatste. */
-export function maandRaster(maand: string): { van: string; tot: string } {
-  const eerste = `${maand}-01`;
-  const volgende = new Date(`${eerste}T12:00:00Z`);
-  volgende.setUTCMonth(volgende.getUTCMonth() + 1);
-  const laatste = plusDagen(volgende.toISOString().slice(0, 10), -1);
-  return { van: plusDagen(eerste, -weekdag(eerste)), tot: plusDagen(laatste, 6 - weekdag(laatste)) };
+/** De maandag van de week waarin `dag` valt. */
+export function maandagVan(dag: string): string {
+  return plusDagen(dag, -weekdag(dag));
 }
 
 const AMSTERDAM = new Intl.DateTimeFormat("en-CA", {
@@ -111,21 +103,11 @@ interface RuweKalenderTaak {
   assignee?: { name?: unknown } | null;
   memberships?: { project?: { gid?: unknown }; section?: { name?: unknown } }[];
   tags?: { name?: unknown }[];
-  custom_fields?: {
-    name?: unknown;
-    display_value?: unknown;
-    enum_value?: { color?: unknown } | null;
-    multi_enum_values?: { color?: unknown }[] | null;
-  }[];
+  custom_fields?: { name?: unknown; display_value?: unknown }[];
 }
 
 function tekst(waarde: unknown): string {
   return typeof waarde === "string" ? waarde.trim() : "";
-}
-
-export function onderwerpVan(naam: string): string {
-  const i = naam.indexOf("|");
-  return (i > 0 ? naam.slice(0, i) : "").trim().replace(/\s+/g, " ") || "Overig";
 }
 
 /** Een ruwe Asana-taak als kalendertaak, of `null` zonder vervaldag. */
@@ -142,8 +124,7 @@ export function leesKalenderTaak(ruw: RuweKalenderTaak, project: string): Kalend
     const naam = tekst(veld.name);
     const waarde = tekst(veld.display_value);
     if (!naam || !waarde) continue;
-    const kleur = tekst(veld.enum_value?.color) || tekst(veld.multi_enum_values?.[0]?.color);
-    velden.push({ naam, waarde, ...(kleur && kleur !== "none" && { kleur }) });
+    velden.push({ naam, waarde });
   }
   const naam = tekst(ruw.name);
   const notes = tekst(ruw.notes);
@@ -159,7 +140,6 @@ export function leesKalenderTaak(ruw: RuweKalenderTaak, project: string): Kalend
     ...(eigenaar && { eigenaar }),
     ...(sectie && { sectie }),
     ...(url && { url }),
-    onderwerp: onderwerpVan(naam),
     velden,
     tags: (Array.isArray(ruw.tags) ? ruw.tags : []).map((t) => tekst(t.name)).filter(Boolean),
     notes: notes.length > NOTES_MAX ? `${notes.slice(0, NOTES_MAX).trimEnd()}…` : notes,
@@ -189,8 +169,6 @@ const VELDEN = [
   "tags.name",
   "custom_fields.name",
   "custom_fields.display_value",
-  "custom_fields.enum_value.color",
-  "custom_fields.multi_enum_values.color",
 ].join(",");
 
 function asanaMelding(antwoord: string): string {
@@ -299,35 +277,3 @@ export function drukVan(aantal: number): Druk {
   if (aantal >= DRUK_GRENZEN.druk) return "druk";
   return "rustig";
 }
-
-export function perDag(taken: KalenderTaak[]): Map<string, KalenderTaak[]> {
-  const dagen = new Map<string, KalenderTaak[]>();
-  for (const taak of sorteer(taken)) {
-    const lijst = dagen.get(taak.dag) ?? [];
-    lijst.push(taak);
-    dagen.set(taak.dag, lijst);
-  }
-  return dagen;
-}
-
-/**
- * De Asana-kleuren van keuzevelden, zodat een kaart dezelfde kleur krijgt als
- * in Asana. Dit zijn Asana's eigen kleurnamen, geen PSV-kleuren.
- */
-export const ASANA_KLEUREN: Record<string, string> = {
-  red: "#f06a6a",
-  orange: "#ec8d71",
-  "yellow-orange": "#f1bd6c",
-  yellow: "#f8df72",
-  "yellow-green": "#b3df97",
-  green: "#83c9a9",
-  "blue-green": "#4ecbc4",
-  aqua: "#9ee7e3",
-  blue: "#4573d2",
-  indigo: "#8d84e8",
-  purple: "#b36bd4",
-  magenta: "#f9aaef",
-  "hot-pink": "#f26fb2",
-  pink: "#fc979a",
-  "cool-gray": "#6d6e6f",
-};

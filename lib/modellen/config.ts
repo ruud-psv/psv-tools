@@ -175,6 +175,16 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     inspanning: "medium",
     json: true,
   },
+  {
+    id: "contactdruk-advies",
+    naam: "Contactdruk-advies",
+    groep: "AI-analyses",
+    beschrijving: "Leest de geplande mails van een week, schat per mail de doelgroep en stelt een betere verdeling voor.",
+    href: "/dashboard/contactdruk",
+    standaard: "claude-sonnet-5-5",
+    inspanning: "medium",
+    json: true,
+  },
 ];
 
 export type PlekId =
@@ -192,7 +202,8 @@ export type PlekId =
   | "inzichten-ticket"
   | "inzichten-fanstore"
   | "inzichten-rapport"
-  | "inzichten-fandesk";
+  | "inzichten-fandesk"
+  | "contactdruk-advies";
 
 export function plek(id: PlekId): ModelPlek {
   const gevonden = MODEL_PLEKKEN.find((p) => p.id === id);

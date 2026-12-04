@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { AsanaConfigError } from "./client";
-import { drukVan, kalenderTaken, leesKalenderTaak, maandRaster, onderwerpVan, perDag, productiebordConfig } from "./kalender";
+import { drukVan, kalenderTaken, leesKalenderTaak, maandagVan, productiebordConfig, sorteer } from "./kalender";
 
 const PROJECT = "1200000000000001";
 
@@ -12,14 +12,10 @@ test("productiebordConfig leest ASANA_PRODUCTIEBORD", () => {
   assert.equal(productiebordConfig({ ASANA_PRODUCTIEBORD: ` ${PROJECT} ` }), PROJECT);
 });
 
-test("maandRaster loopt van maandag tot zondag", () => {
-  assert.deepEqual(maandRaster("2026-12"), { van: "2026-11-30", tot: "2027-01-03" });
-  assert.deepEqual(maandRaster("2026-02"), { van: "2026-01-26", tot: "2026-03-01" });
-});
-
-test("onderwerpVan: het deel voor de eerste |", () => {
-  assert.equal(onderwerpVan("MIJN PSV+ | Giftin  g | deel 2"), "MIJN PSV+");
-  assert.equal(onderwerpVan("Losse taak"), "Overig");
+test("maandagVan", () => {
+  assert.equal(maandagVan("2026-12-04"), "2026-11-30");
+  assert.equal(maandagVan("2026-11-30"), "2026-11-30");
+  assert.equal(maandagVan("2026-12-06"), "2026-11-30");
 });
 
 test("leesKalenderTaak: tijdstip in Amsterdamse tijd, velden met kleur, sectie van het juiste project", () => {
@@ -37,11 +33,10 @@ test("leesKalenderTaak: tijdstip in Amsterdamse tijd, velden met kleur, sectie v
       ],
       tags: [{ name: "B2C" }],
       custom_fields: [
-        { name: "Kanaal", display_value: "E-mail", enum_value: { color: "green" } },
+        { name: "Kanaal", display_value: "E-mail" },
         { name: "Leeg", display_value: null },
-        { name: "Grijs", display_value: "x", enum_value: { color: "none" } },
       ],
-      notes: "a".repeat(800),
+      notes: "a".repeat(3000),
     },
     PROJECT
   );
@@ -50,20 +45,16 @@ test("leesKalenderTaak: tijdstip in Amsterdamse tijd, velden met kleur, sectie v
   assert.equal(taak.tijd, "00:30");
   assert.equal(taak.afgerond, true);
   assert.equal(taak.sectie, "Ingepland");
-  assert.equal(taak.onderwerp, "TICKETING");
-  assert.deepEqual(taak.velden, [
-    { naam: "Kanaal", waarde: "E-mail", kleur: "green" },
-    { naam: "Grijs", waarde: "x" },
-  ]);
-  assert.ok(taak.notes.length <= 701 && taak.notes.endsWith("…"));
+  assert.deepEqual(taak.velden, [{ naam: "Kanaal", waarde: "E-mail" }]);
+  assert.ok(taak.notes.length <= 2501 && taak.notes.endsWith("…"));
   assert.equal(leesKalenderTaak({ gid: "1", name: "zonder datum" }, PROJECT), null);
 });
 
-test("drukVan en perDag", () => {
+test("drukVan en sorteer", () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(drukVan), ["geen", "rustig", "rustig", "druk", "druk", "heel-druk", "heel-druk"]);
   const a = leesKalenderTaak({ gid: "1", name: "B", due_on: "2026-12-01" }, PROJECT)!;
   const b = leesKalenderTaak({ gid: "2", name: "A", due_on: "2026-12-01" }, PROJECT)!;
-  assert.deepEqual(perDag([a, b]).get("2026-12-01")?.map((t) => t.naam), ["A", "B"]);
+  assert.deepEqual(sorteer([a, b]).map((t) => t.naam), ["A", "B"]);
 });
 
 function nepFetch(antwoorden: { status?: number; body: unknown }[]) {
