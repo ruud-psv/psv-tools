@@ -11,6 +11,7 @@ import { pakEersteVraag, SUGGESTIES } from "@/lib/assistent-start";
 import type { GesprekSamenvatting, GesprekStap } from "@/lib/kennisbank-gesprekken";
 import { leesCreatives, type AssistentCreative } from "@/lib/assistent/creative-tools";
 import { AssistentCreatives } from "@/components/assistent-creatives";
+import { MicKnop, useSpraakAan, useVoorlezen, VoorleesKnop } from "@/components/assistent-spraak";
 
 /**
  * De chat van de assistent: één gesprek over de databronnen van PSV Tools
@@ -102,7 +103,14 @@ function Zoekstappen({ stappen }: { stappen: GesprekStap[] }) {
   );
 }
 
-function Antwoord({ beurt, bezig }: { beurt: Beurt; bezig: boolean }) {
+/** Voorlezen bij een antwoord: alleen als spraak aanstaat. */
+interface Voorlezen {
+  actief: boolean;
+  laden: boolean;
+  onKlik: () => void;
+}
+
+function Antwoord({ beurt, bezig, voorlezen }: { beurt: Beurt; bezig: boolean; voorlezen?: Voorlezen }) {
   const bronnen = beurt.bronnen ?? [];
   const stappen = beurt.stappen ?? [];
   const creatives = beurt.creatives ?? [];
@@ -141,6 +149,8 @@ function Antwoord({ beurt, bezig }: { beurt: Beurt; bezig: boolean }) {
       )}
 
       {stappen.length > 0 && <Zoekstappen stappen={stappen} />}
+
+      {voorlezen && beurt.content && !bezig && <VoorleesKnop {...voorlezen} />}
     </div>
   );
 }
@@ -199,6 +209,8 @@ export function AssistentChat() {
   const invoerRef = useRef<HTMLTextAreaElement>(null);
   /** Meescrollen zolang je onderaan staat; wie omhoog scrollt, blijft daar. */
   const plakRef = useRef(true);
+  const spraakAan = useSpraakAan();
+  const voorlezen = useVoorlezen(setFout);
 
   const laadGesprekken = useCallback(async () => {
     try {
@@ -293,6 +305,7 @@ export function AssistentChat() {
   async function stel(vraag: string) {
     const q = vraag.trim();
     if (!q || bezig) return;
+    voorlezen.stop();
     const vorige = beurten;
     const geschiedenis: Beurt[] = [...vorige, { role: "user", content: q }];
     setFout(null);
@@ -376,6 +389,7 @@ export function AssistentChat() {
 
   function nieuwGesprek() {
     stop();
+    voorlezen.stop();
     setGesprekId(null);
     setTitel(null);
     setStuk(null);
@@ -392,6 +406,7 @@ export function AssistentChat() {
     setZweeft(false);
     if (id === gesprekId && !bezig) return;
     stop();
+    voorlezen.stop();
     setLaden(true);
     setFout(null);
     try {
@@ -660,7 +675,20 @@ export function AssistentChat() {
                     </p>
                   </div>
                 ) : (
-                  <Antwoord key={i} beurt={b} bezig={bezig && i === beurten.length - 1} />
+                  <Antwoord
+                    key={i}
+                    beurt={b}
+                    bezig={bezig && i === beurten.length - 1}
+                    voorlezen={
+                      spraakAan
+                        ? {
+                            actief: voorlezen.actief === i,
+                            laden: voorlezen.laden,
+                            onKlik: () => (voorlezen.actief === i ? voorlezen.stop() : voorlezen.start(i, b.content)),
+                          }
+                        : undefined
+                    }
+                  />
                 )
               )}
             </div>
@@ -686,6 +714,16 @@ export function AssistentChat() {
                 placeholder={heeftGesprek ? "Stel een vervolgvraag…" : "Stel een vraag over de data in PSV Tools…"}
                 className="max-h-48 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground"
               />
+              {spraakAan && (
+                <MicKnop
+                  uit={bezig}
+                  onFout={setFout}
+                  onTekst={(tekst) => {
+                    setInvoer((huidig) => (huidig.trim() ? `${huidig.trimEnd()} ${tekst}` : tekst));
+                    invoerRef.current?.focus();
+                  }}
+                />
+              )}
               <button
                 type="submit"
                 disabled={bezig || !invoer.trim()}

@@ -74,6 +74,35 @@ Zo is te zien wat de assistent heeft opgezocht als een antwoord niet klopt. De s
 het gesprek bewaard (`stappen` in `lib/kennisbank-gesprekken.ts`), zonder de uitkomsten. Het
 serverlog noemt bij een MCP-aanroep ook de invoer.
 
+## Spraak
+
+Je kunt een vraag inspreken en een antwoord laten voorlezen. Beide gaan via OpenAI; zonder
+sleutel staan de knoppen niet in beeld.
+
+- **Inspreken:** de microfoonknop naast het invoerveld. Klik om te beginnen, klik nog eens om te
+  stoppen (na 3 minuten stopt hij vanzelf). De browser stuurt de opname naar
+  `/api/assistent/spraak`, die hem met `gpt-4o-transcribe` omzet naar Nederlandse tekst. De tekst
+  komt in het invoerveld, zodat je hem kunt nakijken voor je hem verstuurt. Een lijst met
+  PSV-namen (Philips Stadion, FANstore, DMID, ...) helpt het model ze goed te spellen.
+- **Voorlezen:** de knop **Voorlezen** onder een antwoord. Het antwoord gaat zonder opmaak
+  (vet, links, opsommingstekens, tabellen) in stukken naar `/api/assistent/voorlezen`, die er met
+  `gpt-4o-mini-tts` een Nederlandse stem van maakt. Het eerste stuk is kort, zodat je snel iets
+  hoort; het volgende stuk wordt opgehaald terwijl het vorige speelt. Een nieuwe vraag, een ander
+  gesprek of nog een klik stopt het voorlezen.
+- **Privacy:** opnames en voorgelezen tekst worden niet bewaard in PSV Tools. Ze gaan wel naar
+  OpenAI; met een API-sleutel gebruikt OpenAI ze niet om modellen te trainen.
+- **Kosten:** inspreken kost ongeveer $ 0,006 per minuut, voorlezen ongeveer $ 0,015 per minuut
+  geluid.
+- **Code:** `lib/openai-spraak.ts` (de aanroepen), `lib/assistent/spraak.ts` (opmaak weghalen en
+  knippen, getest), `components/assistent-spraak.tsx` (de knoppen).
+
+| Variabele | Waar | Wat |
+|---|---|---|
+| `OPENAI_API_KEY` | Vercel | Verplicht. Zonder sleutel staan inspreken en voorlezen uit. |
+| `OPENAI_TRANSCRIBE_MODEL` | Vercel | Optioneel, standaard `gpt-4o-transcribe`. |
+| `OPENAI_TTS_MODEL` | Vercel | Optioneel, standaard `gpt-4o-mini-tts`. |
+| `OPENAI_TTS_VOICE` | Vercel | Optioneel, standaard `coral`. Andere stemmen: `marin`, `cedar`, `sage`, `nova`, ... |
+
 ## Rechten
 
 Elke tool hoort bij een pagina. De wachtlijst en het seizoensoverzicht vallen onder de rechten van

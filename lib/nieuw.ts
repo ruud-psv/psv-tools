@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-assistent-spraak",
+    datum: "2026-12-04",
+    soort: "nieuw-in",
+    titel: "Praat met de assistent en laat het antwoord voorlezen",
+    tekst:
+      "Klik op de microfoon naast het invoerveld en stel je vraag hardop; je ziet hem eerst als tekst, zodat je hem kunt nakijken. Onder elk antwoord staat een knop om het te laten voorlezen, handig als je even niet naar je scherm kunt kijken.",
+    href: "/dashboard/assistent",
+  },
+  {
     id: "2026-12-contactdruk",
     datum: "2026-12-04",
     soort: "nieuwe-tool",
