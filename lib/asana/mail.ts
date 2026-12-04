@@ -1,6 +1,7 @@
-import { generateEmailHTML, makeInitialState, newBlock, newPrematchBlock, type MailBuilderState } from "@/lib/mail-builder/html";
+import { generateEmailHTML, makeInitialState, newBlock, newPrematchBlock, newPsvPlayItem, type MailBuilderState } from "@/lib/mail-builder/html";
 import { mailProblemen } from "@/lib/mail-builder/validate";
 
+import { NAAMGEVING } from "./beelden";
 import type { MailOpzet, Punt } from "./brief";
 
 /**
@@ -17,13 +18,23 @@ export function mailUitOpzet(opzet: MailOpzet): {
   /** Wat de Mail Builder zelf zou weigeren bij Download. */
   problemen: string[];
 } {
-  const { prematchBlocks, ...rest } = opzet;
+  const { prematchBlocks, psvplayVideoBeelden, ...rest } = opzet;
+  const basis = makeInitialState(opzet.template);
   const state: MailBuilderState = {
-    ...makeInitialState(opzet.template),
+    ...basis,
     ...rest,
     blocks: opzet.blocks.map((b) => newBlock(b)),
     ...(prematchBlocks && { prematchBlocks: prematchBlocks.map((b) => newPrematchBlock(b)) }),
   };
+  // Video-items van PSV Play: een beeld uit de bijlagen vervangt dat van het item; meer beelden geven meer items.
+  if (psvplayVideoBeelden?.some(Boolean)) {
+    const aantal = Math.max(basis.psvplayItems.length, psvplayVideoBeelden.length);
+    state.psvplayItems = Array.from({ length: aantal }, (_, i) => {
+      const item = basis.psvplayItems[i] ?? newPsvPlayItem({ imageAlt: `PSV Play video ${i + 1}` });
+      const beeld = psvplayVideoBeelden[i];
+      return beeld ? { ...item, imagePreviewUrl: beeld } : item;
+    });
+  }
   return {
     state,
     html: generateEmailHTML(state, true),
@@ -39,7 +50,7 @@ const BEELD = /afbeelding ontbreekt|alt-tekst ontbreekt|footerbeeld/i;
 export function builderPunten(problemen: string[]): Punt[] {
   return problemen.map((tekst) =>
     BEELD.test(tekst)
-      ? { soort: "let-op", tekst: `Mail Builder: ${tekst} (beelden gaan nog niet automatisch mee)` }
+      ? { soort: "let-op", tekst: `Mail Builder: ${tekst}. Voeg het beeld toe als bijlage (${NAAMGEVING}), of zet het in Maileon.` }
       : { soort: "nodig", tekst: `Mail Builder: ${tekst}` }
   );
 }
