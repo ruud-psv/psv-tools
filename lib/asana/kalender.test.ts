@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { AsanaConfigError } from "./client";
-import { drukVan, kalenderTaken, leesKalenderTaak, maandagVan, productiebordConfig, sorteer } from "./kalender";
+import { kalenderTaken, leesKalenderTaak, maandagVan, productiebordConfig, sorteer } from "./kalender";
 
 const PROJECT = "1200000000000001";
 
@@ -51,8 +51,7 @@ test("leesKalenderTaak: tijdstip in Amsterdamse tijd, velden met kleur, sectie v
   assert.equal(leesKalenderTaak({ gid: "2", name: "Feedback geven", due_on: "2026-12-07", parent: { gid: "1" } }, PROJECT), null);
 });
 
-test("drukVan en sorteer", () => {
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(drukVan), ["geen", "rustig", "rustig", "druk", "druk", "heel-druk", "heel-druk"]);
+test("sorteer op dag en naam", () => {
   const a = leesKalenderTaak({ gid: "1", name: "B", due_on: "2026-12-01" }, PROJECT)!;
   const b = leesKalenderTaak({ gid: "2", name: "A", due_on: "2026-12-01" }, PROJECT)!;
   assert.deepEqual(sorteer([a, b]).map((t) => t.naam), ["A", "B"]);

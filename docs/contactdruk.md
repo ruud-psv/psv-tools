@@ -1,41 +1,67 @@
 # Contactdruk
 
-`/dashboard/contactdruk` (beta, Marketing > Inzichten): per week de e-mails uit het Asana-productiebord, per
-dag onder elkaar met de volledige taaknaam. Daarbovenop een advies van Claude over overlap in doelgroep en een
-betere verdeling over de week.
+`/dashboard/contactdruk` (beta, Marketing > Inzichten). De hoofdvraag: **hoeveel mails krijgt één fan per dag?**
+De pagina haalt per week de hoofdtaken uit het Asana-productiebord, laat Claude per taak de doelgroep bepalen en
+zet dat in een overzicht per doelgroep per dag, naast de wedstrijden.
 
 ## Wat je ziet
 
-- **De week:** zeven kolommen (maandag tot en met zondag) met per dag de volledige titels en het aantal mails.
-  Groen tot 2 mails, oranje vanaf 3, rood vanaf 5 (`DRUK_GRENZEN` in `lib/asana/kalender.ts`). Afgeronde taken
-  tellen mee: afgerond betekent dat de briefing klaar is, niet dat de mail niet verstuurd wordt.
-- **Klik op een mail** voor de briefing en de link naar Asana.
-- **Advies voor deze week** (op verzoek, knop **Analyseer de doelgroepen**): Claude leest per mail de titel, de
-  custom fields en de briefing en geeft terug:
-  - per mail een geschatte **doelgroep**, met zekerheid (`(?)` = afgeleid uit de titel) en of de dag **vastligt**
-    (slotje: wedstrijd, verkoopstart, deadline, automatische mail);
-  - **overlap**: mails die waarschijnlijk bij dezelfde fans op dezelfde of opeenvolgende dagen landen;
-  - **verschuivingen**: welke mail naar welke dag in dezelfde week, met reden. Met **Voorstel** zie je de week
-    zoals hij er na de verschuivingen uitziet (verplaatst = rode stippellijn, doorgestreept = weg).
-- Het advies is een schatting op basis van de briefings, geen telling van echte ontvangers. Er verandert niets in Asana.
+1. **Mails per fan per dag**: rijen = doelgroepen (uit de vaardigheid), kolommen = de zeven dagen. In elke cel
+   hoeveel mails een fan uit die doelgroep die dag krijgt: groen 1, oranje 2, rood 3 of meer (`FAN_GRENZEN` in
+   `lib/contactdruk/per-fan.ts`). Bovenaan de **wedstrijden** van PSV 1, Jong PSV en PSV Vrouwen, onderaan de
+   **zwaarst belaste fan** per dag. Klik op een getal voor de mails erachter. Met **Met voorstel** zie je de week
+   na de voorgestelde verschuivingen.
+2. **Advies**: samenvatting, voorstel om te verschuiven (alleen mails die niet vastliggen, binnen de week) en
+   overlap (mails die bij dezelfde fans dicht op elkaar vallen).
+3. **Alle taken per dag**: de volledige titels, met de doelgroepen eronder. Taken die geen direct contact zijn
+   (landingspagina, interne taak) staan grijs onderaan en tellen niet mee. Een slotje = de dag ligt vast.
+
+Alleen direct contact telt: mails, pushberichten en pop-ups. Taken met "Paid Social" in de naam staan er helemaal
+niet in (aan te passen in de vaardigheid). Subtaken tellen niet; alleen hoofdtaken.
+
+Het is een schatting op basis van de briefings, geen telling van echte ontvangers. Er verandert niets in Asana.
+
+## Vaardigheid in Beheer
+
+**Beheer > Vaardigheden > Contactdruk-advies** (alleen admins). Daar pas je aan:
+
+- **Werkwijze**: hoe Claude de taken leest (wat is direct contact, hoe bepaal je de doelgroep, wanneer ligt een dag
+  vast, hoe kies je verschuivingen). Zie je steeds dezelfde fout in het advies, schrijf het hier bij.
+- **Doelgroepen**: `Naam: uitleg` per regel. Dit zijn de rijen van het overzicht; Claude kiest alleen uit deze namen.
+- **Niet meetellen**: stukjes titel waardoor een taak helemaal wegvalt (standaard `Paid Social`).
+
+Zonder aanpassing geldt de standaard uit `lib/contactdruk/vaardigheid.ts`; **Terug naar standaard** zet hem terug.
+Opgeslagen in Vercel Blob (`beheer/contactdruk-vaardigheid.json`). Het antwoordformaat ligt vast in de code.
+
+## Advies bewaren
+
+Het advies start vanzelf als je een week opent. Het wordt bewaard in Vercel Blob
+(`contactdruk/advies/<maandag>/<hash>.json`), per versie van de invoer: zelfde taken (naam, dag, briefing),
+wedstrijden, vaardigheid en model geven hetzelfde bestand, dus geen nieuwe aanroep. Verandert er iets, dan komt er
+vanzelf een nieuw advies. **Opnieuw analyseren** maakt altijd een nieuw advies.
+
+## Wedstrijden
+
+Uit Ringside (`readKnownProducts()`, de producten van de ticketverkoop), gefilterd op wedstrijden
+(`categorizeProduct`) en per ploeg ingedeeld (`matchSubCategory`). Daar staan de thuiswedstrijden in en de
+uitwedstrijden waarvoor PSV zelf tickets verkoopt; een uitwedstrijd zonder kaartverkoop via PSV ontbreekt. De
+lijst wordt een uur per serverinstantie bewaard.
 
 ## Techniek
 
-- `lib/asana/kalender.ts`: leest alleen. Zoekt via `/workspaces/{ws}/tasks/search` op vervaldatum (ook afgeronde
-  taken). Zonder Asana Premium (402) valt hij terug op alle taken van het project. Briefings worden ingekort tot
-  2.500 tekens.
-- `lib/contactdruk/advies.ts`: de prompt, het JSON-schema en de controle van het antwoord (`leesAdvies` houdt
-  alleen bekende mails, dagen binnen de week en geen verschuiving van een vaste mail over).
-- `lib/contactdruk/week.ts`: taken van een week ophalen, gedeeld door beide routes.
-- `GET /api/contactdruk?week=JJJJ-MM-DD` en `POST /api/contactdruk/advies { week }`, voor wie de pagina mag zien.
-  Het advies haalt de taken zelf opnieuw op; de pagina stuurt alleen de week.
+- `lib/asana/kalender.ts`: leest alleen. Zoekt via `/workspaces/{ws}/tasks/search` op vervaldatum met
+  `is_subtask=false` (ook afgeronde taken); zonder Premium (402) alle taken van het project, zonder subtaken.
+- `lib/contactdruk/advies.ts`: prompt (werkwijze + doelgroepen uit de vaardigheid + vast formaat), JSON-schema met de
+  doelgroepen als enum, en `leesAdvies` dat alleen bekende taken, doelgroepen en geldige verschuivingen overhoudt.
+- `lib/contactdruk/per-fan.ts`: de matrix, puur (ook in de browser).
+- `lib/contactdruk/week.ts`, `wedstrijden.ts`, `vaardigheid.ts`, `vaardigheid-store.ts`, `advies-cache.ts`.
+- `GET /api/contactdruk?week=`, `POST /api/contactdruk/advies { week, opnieuw? }`, `GET|PUT|DELETE /api/beheer/vaardigheden`.
 - Model: plek **Contactdruk-advies** in Beheer > Model garden (standaard Claude Sonnet 5.5, effort medium).
-- De schrijvende Asana-client (`lib/asana/client.ts`) blijft beperkt tot het testproject.
 
 ## Instellen (Vercel)
 
 | Variabele | Wat |
 |---|---|
-| `ASANA_MVA` | Het token dat er al is voor de mailflow. De eigenaar moet lid zijn van het productiebord. |
-| `ASANA_PRODUCTIEBORD` | De project-ID van het productiebord: het getal in de Asana-link, `app.asana.com/0/<ID>/...` (of `.../project/<ID>/...`). |
-| `ANTHROPIC_API_KEY` | Staat er al voor de andere AI-functies. |
+| `ASANA_MVA` | Het token voor Asana. De eigenaar moet lid zijn van het productiebord. |
+| `ASANA_PRODUCTIEBORD` | De project-ID: het getal na `/project/` in de Asana-link. |
+| `ANTHROPIC_API_KEY`, `BLOB_READ_WRITE_TOKEN` | Staan er al. |

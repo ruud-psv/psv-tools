@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireEmail } from "@/lib/api-session";
 import { isDag } from "@/lib/asana/kalender";
-import { asanaFoutAntwoord, takenVanWeek } from "@/lib/contactdruk/week";
+import { readContactdrukVaardigheid } from "@/lib/contactdruk/vaardigheid-store";
+import { asanaFoutAntwoord, takenVanWeek, wedstrijdenVanWeek } from "@/lib/contactdruk/week";
 
 /**
- * De e-mails uit het Asana-productiebord voor de pagina Contactdruk
+ * De taken uit het Asana-productiebord voor de pagina Contactdruk
  * (`/dashboard/contactdruk`), voor één week: `?week=JJJJ-MM-DD` (een dag in
- * die week). Alleen ingelogd en voor wie de pagina mag zien (`API_PAGES` in
- * `lib/access.ts`). Leest alleen; er gaat niets naar Asana.
+ * die week), met de wedstrijden en de doelgroepen uit de vaardigheid. Alleen
+ * ingelogd en voor wie de pagina mag zien (`API_PAGES` in `lib/access.ts`).
+ * Leest alleen; er gaat niets naar Asana.
  */
 
 export const dynamic = "force-dynamic";
@@ -22,8 +24,15 @@ export async function GET(req: NextRequest) {
   if (!isDag(week)) return NextResponse.json({ error: "Kies een week (JJJJ-MM-DD)." }, { status: 400, headers });
 
   try {
-    const { maandag, zondag, taken } = await takenVanWeek(week);
-    return NextResponse.json({ maandag, zondag, taken, opgehaaldOm: new Date().toISOString() }, { headers });
+    const vaardigheid = await readContactdrukVaardigheid();
+    const [{ maandag, zondag, taken }, wedstrijden] = await Promise.all([
+      takenVanWeek(week, vaardigheid.nietMeetellen),
+      wedstrijdenVanWeek(week),
+    ]);
+    return NextResponse.json(
+      { maandag, zondag, taken, wedstrijden, doelgroepen: vaardigheid.doelgroepen, opgehaaldOm: new Date().toISOString() },
+      { headers }
+    );
   } catch (err) {
     return asanaFoutAntwoord(err, "contactdruk", headers);
   }

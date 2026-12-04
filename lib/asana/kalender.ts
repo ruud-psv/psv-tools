@@ -268,17 +268,3 @@ export async function kalenderTaken(
   }
   return sorteer(taken);
 }
-
-/* ---------- Contactdruk ---------- */
-
-export type Druk = "geen" | "rustig" | "druk" | "heel-druk";
-
-/** Hoe vol een dag is, op het aantal e-mails. */
-export const DRUK_GRENZEN = { druk: 3, heelDruk: 5 } as const;
-
-export function drukVan(aantal: number): Druk {
-  if (aantal <= 0) return "geen";
-  if (aantal >= DRUK_GRENZEN.heelDruk) return "heel-druk";
-  if (aantal >= DRUK_GRENZEN.druk) return "druk";
-  return "rustig";
-}

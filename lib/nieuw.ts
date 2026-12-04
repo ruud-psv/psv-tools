@@ -44,9 +44,9 @@ export const NIEUW: NieuwItem[] = [
     id: "2026-12-contactdruk",
     datum: "2026-12-04",
     soort: "nieuwe-tool",
-    titel: "Zie per dag welke mails fans krijgen in Contactdruk",
+    titel: "Zie hoeveel mails één fan per dag krijgt",
     tekst:
-      "Contactdruk zet de mails uit het productiebord in Asana per dag onder elkaar, met de volledige naam. Claude leest de briefings, wijst mails aan die bij dezelfde fans landen en stelt voor hoe je ze beter over de week verdeelt.",
+      "Contactdruk laat per doelgroep zien hoeveel mails een fan op elke dag van de week krijgt, naast de wedstrijden van PSV 1, Jong PSV en PSV Vrouwen. Claude leest daarvoor de briefings in Asana en stelt voor hoe je de mails beter over de week verdeelt.",
     href: "/dashboard/contactdruk",
   },
   {

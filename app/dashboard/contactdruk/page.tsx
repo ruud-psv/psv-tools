@@ -14,8 +14,9 @@ export default function ContactdrukPage() {
           <span className="tag tag--gold">Asana</span>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Per dag alle e-mails uit het productiebord in Asana, met de volledige naam. Laat Claude de briefings lezen om te zien welke
-          mails waarschijnlijk bij dezelfde fans landen, en krijg een voorstel om ze beter over de week te verdelen.
+          Hoeveel mails krijgt één fan per dag? Claude leest de taken uit het productiebord in Asana, bepaalt per mail welke fans hem
+          krijgen en zet dat per doelgroep naast de wedstrijden van PSV 1, Jong PSV en PSV Vrouwen. Met een voorstel om de mails beter
+          over de week te verdelen.
         </p>
       </div>
       <ContactdrukKalender />

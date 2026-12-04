@@ -4,29 +4,34 @@ import type { KalenderTaak } from "@/lib/asana/kalender";
 import { plusDagen, weekdag } from "@/lib/asana/kalender";
 import { effortVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import type { ContactdrukVaardigheid, Doelgroep } from "./vaardigheid";
+import type { Wedstrijd } from "./wedstrijden";
 
 /**
- * Advies voor de contactdruk van één week. Claude leest per mail de titel en
- * de beschrijving (de briefing) uit het productiebord, schat welke fans de
- * mail krijgen, zoekt mails die waarschijnlijk bij dezelfde fans op (bijna)
- * dezelfde dag landen, en stelt voor welke mails naar een andere dag kunnen.
+ * Advies voor de contactdruk van één week. Claude leest per taak de titel en
+ * de briefing, bepaalt of het direct contact is (een mail, push of pop-up),
+ * welke doelgroepen hem krijgen en of de dag vastligt, en stelt voor welke
+ * mails naar een andere dag kunnen. De werkwijze en de doelgroepen komen uit
+ * de vaardigheid in Beheer (`vaardigheid.ts`); het formaat van het antwoord
+ * ligt hier vast.
  *
  * Alleen een voorstel: er gaat niets terug naar Asana.
  */
 
-export interface MailDoelgroep {
+export interface MailAnalyse {
   gid: string;
-  /** Kort, zoals "Seizoenkaarthouders" of "Alle fans met opt-in". */
-  doelgroep: string;
-  /** Hoe zeker de schatting is, op basis van wat er in de briefing staat. */
+  /** Komt op één moment bij de fan binnen (mail, push, pop-up). */
+  direct: boolean;
+  /** Namen uit de doelgroepen van de vaardigheid. */
+  doelgroepen: string[];
   zekerheid: "hoog" | "middel" | "laag";
-  /** Moet de mail op deze dag (gekoppeld aan een wedstrijd, verkoopstart, deadline)? */
   vast: boolean;
+  /** Waarom de dag vastligt, of waarom het geen direct contact is. */
+  toelichting: string;
 }
 
 export interface Overlap {
   gids: string[];
-  /** De fans die deze mails allemaal krijgen. */
   doelgroep: string;
   uitleg: string;
 }
@@ -40,83 +45,93 @@ export interface Verschuiving {
 
 export interface Advies {
   samenvatting: string;
-  mails: MailDoelgroep[];
+  mails: MailAnalyse[];
   overlap: Overlap[];
   verschuivingen: Verschuiving[];
 }
 
 export class AdviesFout extends Error {}
 
-const INSTRUCTIES = `Je helpt het CRM-team van PSV Eindhoven de contactdruk te bewaken: hoeveel e-mails één fan in korte tijd van PSV krijgt. Je krijgt de e-mails die in één week gepland staan in het Asana-productiebord, met per mail de geplande dag, de titel en de briefing (de beschrijving van de taak).
+const FORMAAT = `Antwoordformaat (vast, niet aanpasbaar in de vaardigheid):
+- mails: precies één regel per taak, met het ID uit de invoer. direct = of het direct contact is. doelgroepen = namen uit de lijst hieronder, letterlijk; leeg als de taak geen direct contact is of naar een heel kleine groep gaat. zekerheid = hoog, middel of laag. vast = of de dag vastligt. toelichting = één korte zin: waarom de dag vastligt, waarom het geen direct contact is, of leeg.
+- overlap: groepen van minstens twee taken die bij dezelfde fans dicht op elkaar vallen, met de doelgroep en een korte uitleg.
+- verschuivingen: taak-ID, nieuwe dag (JJJJ-MM-DD, binnen de week) en een korte reden.
+- samenvatting: twee of drie zinnen.
+Gebruik alleen de ID's van de taken die je krijgt.`;
 
-De titel begint meestal met de afdeling of het kanaal, zoals MKT (marketing), MIJN PSV+ (het lidmaatschap), TICKETING, PARTNER (een mail namens een partner), FANCARD of FORM (een bevestiging na een formulier). Een bevestiging na een formulier of een automatische mail (zoals een verjaardagsmail) gaat alleen naar wie er zelf om vroeg of jarig is; die telt nauwelijks mee voor de druk.
+function systeemPrompt(v: Pick<ContactdrukVaardigheid, "werkwijze" | "doelgroepen">): string {
+  const groepen = v.doelgroepen.map((d) => `- ${d.naam}${d.uitleg ? `: ${d.uitleg}` : ""}`).join("\n");
+  return `${v.werkwijze}\n\nDOELGROEPEN (kies alleen uit deze namen):\n${groepen}\n\n${FORMAAT}`;
+}
 
-Zo werk je:
-1. Bepaal per mail de doelgroep: wie krijgt hem waarschijnlijk? Haal dat uit de briefing (segment, selectie, doelgroep, voorwaarden) en anders uit de titel. Wees concreet en kort, bijvoorbeeld "Seizoenkaarthouders", "MIJN PSV+-leden", "Fancardhouders zonder seizoenkaart", "Alle fans met opt-in". Geef aan hoe zeker je bent: hoog als de briefing het noemt, laag als je het uit de titel afleidt.
-2. Bepaal per mail of de dag vast ligt: gekoppeld aan een wedstrijd, een verkoopstart, een deadline, een actie die op die dag begint, of een automatische mail. Twijfel je, zeg dan vast.
-3. Zoek overlap: mails die waarschijnlijk grotendeels dezelfde fans bereiken en op dezelfde dag of op dagen direct na elkaar vallen. Seizoenkaarthouders zijn bijna allemaal ook fancardhouder en vaak MIJN PSV+-lid; een mail aan "alle fans" overlapt met elke andere brede mail. Noem alleen overlap die ertoe doet.
-4. Stel verschuivingen voor die de druk eerlijker over de week verdelen: dezelfde fan liefst niet twee keer op één dag, en bij voorkeur een dag ertussen. Verschuif alleen mails die niet vast liggen, en alleen binnen deze week (maandag tot en met zondag). Kies bij voorkeur een doordeweekse dag, tenzij de mail zelf om het weekend vraagt. Verschuif liever een mail naar later dan naar een dag die al voorbij is. Geen verschuiving is ook een goed antwoord als de week al goed verdeeld is.
-5. Schrijf een samenvatting van twee of drie zinnen: hoe druk is de week voor de grootste doelgroepen en wat is het belangrijkste advies.
-
-Schrijf in het Nederlands, kort en in gewone taal, zonder em-dash. Gebruik in je antwoord alleen de ID's van de mails die je krijgt.`;
-
-const SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["samenvatting", "mails", "overlap", "verschuivingen"],
-  properties: {
-    samenvatting: { type: "string" },
-    mails: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["gid", "doelgroep", "zekerheid", "vast"],
-        properties: {
-          gid: { type: "string" },
-          doelgroep: { type: "string" },
-          zekerheid: { type: "string", enum: ["hoog", "middel", "laag"] },
-          vast: { type: "boolean" },
+function schema(doelgroepen: Doelgroep[]) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["samenvatting", "mails", "overlap", "verschuivingen"],
+    properties: {
+      samenvatting: { type: "string" },
+      mails: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["gid", "direct", "doelgroepen", "zekerheid", "vast", "toelichting"],
+          properties: {
+            gid: { type: "string" },
+            direct: { type: "boolean" },
+            doelgroepen: { type: "array", items: { type: "string", enum: doelgroepen.map((d) => d.naam) } },
+            zekerheid: { type: "string", enum: ["hoog", "middel", "laag"] },
+            vast: { type: "boolean" },
+            toelichting: { type: "string" },
+          },
+        },
+      },
+      overlap: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["gids", "doelgroep", "uitleg"],
+          properties: {
+            gids: { type: "array", items: { type: "string" } },
+            doelgroep: { type: "string" },
+            uitleg: { type: "string" },
+          },
+        },
+      },
+      verschuivingen: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["gid", "naar", "reden"],
+          properties: {
+            gid: { type: "string" },
+            naar: { type: "string", description: "JJJJ-MM-DD, een dag in deze week" },
+            reden: { type: "string" },
+          },
         },
       },
     },
-    overlap: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["gids", "doelgroep", "uitleg"],
-        properties: {
-          gids: { type: "array", items: { type: "string" } },
-          doelgroep: { type: "string" },
-          uitleg: { type: "string" },
-        },
-      },
-    },
-    verschuivingen: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["gid", "naar", "reden"],
-        properties: {
-          gid: { type: "string" },
-          naar: { type: "string", description: "JJJJ-MM-DD, een dag in deze week" },
-          reden: { type: "string" },
-        },
-      },
-    },
-  },
-} as const;
+  };
+}
 
 const DAGEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
 
-/** De week als tekst voor het model: per mail ID, dag, titel, velden en briefing. */
-export function weekTekst(taken: KalenderTaak[], maandag: string, vandaag: string): string {
+/** De week als tekst voor het model: de wedstrijden, en per taak ID, dag, titel, velden en briefing. */
+export function weekTekst(taken: KalenderTaak[], wedstrijden: Wedstrijd[], maandag: string, vandaag: string): string {
   const regels = [`WEEK: maandag ${maandag} t/m zondag ${plusDagen(maandag, 6)}. Vandaag is het ${vandaag}.`, ""];
+  regels.push("WEDSTRIJDEN DEZE WEEK:");
+  if (wedstrijden.length) {
+    for (const w of wedstrijden) regels.push(`- ${DAGEN[weekdag(w.dag)]} ${w.dag}${w.tijd ? ` ${w.tijd}` : ""}: ${w.naam} (${w.team}, ${w.thuis ? "thuis" : "uit"})`);
+  } else {
+    regels.push("- Geen wedstrijden bekend (uitwedstrijden zonder kaartverkoop via PSV ontbreken).");
+  }
+  regels.push("");
   for (const t of taken) {
-    regels.push(`--- MAIL ${t.gid}`);
-    regels.push(`Dag: ${DAGEN[weekdag(t.dag)]} ${t.dag}${t.tijd ? ` om ${t.tijd}` : ""}${t.afgerond ? " (briefing afgerond)" : ""}`);
+    regels.push(`--- TAAK ${t.gid}`);
+    regels.push(`Dag: ${DAGEN[weekdag(t.dag)]} ${t.dag}${t.tijd ? ` om ${t.tijd}` : ""}`);
     regels.push(`Titel: ${t.naam}`);
     for (const v of t.velden) regels.push(`${v.naam}: ${v.waarde}`);
     if (t.tags.length) regels.push(`Tags: ${t.tags.join(", ")}`);
@@ -128,64 +143,73 @@ export function weekTekst(taken: KalenderTaak[], maandag: string, vandaag: strin
 
 /**
  * Leest het antwoord van het model en houdt alleen over wat klopt: bekende
- * mails, dagen in de week, geen verschuiving van een vaste mail of naar
- * dezelfde dag.
+ * taken, bekende doelgroepen, dagen in de week, geen verschuiving van een
+ * vaste taak of van iets dat geen direct contact is.
  */
-export function leesAdvies(json: unknown, taken: KalenderTaak[], maandag: string): Advies {
-  const ruw = (json ?? {}) as Partial<Record<keyof Advies, unknown>>;
+export function leesAdvies(json: unknown, taken: KalenderTaak[], maandag: string, doelgroepen: Doelgroep[]): Advies {
+  const ruw = (json ?? {}) as Record<string, unknown>;
   const opGid = new Map(taken.map((t) => [t.gid, t]));
+  const namen = new Set(doelgroepen.map((d) => d.naam));
   const zondag = plusDagen(maandag, 6);
   const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+  const lijst = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.filter((y) => y && typeof y === "object") : []);
 
-  const mails: MailDoelgroep[] = [];
-  for (const m of Array.isArray(ruw.mails) ? ruw.mails : []) {
-    const gid = str(m?.gid);
+  const mails: MailAnalyse[] = [];
+  for (const m of lijst(ruw.mails)) {
+    const gid = str(m.gid);
     if (!opGid.has(gid) || mails.some((x) => x.gid === gid)) continue;
-    const zekerheid = ["hoog", "middel", "laag"].includes(m?.zekerheid) ? m.zekerheid : "laag";
-    mails.push({ gid, doelgroep: str(m?.doelgroep) || "Onbekend", zekerheid, vast: m?.vast !== false });
+    const direct = m.direct !== false;
+    const groepen = direct ? [...new Set((Array.isArray(m.doelgroepen) ? m.doelgroepen : []).map(str).filter((n) => namen.has(n)))] : [];
+    const zekerheid = m.zekerheid === "hoog" || m.zekerheid === "middel" ? m.zekerheid : "laag";
+    mails.push({ gid, direct, doelgroepen: groepen, zekerheid, vast: m.vast !== false, toelichting: str(m.toelichting) });
   }
-  const vast = new Set(mails.filter((m) => m.vast).map((m) => m.gid));
+  const opMail = new Map(mails.map((m) => [m.gid, m]));
 
   const overlap: Overlap[] = [];
-  for (const o of Array.isArray(ruw.overlap) ? ruw.overlap : []) {
-    const gids = [...new Set((Array.isArray(o?.gids) ? o.gids : []).map(str).filter((g: string) => opGid.has(g)))] as string[];
+  for (const o of lijst(ruw.overlap)) {
+    const gids = [...new Set((Array.isArray(o.gids) ? o.gids : []).map(str).filter((g) => opGid.has(g)))];
     if (gids.length < 2) continue;
-    overlap.push({ gids, doelgroep: str(o?.doelgroep), uitleg: str(o?.uitleg) });
+    overlap.push({ gids, doelgroep: str(o.doelgroep), uitleg: str(o.uitleg) });
   }
 
   const verschuivingen: Verschuiving[] = [];
-  for (const v of Array.isArray(ruw.verschuivingen) ? ruw.verschuivingen : []) {
-    const gid = str(v?.gid);
-    const naar = str(v?.naar);
+  for (const v of lijst(ruw.verschuivingen)) {
+    const gid = str(v.gid);
+    const naar = str(v.naar);
     const taak = opGid.get(gid);
-    if (!taak || vast.has(gid) || naar < maandag || naar > zondag || naar === taak.dag || !/^\d{4}-\d{2}-\d{2}$/.test(naar)) continue;
+    const analyse = opMail.get(gid);
+    if (!taak || !analyse || analyse.vast || !analyse.direct) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(naar) || naar < maandag || naar > zondag || naar === taak.dag) continue;
     if (verschuivingen.some((x) => x.gid === gid)) continue;
-    verschuivingen.push({ gid, van: taak.dag, naar, reden: str(v?.reden) });
+    verschuivingen.push({ gid, van: taak.dag, naar, reden: str(v.reden) });
   }
 
   return { samenvatting: str(ruw.samenvatting), mails, overlap, verschuivingen };
 }
 
-export async function vraagAdvies(args: {
+export interface AdviesInvoer {
   taken: KalenderTaak[];
+  wedstrijden: Wedstrijd[];
   maandag: string;
   vandaag: string;
-  client?: Anthropic;
-}): Promise<Advies & { model: string }> {
-  const { taken, maandag, vandaag } = args;
-  if (!taken.length) return { samenvatting: "Deze week staan er geen mails gepland.", mails: [], overlap: [], verschuivingen: [], model: "" };
+  vaardigheid: Pick<ContactdrukVaardigheid, "werkwijze" | "doelgroepen">;
+}
+
+export async function vraagAdvies(args: AdviesInvoer & { client?: Anthropic; model?: string }): Promise<Advies> {
+  const { taken, wedstrijden, maandag, vandaag, vaardigheid } = args;
+  if (!taken.length) return { samenvatting: "Deze week staan er geen taken gepland.", mails: [], overlap: [], verschuivingen: [] };
 
   const client = args.client ?? new Anthropic();
   const actief = await modelVoor("contactdruk-advies");
   const message = await client.messages
     .stream({
-      model: actief.model,
-      max_tokens: 16000,
-      system: [{ type: "text", text: INSTRUCTIES, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: weekTekst(taken, maandag, vandaag) }],
+      model: args.model ?? actief.model,
+      max_tokens: 32000,
+      system: [{ type: "text", text: systeemPrompt(vaardigheid), cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: weekTekst(taken, wedstrijden, maandag, vandaag) }],
       output_config: {
         ...effortVoor(actief, plek("contactdruk-advies")),
-        format: { type: "json_schema", schema: SCHEMA as unknown as Record<string, unknown> },
+        format: { type: "json_schema", schema: schema(vaardigheid.doelgroepen) as unknown as Record<string, unknown> },
       },
     })
     .finalMessage();
@@ -199,5 +223,5 @@ export async function vraagAdvies(args: {
   } catch {
     throw new AdviesFout("Het advies kon niet worden gelezen. Probeer het opnieuw.");
   }
-  return { ...leesAdvies(json, taken, maandag), model: actief.model };
+  return leesAdvies(json, taken, maandag, vaardigheid.doelgroepen);
 }
