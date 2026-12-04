@@ -1,6 +1,8 @@
 import { NAAM_ADVIES } from "@/lib/maileon/concept-naam";
 import type { Template } from "@/lib/mail-builder/html";
 
+import { HEADER_LINK_PUNT } from "./beelden";
+
 /**
  * Een content brief uit Asana omzetten naar een opzet voor de Mail Builder,
  * voor elk template dat de Mail Builder kent. Zonder AI: vaste regels op het
@@ -93,6 +95,8 @@ export interface MailOpzet {
   heroLink?: string;
   /** Alt-tekst van de header: het onderwerp zonder emoji vooraan. */
   heroAlt?: string;
+  /** De header uit een bijlage "header.jpg" (op Bunny); anders die van het template. */
+  heroPreviewUrl?: string;
   /** Alleen als de brief een aanhef heeft; anders die van het template. */
   aanhefText?: string;
   blocks: BlokOpzet[];
@@ -109,6 +113,8 @@ export interface MailOpzet {
   psvplayCta1Url?: string;
   psvplayCta2Label?: string;
   psvplayCta2Url?: string;
+  /** Beelden uit bijlagen "video-1.jpg", "video-2.jpg", … voor de video-items (index 0 = video 1). */
+  psvplayVideoBeelden?: string[];
   // Enquête en Phoxy
   enqueteCtaLabel?: string;
   enqueteCtaUrl?: string;
@@ -645,7 +651,7 @@ function bouwOpzet(
       if (een) Object.assign(opzet, { psvplayCta1Label: een.ctaLabel, psvplayCta1Url: een.ctaUrl });
       else if (ctaLink) opzet.psvplayCta1Url = ctaLink;
       if (twee) Object.assign(opzet, { psvplayCta2Label: twee.ctaLabel, psvplayCta2Url: twee.ctaUrl });
-      letOp("PSV Play: de video's staan nog op de standaard van het template. Zet de juiste video's in de Mail Builder.");
+      letOp("PSV Play: titels en links van de video's staan nog op de standaard van het template. Pas ze aan in de Mail Builder; de beelden kunnen als bijlage (video-1.jpg, video-2.jpg, …).");
       break;
     }
 
@@ -731,7 +737,8 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
   const placeholders = [...new Set([...`${velden.onderwerp}\n${velden.snippet}\n${velden.copy}`.matchAll(PLACEHOLDER)].map((m) => m[0]))];
   if (placeholders.length) nodig(`Nog in te vullen: ${placeholders.join(", ")}.`);
 
-  if (velden.header) letOp("Er staat een header in de brief. Die gaat nog niet automatisch mee; nu staat de standaardheader van het template erin.");
+  // Een header als bijlage (header.jpg) haalt `zetBeelden` weg; deze melding gaat dan weg.
+  if (velden.header) letOp(HEADER_LINK_PUNT);
 
   const copy = copyNaarBlokken(velden.copy);
   for (const veld of copy.onbekendeVelden) nodig(`Dynamisch veld "${veld}": de naam in Maileon is onbekend. Staat nu als [onbekend veld] in de mail.`);

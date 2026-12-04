@@ -9,6 +9,7 @@ import { mailUitOpzet } from "@/lib/asana/mail";
 import { maileonConceptApi, type MaileonConceptApi } from "@/lib/maileon/concept";
 import { asanaSleutel } from "@/lib/maileon/concept-opslag";
 import { zetConceptMetVoorbeeld } from "@/lib/maileon/concept-zetten";
+import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
 import { MaileonConfigError, maileonConfig } from "@/lib/maileon/rapport";
 
 /**
@@ -60,9 +61,11 @@ export async function GET(req: NextRequest) {
 
   const basis = publiekeBasis(req);
   try {
+    const bunny = bunnyConfig();
     const verslag = await draaiRonde({
       asana,
       status: blobTaakStatus,
+      opslag: bunny ? bunnyOpslag(bunny) : null,
       maakMail: (opzet) => {
         const mail = mailUitOpzet(opzet);
         return { html: mail.html, problemen: mail.problemen };

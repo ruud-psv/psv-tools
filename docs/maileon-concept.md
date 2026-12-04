@@ -135,8 +135,9 @@ met `CRON_SECRET`, net als de Ringside-crons). Op de pagina start
 | Zonder wijziging terug in Nieuwe aanvraag | Terug naar Feedback of Wachten op input, zonder reactie |
 
 "Compleet" betekent: geen punten onder "Nog nodig", ook niet van de Mail
-Builder zelf. Per versie van de brief (een hash van naam, deadline en
-beschrijving) komt er hooguit één reactie; wat de automaat per taak onthoudt
+Builder zelf. Per versie van de brief (een hash van naam, deadline,
+beschrijving en de afbeeldingen onder de bijlagen) komt er hooguit één
+reactie; wat de automaat per taak onthoudt
 staat in Blob onder `asana-mail/taken/<gid>.json`. Ook een concept dat met de
 knop is gezet, wordt daar onthouden, zodat de automaat een latere wijziging
 van de brief oppakt.
@@ -208,16 +209,52 @@ Lukt dat niet, dan een punt "nodig" dat vraagt om een regel `Template: …`.
 | Kaartverkoop | Tekstblokken met titel (om en om grijs en wit), knoppen, afsluiting |
 | FANstore, Business, Partnerships, Soccer School, Tours, FC PSV O12/O16 | Tekstblokken; een titel komt vet bovenaan het blok |
 | Pre-match (PSV 1 en Vrouwen) | Elk blok met titel wordt een pre-match-blok met tekst en knop; de link uit de brief wordt de knop onder de header. Een blok zonder titel is "nodig" |
-| PSV Play | De copy wordt de intro, de eerste twee knoppen de twee CTA's; de video's blijven de standaard ("let op") |
+| PSV Play | De copy wordt de intro, de eerste twee knoppen de twee CTA's; titels en links van de video's blijven de standaard ("let op") |
 | Enquête | De eerste knop wordt de knop naar het onderzoek |
 | Phoxy | De eerste knop wordt de link onder de knopafbeelding |
 
-Beelden komen niet uit de brief. Wat de Mail Builder over beelden zegt
-("afbeelding ontbreekt", "alt-tekst ontbreekt", het footerbeeld) is daarom
-"let op" en houdt het concept niet tegen (`builderPunten` in
-`lib/asana/mail.ts`); de rest van die controle is "nodig". Templates die in
-de Mail Builder tijdelijk uit de keuzelijst zijn, geven een "let op" om de
-opmaak te controleren.
+Wat de Mail Builder over beelden zegt ("afbeelding ontbreekt", "alt-tekst
+ontbreekt", het footerbeeld) is "let op" en houdt het concept niet tegen
+(`builderPunten` in `lib/asana/mail.ts`); de rest van die controle is
+"nodig". Templates die in de Mail Builder tijdelijk uit de keuzelijst zijn,
+geven een "let op" om de opmaak te controleren.
+
+## Beelden
+
+Beelden komen uit de **bijlagen van de Asana-taak**, niet uit de tekst van de
+brief (`lib/asana/beelden.ts`, met tests). De naam van de bijlage zegt waar
+het beeld komt; hoofdletters maken niet uit, en na de naam mag nog tekst
+staan (`Header - Black Friday.png`):
+
+| Bijlage | Plek in de mail | Templates |
+|---|---|---|
+| `header.jpg` | De header | Alle |
+| `blok-1.jpg`, `blok-2.jpg`, … | Het beeld van pre-match-blok 1, 2, … | Pre-match (PSV 1 en Vrouwen) |
+| `video-1.jpg`, `video-2.jpg`, … | Het beeld van video 1, 2, … | PSV Play |
+
+Formaat: jpg, png, gif of webp, hooguit 8 MB. PSV Tools haalt het bestand op
+uit Asana en zet het op **Bunny**, in dezelfde opslag als de upload in de Mail
+Builder (`BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_API_KEY`, `BUNNY_CDN_URL`;
+`lib/bunny/opslag.ts`), onder `mail-builder/asana/<taak-ID>/<bijlage-ID>-<naam>`.
+De mail in Maileon gebruikt de CDN-link; Maileon haalt het beeld niet zelf
+binnen (`doImageGrabbing=false`). Wat op Bunny staat, is openbaar via die link.
+
+- Een nieuwe of andere afbeelding als bijlage is een nieuwe versie van de
+  brief: de automaat werkt het concept bij (zelfde mailing, zelfde
+  voorbeeldlink). Een vervangen bijlage krijgt een nieuw ID en dus een nieuw
+  pad op Bunny, zodat een oude versie niet in de cache blijft hangen.
+- Ook de pagina en de knop "naar Maileon" gebruiken de bijlagen; openen van
+  een taak op de pagina zet de beelden dus al op Bunny.
+- Wat niet past of niet lukt, wordt een "let op" en het concept gaat door met
+  het beeld van het template: een naam buiten de naamgeving, een blok- of
+  videobeeld bij een ander template, een blok dat de mail niet heeft, een
+  bijlage uit Google Drive of Dropbox (alleen bestanden die in Asana zelf
+  staan), een te groot bestand, of Bunny niet ingesteld.
+- Zonder `header.jpg` blijft de standaardheader van het template staan, met
+  een "let op". Een link naar een header in de brief gebruikt PSV Tools niet;
+  daarvoor komt ook een "let op", die verdwijnt zodra `header.jpg` erbij zit.
+- Alt-teksten komen niet uit de bijlage: de header krijgt het onderwerp van
+  de mail, een pre-match-blok zijn titel.
 
 ## Testtaken in het testbord
 
@@ -235,11 +272,14 @@ Asana: ontbrekende velden, placeholders zoals `<KORTINGSCODE>`, een
 doelgroep op SharePoint, een lang onderwerp, "Ja / Nee" bij Dynamic content,
 onbekende dynamische velden, en wat de Mail Builder zelf zou weigeren.
 
+Een beeld testen: voeg aan de kopie een afbeelding toe als bijlage met de
+naam `header.jpg` (of `blok-1.jpg` bij Pre-match, `video-1.jpg` bij PSV
+Play). De volgende ronde werkt het concept bij.
+
 **Nog niet automatisch:**
 
-- Beelden: de header, de beelden per pre-match-blok en de video's van PSV
-  Play komen niet uit de brief. De mail krijgt de standaard van het template
-  (of geen beeld), en er komt een "let op" bij.
+- Titels en links van de video's bij PSV Play, en de alt-teksten van de
+  beelden.
 - Feedback uit reacties verwerken: de aanvrager past de brief aan; de
   automaat werkt dan hetzelfde concept bij, met dezelfde voorbeeldlink.
 - Meteen reageren (webhook van Asana): nu kijkt de cron elke 5 minuten.
@@ -284,6 +324,8 @@ bij de eerste keer op het volgende:
 | Asana: brief naar Mail Builder, template kiezen | `lib/asana/brief.ts` (met tests op drie echte briefs in `brief.fixtures.ts`) |
 | Asana: testtaken per template (Pipeline) | `lib/asana/testtaken.ts` (met tests) |
 | Asana: taak ophalen en controleren | `lib/asana/taak-brief.ts` |
+| Asana: beelden uit de bijlagen | `lib/asana/beelden.ts` (met tests) |
+| Bunny: beelden opslaan | `lib/bunny/opslag.ts` (met tests) |
 | Asana: de reactie | `lib/asana/reactie.ts` (met tests) |
 | Asana: taken en één taak | `app/api/marnix/asana/route.ts`, `app/api/marnix/asana/[taak]/route.ts` |
 | HTML van de Mail Builder (pagina, server, Mail Builder zelf) | `lib/mail-builder/html.ts` |
