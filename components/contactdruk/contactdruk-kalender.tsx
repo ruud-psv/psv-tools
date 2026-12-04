@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, RefreshCw, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Loader2, Lock, RefreshCw, Settings, Sparkles, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { maandagVan, plusDagen, weekdag, type KalenderTaak } from "@/lib/asana/kalender";
 import type { Advies, MailAnalyse } from "@/lib/contactdruk/advies";
 import { FAN_GRENZEN, fanDruk, perFanPerDag, zwaarstePerDag, type FanDruk } from "@/lib/contactdruk/per-fan";
-import type { Doelgroep } from "@/lib/contactdruk/vaardigheid";
+import type { Doelgroep } from "@/lib/contactdruk/instellingen";
+import { ContactdrukInstellingenPaneel } from "./contactdruk-instellingen";
 import type { Wedstrijd } from "@/lib/contactdruk/wedstrijden";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,7 @@ async function vraag<T>(url: string, init?: RequestInit): Promise<T> {
 
 /* ---------- Pagina ---------- */
 
-export function ContactdrukKalender() {
+export function ContactdrukKalender({ isAdmin = false }: { isAdmin?: boolean }) {
   const vandaag = vandaagAmsterdam();
   const [maandag, setMaandag] = useState(maandagVan(vandaag));
   const [week, setWeek] = useState<Week | null>(null);
@@ -96,6 +97,7 @@ export function ContactdrukKalender() {
   const [voorstel, setVoorstel] = useState(false);
   const [cel, setCel] = useState<{ groep: string; dag: string } | null>(null);
   const [open, setOpen] = useState<KalenderTaak | null>(null);
+  const [instellingen, setInstellingen] = useState(false);
 
   const haalAdvies = useCallback(async (m: string, opnieuw = false) => {
     setAdviesLaden(true);
@@ -194,7 +196,22 @@ export function ContactdrukKalender() {
           {laden ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           Vernieuwen
         </button>
+        {isAdmin && (
+          <button
+            type="button"
+            className="btn btn--ghost btn--medium inline-flex items-center gap-2"
+            onClick={() => setInstellingen((v) => !v)}
+            aria-expanded={instellingen}
+          >
+            <Settings className="h-4 w-4" />
+            Instellingen
+          </button>
+        )}
       </div>
+
+      {isAdmin && instellingen && (
+        <ContactdrukInstellingenPaneel onSluit={() => setInstellingen(false)} onOpgeslagen={() => void laad()} />
+      )}
 
       {fout && (
         <div className="alert alert--error flex items-start gap-2">

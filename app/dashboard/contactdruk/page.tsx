@@ -1,10 +1,18 @@
+import { cookies } from "next/headers";
 import { ContactdrukKalender } from "@/components/contactdruk/contactdruk-kalender";
+import { getAccess } from "@/lib/access-store";
+import { verifySession } from "@/lib/auth";
 
 export const metadata = {
   title: "Contactdruk | PSV Tools",
 };
 
-export default function ContactdrukPage() {
+export default async function ContactdrukPage() {
+  // Admins zien de knop Instellingen (doelgroepen, niet meetellen, agenda's).
+  const token = (await cookies()).get("psv_session")?.value;
+  const session = token ? verifySession(token) : null;
+  const isAdmin = session ? (await getAccess(session.email)).isAdmin : false;
+
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="mb-6">
@@ -19,7 +27,7 @@ export default function ContactdrukPage() {
           over de week te verdelen.
         </p>
       </div>
-      <ContactdrukKalender />
+      <ContactdrukKalender isAdmin={isAdmin} />
     </div>
   );
 }

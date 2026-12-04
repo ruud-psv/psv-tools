@@ -4,16 +4,18 @@ import type { KalenderTaak } from "@/lib/asana/kalender";
 import { plusDagen, weekdag } from "@/lib/asana/kalender";
 import { effortVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
-import type { ContactdrukVaardigheid, Doelgroep } from "./vaardigheid";
+import type { Vaardigheid } from "@/lib/assistent/vaardigheden";
+import { STANDAARD_WERKWIJZE, type Doelgroep } from "./instellingen";
 import type { Wedstrijd } from "./wedstrijden";
 
 /**
  * Advies voor de contactdruk van één week. Claude leest per taak de titel en
  * de briefing, bepaalt of het direct contact is (een mail, push of pop-up),
  * welke doelgroepen hem krijgen en of de dag vastligt, en stelt voor welke
- * mails naar een andere dag kunnen. De werkwijze en de doelgroepen komen uit
- * de vaardigheid in Beheer (`vaardigheid.ts`); het formaat van het antwoord
- * ligt hier vast.
+ * mails naar een andere dag kunnen. De werkwijze komt uit de vaardigheden
+ * die aan het Asana-productiebord hangen (Beheer > Assistent), de doelgroepen
+ * uit de instellingen van Contactdruk (`instellingen.ts`); het formaat van
+ * het antwoord ligt hier vast.
  *
  * Alleen een voorstel: er gaat niets terug naar Asana.
  */
@@ -22,7 +24,7 @@ export interface MailAnalyse {
   gid: string;
   /** Komt op één moment bij de fan binnen (mail, push, pop-up). */
   direct: boolean;
-  /** Namen uit de doelgroepen van de vaardigheid. */
+  /** Namen uit de doelgroepen in de instellingen. */
   doelgroepen: string[];
   zekerheid: "hoog" | "middel" | "laag";
   vast: boolean;
@@ -59,7 +61,18 @@ const FORMAAT = `Antwoordformaat (vast, niet aanpasbaar in de vaardigheid):
 - samenvatting: twee of drie zinnen.
 Gebruik alleen de ID's van de taken die je krijgt.`;
 
-function systeemPrompt(v: Pick<ContactdrukVaardigheid, "werkwijze" | "doelgroepen">): string {
+/**
+ * De werkwijze uit de vaardigheden die aan het productiebord hangen (aan, met
+ * koppeling "asana-productiebord"). Zijn er meer, dan na elkaar met hun naam
+ * erboven. Geen enkele: de standaard uit de code.
+ */
+export function werkwijzeUit(vaardigheden: Pick<Vaardigheid, "naam" | "instructies">[]): string {
+  if (vaardigheden.length === 0) return STANDAARD_WERKWIJZE;
+  if (vaardigheden.length === 1) return vaardigheden[0].instructies;
+  return vaardigheden.map((v) => `## ${v.naam}\n${v.instructies}`).join("\n\n");
+}
+
+function systeemPrompt(v: { werkwijze: string; doelgroepen: Doelgroep[] }): string {
   const groepen = v.doelgroepen.map((d) => `- ${d.naam}${d.uitleg ? `: ${d.uitleg}` : ""}`).join("\n");
   return `${v.werkwijze}\n\nDOELGROEPEN (kies alleen uit deze namen):\n${groepen}\n\n${FORMAAT}`;
 }
@@ -192,11 +205,14 @@ export interface AdviesInvoer {
   wedstrijden: Wedstrijd[];
   maandag: string;
   vandaag: string;
-  vaardigheid: Pick<ContactdrukVaardigheid, "werkwijze" | "doelgroepen">;
+  /** De instructies uit de gekoppelde vaardigheden (`werkwijzeUit`). */
+  werkwijze: string;
+  /** De doelgroepen uit de instellingen van Contactdruk. */
+  doelgroepen: Doelgroep[];
 }
 
 export async function vraagAdvies(args: AdviesInvoer & { client?: Anthropic; model?: string }): Promise<Advies> {
-  const { taken, wedstrijden, maandag, vandaag, vaardigheid } = args;
+  const { taken, wedstrijden, maandag, vandaag, werkwijze, doelgroepen } = args;
   if (!taken.length) return { samenvatting: "Deze week staan er geen taken gepland.", mails: [], overlap: [], verschuivingen: [] };
 
   const client = args.client ?? new Anthropic();
@@ -205,11 +221,11 @@ export async function vraagAdvies(args: AdviesInvoer & { client?: Anthropic; mod
     .stream({
       model: args.model ?? actief.model,
       max_tokens: 32000,
-      system: [{ type: "text", text: systeemPrompt(vaardigheid), cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: systeemPrompt({ werkwijze, doelgroepen }), cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: weekTekst(taken, wedstrijden, maandag, vandaag) }],
       output_config: {
         ...effortVoor(actief, plek("contactdruk-advies")),
-        format: { type: "json_schema", schema: schema(vaardigheid.doelgroepen) as unknown as Record<string, unknown> },
+        format: { type: "json_schema", schema: schema(doelgroepen) as unknown as Record<string, unknown> },
       },
     })
     .finalMessage();
@@ -223,5 +239,5 @@ export async function vraagAdvies(args: AdviesInvoer & { client?: Anthropic; mod
   } catch {
     throw new AdviesFout("Het advies kon niet worden gelezen. Probeer het opnieuw.");
   }
-  return leesAdvies(json, taken, maandag, vaardigheid.doelgroepen);
+  return leesAdvies(json, taken, maandag, doelgroepen);
 }

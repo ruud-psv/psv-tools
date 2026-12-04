@@ -1,6 +1,6 @@
 import type { KalenderTaak } from "@/lib/asana/kalender";
 import type { Advies } from "./advies";
-import type { Doelgroep } from "./vaardigheid";
+import type { Doelgroep } from "./instellingen";
 
 /**
  * "Mails per fan per dag": hoeveel mails een fan uit elke doelgroep op een dag

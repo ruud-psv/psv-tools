@@ -1,18 +1,18 @@
 /**
- * De vaardigheid "Contactdruk-advies": wat Claude volgt als het de mails van
- * een week analyseert op de pagina Contactdruk. Beheerbaar in Beheer >
- * Vaardigheden, zodat het team het advies kan bijsturen als er steeds
- * dezelfde fouten in zitten.
+ * Contactdruk: de instellingen van de pagina en de standaard-werkwijze van het
+ * advies.
  *
- * Beheerbaar zijn de werkwijze (vrije tekst), de doelgroepen (de rijen van
- * het overzicht "mails per fan per dag") en de woorden in een taaknaam
- * waardoor een taak helemaal niet meetelt (zoals Paid Social). Het formaat
- * van het antwoord ligt vast in de code (`advies.ts`).
+ * De werkwijze (hoe Claude de mails leest en verschuivingen voorstelt) is een
+ * gewone vaardigheid in Beheer > Assistent, gekoppeld aan het
+ * Asana-productiebord. Zonder zo'n vaardigheid geldt `STANDAARD_WERKWIJZE`;
+ * die staat ook als eerste versie in de lijst (`lib/assistent/standaard.ts`).
  *
- * Ook de wedstrijdagenda's (.ics per ploeg) staan hier, zodat je een link kunt
- * vervangen zonder code.
+ * De instellingen zijn geen instructies maar gegevens, en staan voor admins
+ * op de pagina zelf: de doelgroepen (de rijen van "mails per fan per dag" en
+ * de keuzes voor Claude), de woorden in een taaknaam waardoor een taak niet
+ * meetelt (zoals Paid Social) en de wedstrijdagenda's (.ics per ploeg).
  *
- * Puur: geen opslag. Zie `vaardigheid-store.ts`.
+ * Puur: geen opslag. Zie `instellingen-store.ts`.
  */
 
 import { TEAMS, type Agenda } from "./agenda";
@@ -23,8 +23,7 @@ export interface Doelgroep {
   uitleg: string;
 }
 
-export interface ContactdrukVaardigheid {
-  werkwijze: string;
+export interface ContactdrukInstellingen {
   doelgroepen: Doelgroep[];
   /** Een taak waarvan de naam een van deze woorden bevat, telt niet mee en staat niet in het overzicht. */
   nietMeetellen: string[];
@@ -34,7 +33,7 @@ export interface ContactdrukVaardigheid {
   bijgewerktDoor?: string;
 }
 
-export const LIMIETEN = { werkwijze: 20_000, doelgroepen: 15, doelgroepNaam: 50, doelgroepUitleg: 400, nietMeetellen: 30, woord: 60 } as const;
+export const LIMIETEN = { doelgroepen: 15, doelgroepNaam: 50, doelgroepUitleg: 400, nietMeetellen: 30, woord: 60 } as const;
 
 export const STANDAARD_WERKWIJZE = `Je helpt het CRM-team van PSV Eindhoven de contactdruk te bewaken: hoeveel mails één fan op een dag van PSV krijgt. Je krijgt de taken uit het Asana-productiebord die in één week gepland staan, met per taak de geplande dag, de titel en de briefing (de beschrijving van de taak), en de wedstrijden van die week.
 
@@ -87,8 +86,7 @@ export const STANDAARD_AGENDAS: Agenda[] = [
   { team: "PSV Vrouwen", url: "https://pub.fotmob.com/prod/pub/api/v2/calendar/team/856501.ics" },
 ];
 
-export const STANDAARD: ContactdrukVaardigheid = {
-  werkwijze: STANDAARD_WERKWIJZE,
+export const STANDAARD: ContactdrukInstellingen = {
   doelgroepen: STANDAARD_DOELGROEPEN,
   nietMeetellen: STANDAARD_NIET_MEETELLEN,
   agendas: STANDAARD_AGENDAS,
@@ -116,14 +114,10 @@ export function doelgroepenAlsTekst(doelgroepen: Doelgroep[]): string {
   return doelgroepen.map((d) => (d.uitleg ? `${d.naam}: ${d.uitleg}` : d.naam)).join("\n");
 }
 
-/** Controleert de vaardigheid uit Beheer. */
-export function leesVaardigheid(invoer: unknown): { vaardigheid: Omit<ContactdrukVaardigheid, "bijgewerktOp" | "bijgewerktDoor"> } | { fout: string } {
+/** Controleert de instellingen uit het formulier op de pagina. */
+export function leesInstellingen(invoer: unknown): { instellingen: Omit<ContactdrukInstellingen, "bijgewerktOp" | "bijgewerktDoor"> } | { fout: string } {
   if (!invoer || typeof invoer !== "object") return { fout: "Ongeldige invoer." };
   const o = invoer as Record<string, unknown>;
-
-  const werkwijze = typeof o.werkwijze === "string" ? o.werkwijze.trim() : "";
-  if (!werkwijze) return { fout: "De werkwijze is verplicht." };
-  if (werkwijze.length > LIMIETEN.werkwijze) return { fout: `De werkwijze is te lang: hooguit ${LIMIETEN.werkwijze} tekens.` };
 
   const ruweGroepen = Array.isArray(o.doelgroepen) ? o.doelgroepen : [];
   const doelgroepen: Doelgroep[] = [];
@@ -155,5 +149,5 @@ export function leesVaardigheid(invoer: unknown): { vaardigheid: Omit<Contactdru
     agendas.push({ team, url });
   }
 
-  return { vaardigheid: { werkwijze, doelgroepen, nietMeetellen, agendas } };
+  return { instellingen: { doelgroepen, nietMeetellen, agendas } };
 }

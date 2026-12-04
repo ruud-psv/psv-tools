@@ -6,16 +6,17 @@ import type { Advies, AdviesInvoer } from "./advies";
 /**
  * Een advies wordt bewaard in Vercel Blob, per week en per versie van de
  * invoer: dezelfde taken (naam, dag, briefing), dezelfde wedstrijden, dezelfde
- * vaardigheid en hetzelfde model geven hetzelfde bestand. Verandert er iets in
- * Asana of in de vaardigheid, dan komt er vanzelf een nieuw advies. Zo kan de
+ * werkwijze, dezelfde doelgroepen en hetzelfde model geven hetzelfde bestand.
+ * Verandert er iets in Asana, de vaardigheid of de instellingen, dan komt er
+ * vanzelf een nieuw advies. Zo kan de
  * pagina het advies meteen tonen zonder bij elk bezoek Claude aan te roepen.
  */
 
 export function adviesSleutel(invoer: Omit<AdviesInvoer, "vandaag">, model: string): string {
   const inhoud = JSON.stringify({
     model,
-    werkwijze: invoer.vaardigheid.werkwijze,
-    doelgroepen: invoer.vaardigheid.doelgroepen,
+    werkwijze: invoer.werkwijze,
+    doelgroepen: invoer.doelgroepen,
     wedstrijden: invoer.wedstrijden,
     taken: invoer.taken.map((t) => [t.gid, t.dag, t.tijd ?? "", t.naam, t.notes, t.velden]),
   });

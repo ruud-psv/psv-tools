@@ -71,19 +71,33 @@ MCP-servers, met de pagina die bepaalt wie de tool krijgt en of hij aan staat.
 De eigen tools worden uit de code opgebouwd, dus de lijst loopt nooit achter.
 Aan- en uitzetten kan alleen bij MCP-tools, in het tabblad MCP Servers.
 
-**Vaardigheden.** Instructies van het team voor een soort vraag, zoals een
-campagne-evaluatie of copy beoordelen. Net als skills in Claude: het model ziet
-bij elke vraag alleen de naam en het veld "Wanneer", en leest de instructies
-met de tool `vaardigheid_lezen` als een vraag erbij past. Schrijf "Wanneer"
-dus zo dat duidelijk is bij welke vragen hij hoort. Een vaardigheid kan voor
-iedereen met de assistent gelden, of alleen voor wie bepaalde pagina's mag
-zien. Een wijziging is binnen een halve minuut actief. Instructies gaan voor
-op de algemene werkwijze van de assistent, maar niet op de regels over data
-en bronnen.
+**Vaardigheden.** De enige plek voor instructies van het team, zoals een
+campagne-evaluatie, copy beoordelen of de mails over de week verdelen. Elke
+vaardigheid heeft dezelfde velden; per vaardigheid kies je:
+
+- **Assistent**: *Mag* (net als skills in Claude: het model ziet bij elke vraag
+  alleen de naam en het veld "Wanneer", en leest de instructies met de tool
+  `vaardigheid_lezen` als een vraag erbij past; schrijf "Wanneer" dus zo dat
+  duidelijk is bij welke vragen hij hoort), *Moet* (de instructies staan bij
+  elke vraag in de prompt; spaarzaam gebruiken) of *Niet* (de assistent ziet hem
+  niet).
+- **Koppeling** (optioneel): de databron waar hij bij hoort. De tool die met die
+  bron werkt, volgt hem dan, los van de assistent. Nu één koppeling:
+  **Asana-productiebord**, gevolgd door het advies op Contactdruk (zie
+  `docs/contactdruk.md`). De lijst staat in `KOPPELINGEN`; een nieuwe koppeling
+  vraagt code in de tool die hem gebruikt.
+
+Niet in de assistent en geen koppeling kan niet: dan wordt hij nergens gebruikt.
+**Aan** uit zet hem overal uit. "Voor wie" geldt alleen voor de assistent. Een
+wijziging is binnen een halve minuut actief. Instructies gaan voor op de
+algemene werkwijze van de assistent, maar niet op de regels over data en
+bronnen. Standaardvaardigheden (nu Contactdruk-advies) staan er vanzelf in
+(`lib/assistent/standaard.ts`); verwijder je er een, dan komt hij niet terug.
 
 | Onderdeel | Bestand |
 |---|---|
-| Vaardigheden: regels, prompt en tool | `lib/assistent/vaardigheden.ts` (met tests) |
+| Vaardigheden: regels, koppelingen, prompt en tool | `lib/assistent/vaardigheden.ts` (met tests) |
+| Standaardvaardigheden | `lib/assistent/standaard.ts` |
 | Opslag (Vercel Blob, `beheer/assistent-vaardigheden.json`) | `lib/assistent/vaardigheden-store.ts` |
 | Het overzicht van de tools | `lib/assistent/catalogus.ts` (met tests) |
 | Beheer-API (alleen admins) | `app/api/beheer/assistent/route.ts` |

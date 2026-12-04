@@ -4,18 +4,21 @@ import assert from "node:assert/strict";
 import {
   idVan,
   leesVaardigheid,
+  normaliseer,
   vaardighedenContext,
+  vaardighedenMetKoppeling,
   vaardighedenVoor,
   vaardigheidTool,
   type Vaardigheid,
 } from "./vaardigheden";
 import { eigenTools, mcpGroepen } from "./catalogus";
+import { CONTACTDRUK_ADVIES_ID, STANDAARD_IDS, metStandaard, standaardVaardigheden } from "./standaard";
 import type { McpServer } from "../mcp/config";
 
 const PAGINAS = ["/dashboard/paid-ads", "/dashboard/fandesk"];
 
 function v(id: string, extra: Partial<Vaardigheid> = {}): Vaardigheid {
-  return { id, naam: id, wanneer: `Bij ${id}`, instructies: `Doe ${id}`, aan: true, paginas: [], ...extra };
+  return { id, naam: id, wanneer: `Bij ${id}`, instructies: `Doe ${id}`, aan: true, assistent: "mag", paginas: [], ...extra };
 }
 
 test("idVan maakt een id uit de naam", () => {
@@ -36,6 +39,7 @@ test("leesVaardigheid: verplichte velden, uniek id, alleen bekende pagina's", ()
     wanneer: "Bij copy",
     instructies: "Stap 1",
     aan: false,
+    assistent: "mag",
     paginas: ["/dashboard/paid-ads"],
   });
 
@@ -50,10 +54,77 @@ test("leesVaardigheid: verplichte velden, uniek id, alleen bekende pagina's", ()
   assert.ok("fout" in leesVaardigheid({ naam: "!!!", wanneer: "a", instructies: "b" }, [], PAGINAS));
 });
 
-test("vaardighedenVoor: alleen aan, en alleen voor wie de pagina mag zien", () => {
-  const alle = [v("a"), v("b", { aan: false }), v("c", { paginas: ["/dashboard/paid-ads"] })];
-  assert.deepEqual(vaardighedenVoor(alle, ["/dashboard/fandesk"]).map((x) => x.id), ["a"]);
-  assert.deepEqual(vaardighedenVoor(alle, ["/dashboard/paid-ads"]).map((x) => x.id), ["a", "c"]);
+test("leesVaardigheid: assistent mag, moet of niet, en een koppeling", () => {
+  const basis = { naam: "Advies", wanneer: "", instructies: "Stap 1" };
+  // Bij "mag" is Wanneer verplicht, want daarop kiest de assistent.
+  assert.match((leesVaardigheid(basis, [], PAGINAS) as { fout: string }).fout, /Wanneer/);
+  const moet = leesVaardigheid({ ...basis, assistent: "moet" }, [], PAGINAS);
+  assert.ok("vaardigheid" in moet && moet.vaardigheid.assistent === "moet" && moet.vaardigheid.wanneer === "");
+  // Niet in de assistent en geen koppeling: nergens gebruikt.
+  assert.match((leesVaardigheid({ ...basis, assistent: "nee" }, [], PAGINAS) as { fout: string }).fout, /nergens/);
+  const gekoppeld = leesVaardigheid({ ...basis, assistent: "nee", koppeling: "asana-productiebord" }, [], PAGINAS);
+  assert.ok("vaardigheid" in gekoppeld && gekoppeld.vaardigheid.koppeling === "asana-productiebord");
+  assert.ok("fout" in leesVaardigheid({ ...basis, assistent: "moet", koppeling: "onbekend" }, [], PAGINAS));
+  const zonder = leesVaardigheid({ ...basis, assistent: "moet", koppeling: "" }, [], PAGINAS);
+  assert.ok("vaardigheid" in zonder && !("koppeling" in zonder.vaardigheid));
+  // Een onbekende waarde voor assistent wordt "mag".
+  const raar = leesVaardigheid({ ...basis, wanneer: "Bij advies", assistent: "soms" }, [], PAGINAS);
+  assert.ok("vaardigheid" in raar && raar.vaardigheid.assistent === "mag");
+});
+
+test("normaliseer: oude vaardigheden zonder assistent worden mag; onbekende koppeling valt weg", () => {
+  const oud = { id: "a", naam: "a", wanneer: "w", instructies: "i", aan: true, paginas: [] } as unknown as Vaardigheid;
+  assert.equal(normaliseer(oud).assistent, "mag");
+  assert.ok(!("koppeling" in normaliseer({ ...v("b"), koppeling: "weg" as never })));
+});
+
+test("vaardighedenVoor: alleen aan, niet 'nee', en alleen voor wie de pagina mag zien", () => {
+  const alle = [
+    v("a"),
+    v("b", { aan: false }),
+    v("c", { paginas: ["/dashboard/paid-ads"] }),
+    v("d", { assistent: "nee", koppeling: "asana-productiebord" }),
+    v("e", { assistent: "moet" }),
+  ];
+  assert.deepEqual(vaardighedenVoor(alle, ["/dashboard/fandesk"]).map((x) => x.id), ["a", "e"]);
+  assert.deepEqual(vaardighedenVoor(alle, ["/dashboard/paid-ads"]).map((x) => x.id), ["a", "c", "e"]);
+});
+
+test("vaardighedenMetKoppeling: aan en gekoppeld, los van de assistent en de pagina's", () => {
+  const alle = [
+    v("a", { koppeling: "asana-productiebord", assistent: "nee" }),
+    v("b", { koppeling: "asana-productiebord", aan: false }),
+    v("c", { koppeling: "asana-productiebord", paginas: ["/dashboard/paid-ads"] }),
+    v("d"),
+  ];
+  assert.deepEqual(vaardighedenMetKoppeling(alle, "asana-productiebord").map((x) => x.id), ["a", "c"]);
+});
+
+test("context: 'moet' staat er helemaal in, 'mag' alleen als regel, en de tool leest alleen 'mag'", async () => {
+  const lijst = [v("vast", { naam: "Vaste toon", assistent: "moet", instructies: "Schrijf kort." }), v("los", { wanneer: "Bij copy" })];
+  const context = vaardighedenContext(lijst)!;
+  assert.match(context, /Vaste vaardigheden[\s\S]*## Vaste toon[\s\S]*Schrijf kort\./);
+  assert.match(context, /- los: Bij copy/);
+  assert.doesNotMatch(context, /- vast:/);
+  const tool = vaardigheidTool(lijst)!;
+  assert.ok("fout" in tool.lees({ naam: "vast" }));
+  assert.ok("invoer" in tool.lees({ naam: "los" }));
+  assert.equal(vaardigheidTool([v("vast", { assistent: "moet" })]), null);
+  assert.equal(vaardighedenContext([v("x", { assistent: "nee" })]), null);
+});
+
+test("standaard: Contactdruk-advies één keer neergezet, gekoppeld en niet in de assistent", () => {
+  const [advies] = standaardVaardigheden();
+  assert.equal(advies.id, CONTACTDRUK_ADVIES_ID);
+  assert.equal(advies.assistent, "nee");
+  assert.equal(advies.koppeling, "asana-productiebord");
+  assert.equal(standaardVaardigheden("  Eigen werkwijze ")[0].instructies, "Eigen werkwijze");
+  assert.deepEqual(metStandaard([v("z")], [], standaardVaardigheden()).map((x) => x.id), [CONTACTDRUK_ADVIES_ID, "z"]);
+  // Al eens neergezet (en daarna verwijderd): niet terug.
+  assert.deepEqual(metStandaard([v("z")], STANDAARD_IDS, standaardVaardigheden()).map((x) => x.id), ["z"]);
+  // Bestaat het id al, dan blijft de eigen versie.
+  const eigen = v(CONTACTDRUK_ADVIES_ID, { instructies: "Eigen" });
+  assert.deepEqual(metStandaard([eigen], [], standaardVaardigheden()), [eigen]);
 });
 
 test("context en tool: lijst in de prompt, instructies op aanvraag", async () => {

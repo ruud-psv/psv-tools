@@ -1,26 +1,65 @@
 import { ToolFout, type ChatTool } from "./toegang";
 
 /**
- * Vaardigheden van de assistent: instructies die een admin in Beheer >
- * Assistent schrijft, zoals "zo maak je een campagne-evaluatie" of "zo
- * beoordeel je copy". Net als skills in Claude: het model ziet van elke
- * vaardigheid alleen de naam en wanneer hij geldt, en leest de instructies
- * pas met `vaardigheid_lezen` als een vraag erom vraagt. Zo kunnen er veel
- * zijn zonder dat elke vraag ze allemaal meekrijgt.
+ * Vaardigheden: instructies die een admin in Beheer > Assistent schrijft,
+ * zoals "zo maak je een campagne-evaluatie" of "zo verdeel je de mails over
+ * de week". Eén soort vaardigheid voor de hele app, met per vaardigheid:
+ *
+ * - `assistent`: of de assistent hem gebruikt. "mag": net als skills in
+ *   Claude ziet het model alleen de naam en wanneer hij geldt, en leest de
+ *   instructies met `vaardigheid_lezen` als een vraag erom vraagt. "moet": de
+ *   instructies staan altijd in de systeemprompt. "nee": de assistent ziet
+ *   hem niet (bijvoorbeeld een vaardigheid die alleen een tool gebruikt).
+ * - `koppeling` (optioneel): de databron waar hij bij hoort. Een tool die
+ *   met die databron werkt, volgt de vaardigheid; zo volgt het advies op
+ *   Contactdruk de vaardigheden die aan het Asana-productiebord hangen.
  *
  * Puur: geen opslag. Zie `vaardigheden-store.ts`.
  */
+
+export type AssistentGebruik = "nee" | "mag" | "moet";
+
+export const ASSISTENT_GEBRUIK: { waarde: AssistentGebruik; label: string; uitleg: string }[] = [
+  { waarde: "mag", label: "Mag", uitleg: "De assistent ziet wanneer hij geldt en leest hem als een vraag erbij past." },
+  { waarde: "moet", label: "Moet", uitleg: "De assistent volgt hem bij elke vraag. Gebruik dit spaarzaam." },
+  { waarde: "nee", label: "Niet", uitleg: "De assistent ziet hem niet; alleen de gekoppelde databron gebruikt hem." },
+];
+
+/**
+ * De databronnen waar een vaardigheid aan kan hangen, en welke tool hem dan
+ * volgt. Een nieuwe koppeling vraagt code: de tool moet de vaardigheden
+ * ophalen (zie `vaardighedenMetKoppeling`).
+ */
+export const KOPPELINGEN = [
+  {
+    id: "asana-productiebord",
+    naam: "Asana-productiebord",
+    uitleg: "Het advies op Contactdruk (doelgroep per mail, overlap, verschuivingen) volgt deze vaardigheid.",
+    pagina: "/dashboard/contactdruk",
+  },
+] as const;
+
+export type KoppelingId = (typeof KOPPELINGEN)[number]["id"];
+
+export function isKoppeling(waarde: unknown): waarde is KoppelingId {
+  return KOPPELINGEN.some((k) => k.id === waarde);
+}
 
 export interface Vaardigheid {
   /** Kleine letters, cijfers en streepjes; ook de naam voor het model. */
   id: string;
   /** Leesbare naam in Beheer. */
   naam: string;
-  /** Wanneer het model deze vaardigheid gebruikt. Dit ziet het model bij elke vraag. */
+  /** Wanneer de vaardigheid geldt. Bij "mag" ziet de assistent dit bij elke vraag. */
   wanneer: string;
   /** De instructies zelf. */
   instructies: string;
+  /** Uit: niemand gebruikt hem, ook de gekoppelde databron niet. */
   aan: boolean;
+  /** Of de assistent hem gebruikt. Oudere vaardigheden zonder dit veld: "mag". */
+  assistent: AssistentGebruik;
+  /** De databron waar hij bij hoort, als die er is. */
+  koppeling?: KoppelingId;
   /** Alleen voor wie een van deze pagina's mag zien; leeg is iedereen met de assistent. */
   paginas: string[];
   bijgewerktOp?: string;
@@ -67,7 +106,19 @@ export function leesVaardigheid(
   const o = invoer as Record<string, unknown>;
   try {
     const naam = tekst(o.naam, "Naam", VAARDIGHEID_LIMIETEN.naam);
-    const wanneer = tekst(o.wanneer, "Wanneer", VAARDIGHEID_LIMIETEN.wanneer);
+    const assistent: AssistentGebruik = o.assistent === "nee" || o.assistent === "moet" ? o.assistent : "mag";
+    const koppeling = o.koppeling === undefined || o.koppeling === null || o.koppeling === "" ? undefined : o.koppeling;
+    if (koppeling !== undefined && !isKoppeling(koppeling)) return { fout: "Kies een bestaande koppeling, of geen." };
+    if (assistent === "nee" && !koppeling) {
+      return { fout: "Deze vaardigheid wordt dan nergens gebruikt: laat de assistent hem gebruiken of kies een koppeling." };
+    }
+    // "Wanneer" is wat de assistent ziet bij "mag"; anders een korte omschrijving en niet verplicht.
+    const wanneer =
+      assistent === "mag"
+        ? tekst(o.wanneer, "Wanneer", VAARDIGHEID_LIMIETEN.wanneer)
+        : typeof o.wanneer === "string" && o.wanneer.trim()
+          ? tekst(o.wanneer, "Wanneer", VAARDIGHEID_LIMIETEN.wanneer)
+          : "";
     const instructies = tekst(o.instructies, "Instructies", VAARDIGHEID_LIMIETEN.instructies);
     const id = bewerkId ?? idVan(naam);
     if (!ID.test(id)) return { fout: "Gebruik letters of cijfers in de naam." };
@@ -81,28 +132,61 @@ export function leesVaardigheid(
     const paginas = Array.isArray(o.paginas)
       ? [...new Set(o.paginas.filter((p): p is string => typeof p === "string" && geldigePaginas.includes(p)))]
       : [];
-    return { vaardigheid: { id, naam, wanneer, instructies, aan: o.aan !== false, paginas } };
+    return {
+      vaardigheid: { id, naam, wanneer, instructies, aan: o.aan !== false, assistent, ...(koppeling && { koppeling }), paginas },
+    };
   } catch (error) {
     return { fout: error instanceof Error ? error.message : "Ongeldige invoer." };
   }
 }
 
-/** De vaardigheden die deze collega krijgt: aan, en voor een pagina die hij mag zien. */
+/** Een opgeslagen vaardigheid, ook van voor `assistent` en `koppeling`. */
+export function normaliseer(v: Vaardigheid): Vaardigheid {
+  const assistent: AssistentGebruik = v.assistent === "nee" || v.assistent === "moet" ? v.assistent : "mag";
+  const { koppeling, ...rest } = v;
+  return { ...rest, assistent, ...(isKoppeling(koppeling) && { koppeling }), paginas: Array.isArray(v.paginas) ? v.paginas : [] };
+}
+
+/** De vaardigheden die de assistent voor deze collega gebruikt: aan, niet "nee", en voor een pagina die hij mag zien. */
 export function vaardighedenVoor(alle: Vaardigheid[], pages: readonly string[]): Vaardigheid[] {
-  return alle.filter((v) => v.aan && (v.paginas.length === 0 || v.paginas.some((p) => pages.includes(p))));
+  return alle
+    .map(normaliseer)
+    .filter((v) => v.aan && v.assistent !== "nee" && (v.paginas.length === 0 || v.paginas.some((p) => pages.includes(p))));
 }
 
-/** Het stuk systeemprompt met de lijst; `null` als er geen zijn. */
+/** De vaardigheden die een tool met deze databron volgt: aan en gekoppeld, los van de assistent. */
+export function vaardighedenMetKoppeling(alle: Vaardigheid[], koppeling: KoppelingId): Vaardigheid[] {
+  return alle.map(normaliseer).filter((v) => v.aan && v.koppeling === koppeling);
+}
+
+/** Het stuk systeemprompt met de vaardigheden; `null` als er geen zijn. */
 export function vaardighedenContext(vaardigheden: Vaardigheid[]): string | null {
-  if (vaardigheden.length === 0) return null;
-  return [
-    `Vaardigheden: instructies van het team voor bepaalde soorten vragen. Past een vraag bij een vaardigheid, lees die dan eerst met ${VAARDIGHEID_TOOL_NAAM} en volg de instructies, ook als je denkt het al te weten. Ze gaan voor op je algemene werkwijze, maar niet op de regels over data en bronnen. Lees alleen wat bij de vraag past.`,
-    ...vaardigheden.map((v) => `- ${v.id}: ${v.wanneer}`),
-  ].join("\n");
+  const moet = vaardigheden.filter((v) => v.assistent === "moet");
+  const mag = vaardigheden.filter((v) => v.assistent !== "moet" && v.assistent !== "nee");
+  if (moet.length === 0 && mag.length === 0) return null;
+  const delen: string[] = [];
+  if (moet.length > 0) {
+    delen.push(
+      [
+        "Vaste vaardigheden: instructies van het team die je bij elke vraag volgt. Ze gaan voor op je algemene werkwijze, maar niet op de regels over data en bronnen.",
+        ...moet.map((v) => `\n## ${v.naam}${v.wanneer ? `\nGeldt: ${v.wanneer}` : ""}\n${v.instructies}`),
+      ].join("\n")
+    );
+  }
+  if (mag.length > 0) {
+    delen.push(
+      [
+        `Vaardigheden: instructies van het team voor bepaalde soorten vragen. Past een vraag bij een vaardigheid, lees die dan eerst met ${VAARDIGHEID_TOOL_NAAM} en volg de instructies, ook als je denkt het al te weten. Ze gaan voor op je algemene werkwijze, maar niet op de regels over data en bronnen. Lees alleen wat bij de vraag past.`,
+        ...mag.map((v) => `- ${v.id}: ${v.wanneer}`),
+      ].join("\n")
+    );
+  }
+  return delen.join("\n\n");
 }
 
-/** De tool waarmee het model een vaardigheid leest. */
-export function vaardigheidTool(vaardigheden: Vaardigheid[]): ChatTool | null {
+/** De tool waarmee het model een vaardigheid leest; alleen voor "mag", want "moet" staat al in de prompt. */
+export function vaardigheidTool(alle: Vaardigheid[]): ChatTool | null {
+  const vaardigheden = alle.filter((v) => v.assistent !== "moet" && v.assistent !== "nee");
   if (vaardigheden.length === 0) return null;
   const ids = vaardigheden.map((v) => v.id);
   return {

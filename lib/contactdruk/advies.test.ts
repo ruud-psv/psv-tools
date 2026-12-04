@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import type Anthropic from "@anthropic-ai/sdk";
 
 import type { KalenderTaak } from "@/lib/asana/kalender";
-import { leesAdvies, vraagAdvies, weekTekst } from "./advies";
-import { STANDAARD } from "./vaardigheid";
+import { leesAdvies, vraagAdvies, weekTekst, werkwijzeUit } from "./advies";
+import { STANDAARD, STANDAARD_WERKWIJZE } from "./instellingen";
 
 const MAANDAG = "2026-11-30";
 const GROEPEN = [
@@ -74,7 +74,7 @@ test("leesAdvies overleeft een leeg of kapot antwoord", () => {
   assert.deepEqual(leesAdvies(null, TAKEN, MAANDAG, GROEPEN), { samenvatting: "", mails: [], overlap: [], verschuivingen: [] });
 });
 
-test("vraagAdvies stuurt de werkwijze en doelgroepen uit de vaardigheid mee, met een schema op die doelgroepen", async () => {
+test("vraagAdvies stuurt de werkwijze en doelgroepen mee, met een schema op die doelgroepen", async () => {
   const verzoeken: unknown[] = [];
   const client = {
     messages: {
@@ -89,8 +89,16 @@ test("vraagAdvies stuurt de werkwijze en doelgroepen uit de vaardigheid mee, met
       },
     },
   } as unknown as Anthropic;
-  const vaardigheid = { werkwijze: "EIGEN WERKWIJZE", doelgroepen: GROEPEN };
-  const advies = await vraagAdvies({ taken: TAKEN, wedstrijden: [], maandag: MAANDAG, vandaag: "2026-12-04", vaardigheid, client, model: "test-model" });
+  const advies = await vraagAdvies({
+    taken: TAKEN,
+    wedstrijden: [],
+    maandag: MAANDAG,
+    vandaag: "2026-12-04",
+    werkwijze: "EIGEN WERKWIJZE",
+    doelgroepen: GROEPEN,
+    client,
+    model: "test-model",
+  });
   assert.equal(advies.samenvatting, "Rustig.");
   const params = verzoeken[0] as {
     model: string;
@@ -106,6 +114,12 @@ test("vraagAdvies stuurt de werkwijze en doelgroepen uit de vaardigheid mee, met
 });
 
 test("vraagAdvies zonder taken roept Claude niet aan", async () => {
-  const advies = await vraagAdvies({ taken: [], wedstrijden: [], maandag: MAANDAG, vandaag: "2026-12-04", vaardigheid: STANDAARD, client: {} as Anthropic });
+  const advies = await vraagAdvies({ taken: [], wedstrijden: [], maandag: MAANDAG, vandaag: "2026-12-04", werkwijze: STANDAARD_WERKWIJZE, doelgroepen: STANDAARD.doelgroepen, client: {} as Anthropic });
   assert.match(advies.samenvatting, /geen taken/);
+});
+
+test("werkwijzeUit: de gekoppelde vaardigheid, meerdere na elkaar, of de standaard", () => {
+  assert.equal(werkwijzeUit([]), STANDAARD_WERKWIJZE);
+  assert.equal(werkwijzeUit([{ naam: "A", instructies: "Doe A" }]), "Doe A");
+  assert.equal(werkwijzeUit([{ naam: "A", instructies: "Doe A" }, { naam: "B", instructies: "Doe B" }]), "## A\nDoe A\n\n## B\nDoe B");
 });

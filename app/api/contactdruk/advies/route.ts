@@ -4,15 +4,15 @@ import { requireEmail } from "@/lib/api-session";
 import { isDag, maandagVan } from "@/lib/asana/kalender";
 import { AdviesFout, vraagAdvies } from "@/lib/contactdruk/advies";
 import { adviesSleutel, bewaarAdvies, leesBewaardAdvies } from "@/lib/contactdruk/advies-cache";
-import { readContactdrukVaardigheid } from "@/lib/contactdruk/vaardigheid-store";
-import { asanaFoutAntwoord, takenVanWeek, wedstrijdenVanWeek } from "@/lib/contactdruk/week";
+import { readContactdrukInstellingen } from "@/lib/contactdruk/instellingen-store";
+import { asanaFoutAntwoord, takenVanWeek, wedstrijdenVanWeek, werkwijzeVoorAdvies } from "@/lib/contactdruk/week";
 import { modelVoor } from "@/lib/modellen/store";
 
 /**
  * Het advies voor één week: `POST { week: "JJJJ-MM-DD", opnieuw?: true }`.
  * Haalt de taken zelf opnieuw op uit Asana (de pagina stuurt alleen de week),
- * en geeft een bewaard advies terug als de taken, wedstrijden, vaardigheid en
- * het model niet veranderd zijn. Met `opnieuw` altijd een nieuw advies.
+ * en geeft een bewaard advies terug als de taken, wedstrijden, werkwijze
+ * (de gekoppelde vaardigheid), doelgroepen en het model niet veranderd zijn. Met `opnieuw` altijd een nieuw advies.
  * Alleen een voorstel; er gaat niets naar Asana.
  */
 
@@ -28,18 +28,21 @@ export async function POST(req: NextRequest) {
   const week = typeof body.week === "string" ? body.week : "";
   if (!isDag(week)) return NextResponse.json({ error: "Kies een week (JJJJ-MM-DD)." }, { status: 400, headers });
 
-  const vaardigheid = await readContactdrukVaardigheid();
+  const instellingen = await readContactdrukInstellingen();
   let gegevens: Awaited<ReturnType<typeof takenVanWeek>>;
   try {
-    gegevens = await takenVanWeek(week, vaardigheid.nietMeetellen);
+    gegevens = await takenVanWeek(week, instellingen.nietMeetellen);
   } catch (err) {
     return asanaFoutAntwoord(err, "contactdruk/advies", headers);
   }
 
   try {
-    const wedstrijden = await wedstrijdenVanWeek(maandagVan(week), vaardigheid.agendas);
-    const { model } = await modelVoor("contactdruk-advies");
-    const invoer = { taken: gegevens.taken, wedstrijden, maandag: gegevens.maandag, vaardigheid };
+    const [wedstrijden, werkwijze, { model }] = await Promise.all([
+      wedstrijdenVanWeek(maandagVan(week), instellingen.agendas),
+      werkwijzeVoorAdvies(),
+      modelVoor("contactdruk-advies"),
+    ]);
+    const invoer = { taken: gegevens.taken, wedstrijden, maandag: gegevens.maandag, werkwijze, doelgroepen: instellingen.doelgroepen };
     const sleutel = adviesSleutel(invoer, model);
 
     const bewaard = body.opnieuw === true ? null : await leesBewaardAdvies(sleutel);

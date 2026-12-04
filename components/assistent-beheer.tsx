@@ -10,12 +10,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { CatalogusGroep, CatalogusTool, ToolStatus } from "@/lib/assistent/catalogus";
-import { VAARDIGHEID_LIMIETEN, idVan, type Vaardigheid } from "@/lib/assistent/vaardigheden";
+import {
+  ASSISTENT_GEBRUIK,
+  KOPPELINGEN,
+  VAARDIGHEID_LIMIETEN,
+  idVan,
+  type AssistentGebruik,
+  type KoppelingId,
+  type Vaardigheid,
+} from "@/lib/assistent/vaardigheden";
 
 /**
- * Beheer > Assistent: welke tools de assistent heeft (eigen tools en die van
- * MCP-servers), en de vaardigheden: instructies van het team die het model
- * leest als een vraag erbij past.
+ * Beheer > Assistent: de vaardigheden (instructies van het team, de enige plek
+ * daarvoor) en welke tools de assistent heeft (eigen tools en die van
+ * MCP-servers). Per vaardigheid: of de assistent hem mag of moet gebruiken,
+ * en optioneel aan welke databron hij hangt (dan volgt die tool hem).
  */
 
 interface Data {
@@ -30,10 +39,14 @@ interface Concept {
   wanneer: string;
   instructies: string;
   aan: boolean;
+  assistent: AssistentGebruik;
+  koppeling: KoppelingId | "";
   paginas: string[];
 }
 
-const LEEG: Concept = { naam: "", wanneer: "", instructies: "", aan: true, paginas: [] };
+const LEEG: Concept = { naam: "", wanneer: "", instructies: "", aan: true, assistent: "mag", koppeling: "", paginas: [] };
+
+const GEBRUIK_LABEL: Record<AssistentGebruik, string> = { mag: "Assistent mag", moet: "Assistent moet", nee: "Niet in assistent" };
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -244,7 +257,19 @@ function Vaardigheden({
   function begin(v?: Vaardigheid) {
     setFout(null);
     setBewerkId(v?.id ?? null);
-    setConcept(v ? { naam: v.naam, wanneer: v.wanneer, instructies: v.instructies, aan: v.aan, paginas: v.paginas } : LEEG);
+    setConcept(
+      v
+        ? {
+            naam: v.naam,
+            wanneer: v.wanneer,
+            instructies: v.instructies,
+            aan: v.aan,
+            assistent: v.assistent ?? "mag",
+            koppeling: v.koppeling ?? "",
+            paginas: v.paginas,
+          }
+        : LEEG
+    );
   }
 
   async function opslaan(e: FormEvent) {
@@ -306,9 +331,9 @@ function Vaardigheden({
         <div>
           <h2 className="font-heading text-xl uppercase">Vaardigheden</h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Instructies van het team voor een soort vraag, zoals een campagne-evaluatie of copy beoordelen. De assistent
-            ziet bij elke vraag de naam en wanneer hij geldt, en leest de instructies zelf als een vraag erbij past.
-            Een wijziging werkt binnen een minuut.
+            Instructies van het team voor een soort werk, zoals een campagne-evaluatie of de mails over de week verdelen.
+            Kies per vaardigheid of de assistent hem mag of moet gebruiken, en of hij bij een databron hoort: dan volgt de
+            tool die met die bron werkt hem ook. Een wijziging werkt binnen een minuut.
           </p>
         </div>
         {!concept && (
@@ -352,7 +377,55 @@ function Vaardigheden({
                 onChange={(e) => setConcept({ ...concept, wanneer: e.target.value })}
                 placeholder="Als iemand vraagt hoe een campagne het heeft gedaan, of om een evaluatie of nabeschouwing."
               />
-              <p className="form-hint">Dit ziet de assistent altijd; hierop kiest hij of hij de vaardigheid leest.</p>
+              <p className="form-hint">
+                {concept.assistent === "mag"
+                  ? "Dit ziet de assistent altijd; hierop kiest hij of hij de vaardigheid leest."
+                  : "Een korte omschrijving. Niet verplicht, want de assistent kiest hier niet op."}
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <fieldset className="form-group">
+                <legend className="form-label">Assistent</legend>
+                <div className="space-y-1.5">
+                  {ASSISTENT_GEBRUIK.map((g) => (
+                    <label key={g.waarde} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="v-assistent"
+                        className="mt-0.5 h-4 w-4 accent-primary"
+                        checked={concept.assistent === g.waarde}
+                        onChange={() => setConcept({ ...concept, assistent: g.waarde })}
+                      />
+                      <span>
+                        <span className="font-bold">{g.label}</span>
+                        <span className="block text-xs text-muted-foreground">{g.uitleg}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <div className="form-group">
+                <Label htmlFor="v-koppeling" className="form-label">
+                  Koppeling (optioneel)
+                </Label>
+                <select
+                  id="v-koppeling"
+                  value={concept.koppeling}
+                  onChange={(e) => setConcept({ ...concept, koppeling: e.target.value as KoppelingId | "" })}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">Geen databron</option>
+                  {KOPPELINGEN.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.naam}
+                    </option>
+                  ))}
+                </select>
+                <p className="form-hint">
+                  {KOPPELINGEN.find((k) => k.id === concept.koppeling)?.uitleg ??
+                    "De databron waar deze vaardigheid bij hoort. De tool die met die bron werkt, volgt hem dan."}
+                </p>
+              </div>
             </div>
             <div className="form-group">
               <Label htmlFor="v-instructies" className="form-label">
@@ -374,9 +447,10 @@ function Vaardigheden({
               </p>
             </div>
             <div className="form-group">
-              <span className="form-label">Voor wie</span>
+              <span className="form-label">Voor wie in de assistent</span>
               <p className="form-hint mb-2">
-                Niets aangevinkt: iedereen met de assistent. Anders alleen wie een van deze pagina&apos;s mag zien.
+                Niets aangevinkt: iedereen met de assistent. Anders alleen wie een van deze pagina&apos;s mag zien. Geldt niet
+                voor de gekoppelde databron.
               </p>
               <div className="grid max-h-48 gap-1 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2 lg:grid-cols-3">
                 {paginas.map((p) => (
@@ -406,7 +480,7 @@ function Vaardigheden({
                 checked={concept.aan}
                 onChange={(e) => setConcept({ ...concept, aan: e.target.checked })}
               />
-              Aan: de assistent gebruikt deze vaardigheid
+              Aan: uit is nergens, ook niet bij de gekoppelde databron
             </label>
             {fout && <p className="form-error">{fout}</p>}
             <div className="flex flex-wrap gap-2">
@@ -433,7 +507,7 @@ function Vaardigheden({
       {vaardigheden.length === 0 ? (
         !concept && (
           <Card className="p-5 text-sm text-muted-foreground">
-            Nog geen vaardigheden. Voeg er een toe voor een soort vraag waarvoor het team een vaste aanpak heeft.
+            Nog geen vaardigheden. Voeg er een toe voor een soort werk waarvoor het team een vaste aanpak heeft.
           </Card>
         )
       ) : (
@@ -446,10 +520,16 @@ function Vaardigheden({
                     <h3 className="font-heading text-base uppercase">{v.naam}</h3>
                     <code className="font-mono text-[11px] text-muted-foreground">{v.id}</code>
                     <Badge variant={v.aan ? "success" : "secondary"}>{v.aan ? "Aan" : "Uit"}</Badge>
+                    <Badge variant="secondary">{GEBRUIK_LABEL[v.assistent ?? "mag"]}</Badge>
+                    {v.koppeling && (
+                      <Badge variant="outline">Koppeling: {KOPPELINGEN.find((k) => k.id === v.koppeling)?.naam ?? v.koppeling}</Badge>
+                    )}
                   </div>
-                  <p className="mt-1 text-sm">{v.wanneer}</p>
+                  {v.wanneer && <p className="mt-1 text-sm">{v.wanneer}</p>}
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {v.paginas.length === 0
+                    {v.assistent === "nee"
+                      ? "Niet in de assistent"
+                      : v.paginas.length === 0
                       ? "Voor iedereen met de assistent"
                       : `Alleen voor: ${v.paginas.map((p) => paginaNaam[p] ?? p).join(", ")}`}
                     {" · "}

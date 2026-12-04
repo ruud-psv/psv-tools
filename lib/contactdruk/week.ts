@@ -4,12 +4,15 @@ import { AsanaConfigError, AsanaFout, asanaConfig } from "@/lib/asana/client";
 import { kalenderTaken, maandagVan, plusDagen, productiebordConfig, type KalenderTaak } from "@/lib/asana/kalender";
 import { readKnownProducts } from "@/lib/ringside/store";
 import { agendaUrl, leesAgenda, voegSamen, type Agenda } from "./agenda";
-import { teltMee } from "./vaardigheid";
+import { readVaardigheden } from "@/lib/assistent/vaardigheden-store";
+import { vaardighedenMetKoppeling } from "@/lib/assistent/vaardigheden";
+import { werkwijzeUit } from "./advies";
+import { teltMee } from "./instellingen";
 import { wedstrijdenUit, type Wedstrijd } from "./wedstrijden";
 
 /**
  * De taken van een week uit het productiebord, zonder wat volgens de
- * vaardigheid niet meetelt (zoals Paid Social). Gedeeld door de pagina en
+ * instellingen niet meetelt (zoals Paid Social). Gedeeld door de pagina en
  * het advies.
  */
 export async function takenVanWeek(
@@ -63,7 +66,7 @@ async function haalAgenda(url: string): Promise<string> {
 
 /**
  * De wedstrijden van PSV 1, Jong PSV en PSV Vrouwen in de week: uit de
- * agenda's in de vaardigheid (thuis en uit), aangevuld met Ringside. Gooit
+ * agenda's in de instellingen (thuis en uit), aangevuld met Ringside. Gooit
  * nooit: een agenda die faalt wordt overgeslagen en gelogd.
  */
 export async function wedstrijdenVanWeek(maandag: string, agendas: Agenda[]): Promise<Wedstrijd[]> {
@@ -93,4 +96,9 @@ export function asanaFoutAntwoord(err: unknown, bron: string, headers: Record<st
   }
   console.error(`[${bron}] Asana niet bereikbaar:`, err instanceof Error ? err.message : err);
   return NextResponse.json({ error: "Asana is niet bereikbaar." }, { status: 502, headers });
+}
+
+/** De werkwijze voor het advies: de vaardigheden met koppeling "asana-productiebord", of de standaard. */
+export async function werkwijzeVoorAdvies(): Promise<string> {
+  return werkwijzeUit(vaardighedenMetKoppeling(await readVaardigheden(), "asana-productiebord"));
 }

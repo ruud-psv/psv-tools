@@ -170,6 +170,8 @@
     padding-right: 0;
   }
   .btn--ghost:hover, .btn--ghost:focus-visible {
+    /* Anders erft hij de donkerrode achtergrond van .btn:hover en is de tekst onleesbaar. */
+    background: transparent;
     color: var(--color-red-dark);
   }
   .btn--skewed {
