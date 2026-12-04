@@ -1,6 +1,6 @@
 /**
- * Spraak in de assistent: praten in plaats van typen (OpenAI zet het om naar
- * tekst) en een antwoord laten voorlezen (OpenAI maakt er een stem van).
+ * Spraak in de assistent: praten in plaats van typen en een antwoord laten
+ * voorlezen, allebei via Replicate (`lib/replicate/spraak.ts`).
  *
  * Hier alleen wat server en browser delen: de grenzen en het omzetten van een
  * antwoord naar tekst die prettig klinkt. De aanroepen zelf staan in
@@ -13,7 +13,7 @@ export const MAX_OPNAME_SECONDEN = 180;
 /** Grootste opname die de server aanneemt (Vercel neemt hooguit 4,5 MB per verzoek aan). */
 export const MAX_OPNAME_BYTES = 4 * 1024 * 1024;
 
-/** OpenAI leest hooguit 4096 tekens per keer voor; met een kleiner stuk begint het voorlezen sneller. */
+/** Zoveel tekens gaan er hooguit in één keer naar het stemmodel; met een kleiner stuk begint het voorlezen sneller. */
 export const MAX_VOORLEES_TEKENS = 4000;
 
 /** Het eerste stuk kort, zodat je snel iets hoort; de rest wordt intussen al opgehaald. */

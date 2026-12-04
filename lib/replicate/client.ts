@@ -152,3 +152,55 @@ export function eersteAfbeelding(output: unknown): string | undefined {
   }
   return undefined;
 }
+
+/* ------------------------------------------------------------------ */
+/* Kort wachten op een resultaat (spraak)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Een officieel model laten draaien en op het resultaat wachten. Replicate
+ * houdt het verzoek tot een minuut open (`Prefer: wait`); is het dan nog niet
+ * klaar, dan vragen we de status op tot het klaar is of `signal` afbreekt.
+ */
+export async function voorspelEnWacht(
+  model: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<unknown> {
+  const res = await replicateFetch(`/models/${model}/predictions`, {
+    method: "POST",
+    headers: { Prefer: "wait=60" },
+    body: JSON.stringify({ input }),
+    signal,
+  });
+  if (!res.ok) throw new Error(await foutTekst(res));
+  let v = (await res.json()) as Voorspelling;
+  while (v.status === "starting" || v.status === "processing") {
+    await new Promise((r) => setTimeout(r, 400));
+    signal?.throwIfAborted();
+    v = await haalVoorspelling(v.id);
+  }
+  if (v.status !== "succeeded") throw new Error(v.error || `Voorspelling ${v.status}.`);
+  return v.output;
+}
+
+/**
+ * Een bestand (bijvoorbeeld een opname) naar Replicate sturen; de url die
+ * terugkomt kan als invoer van een model dienen. Replicate ruimt het na een
+ * dag zelf op.
+ */
+export async function uploadBestand(bestand: Blob, naam: string, signal?: AbortSignal): Promise<string> {
+  const form = new FormData();
+  form.append("content", bestand, naam);
+  const res = await fetch(`${API}/files`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token()}` },
+    body: form,
+    signal,
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await foutTekst(res));
+  const data = (await res.json()) as { urls?: { get?: unknown } };
+  if (typeof data.urls?.get !== "string") throw new Error("Replicate gaf geen url voor het bestand.");
+  return data.urls.get;
+}

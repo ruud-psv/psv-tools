@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
-import { naarStem, spraakAan } from "@/lib/openai-spraak";
+import { naarStem, spraakAan } from "@/lib/replicate/spraak";
 import { MAX_VOORLEES_TEKENS } from "@/lib/assistent/spraak";
 
 /**
  * Een antwoord van de assistent voorlezen: de browser stuurt een stuk tekst
- * (al geknipt en zonder opmaak, zie `lib/assistent/spraak.ts`), wij geven het
- * geluid als mp3 terug terwijl OpenAI het maakt.
+ * (al geknipt en zonder opmaak, zie `lib/assistent/spraak.ts`), wij laten Replicate
+ * er een stem van maken en geven het geluid door.
  */
 
 export const dynamic = "force-dynamic";
@@ -27,9 +27,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const geluid = await naarStem(tekst, req.signal);
+    const { geluid, type } = await naarStem(tekst, req.signal);
     return new Response(geluid, {
-      headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" },
+      headers: { "Content-Type": type, "Cache-Control": "no-store" },
     });
   } catch (err) {
     console.error("[assistent/voorlezen]", err instanceof Error ? err.message : err);

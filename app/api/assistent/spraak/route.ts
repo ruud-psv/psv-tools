@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
-import { naarTekst, spraakAan } from "@/lib/openai-spraak";
+import { naarTekst, spraakAan } from "@/lib/replicate/spraak";
 import { MAX_OPNAME_BYTES } from "@/lib/assistent/spraak";
 
 /**
@@ -8,7 +8,7 @@ import { MAX_OPNAME_BYTES } from "@/lib/assistent/spraak";
  * tekst terug. Die komt in het invoerveld, zodat je hem kunt nakijken voor
  * je hem verstuurt. De opname wordt niet bewaard.
  *
- * GET zegt of spraak aanstaat (er is een sleutel), zodat de knoppen alleen
+ * GET zegt of spraak aanstaat (er is een Replicate-token), zodat de knoppen alleen
  * verschijnen als ze werken.
  */
 

@@ -76,32 +76,34 @@ serverlog noemt bij een MCP-aanroep ook de invoer.
 
 ## Spraak
 
-Je kunt een vraag inspreken en een antwoord laten voorlezen. Beide gaan via OpenAI; zonder
-sleutel staan de knoppen niet in beeld.
+Je kunt een vraag inspreken en een antwoord laten voorlezen. Beide gaan via Replicate, met
+dezelfde `REPLICATE_API_TOKEN` als Kleurplaat Creator en Groepsfoto Creator; zonder token staan de
+knoppen niet in beeld.
 
 - **Inspreken:** de microfoonknop naast het invoerveld. Klik om te beginnen, klik nog eens om te
-  stoppen (na 3 minuten stopt hij vanzelf). De browser stuurt de opname naar
-  `/api/assistent/spraak`, die hem met `gpt-4o-transcribe` omzet naar Nederlandse tekst. De tekst
-  komt in het invoerveld, zodat je hem kunt nakijken voor je hem verstuurt. Een lijst met
-  PSV-namen (Philips Stadion, FANstore, DMID, ...) helpt het model ze goed te spellen.
+  stoppen (na 3 minuten stopt hij vanzelf). `/api/assistent/spraak` zet de opname bij Replicate
+  neer en laat `openai/gpt-4o-transcribe` er Nederlandse tekst van maken. De tekst komt in het
+  invoerveld, zodat je hem kunt nakijken voor je hem verstuurt. Een lijst met PSV-namen
+  (Philips Stadion, FANstore, DMID, ...) helpt het model ze goed te spellen.
 - **Voorlezen:** de knop **Voorlezen** onder een antwoord. Het antwoord gaat zonder opmaak
   (vet, links, opsommingstekens, tabellen) in stukken naar `/api/assistent/voorlezen`, die er met
-  `gpt-4o-mini-tts` een Nederlandse stem van maakt. Het eerste stuk is kort, zodat je snel iets
-  hoort; het volgende stuk wordt opgehaald terwijl het vorige speelt. Een nieuwe vraag, een ander
-  gesprek of nog een klik stopt het voorlezen.
-- **Privacy:** opnames en voorgelezen tekst worden niet bewaard in PSV Tools. Ze gaan wel naar
-  OpenAI; met een API-sleutel gebruikt OpenAI ze niet om modellen te trainen.
-- **Kosten:** inspreken kost ongeveer $ 0,006 per minuut, voorlezen ongeveer $ 0,015 per minuut
-  geluid.
-- **Code:** `lib/openai-spraak.ts` (de aanroepen), `lib/assistent/spraak.ts` (opmaak weghalen en
-  knippen, getest), `components/assistent-spraak.tsx` (de knoppen).
+  `minimax/speech-02-turbo` een stem van maakt (`language_boost: "Dutch"`). Het eerste stuk is
+  kort, zodat je snel iets hoort; het volgende stuk wordt opgehaald terwijl het vorige speelt. Een
+  nieuwe vraag, een ander gesprek of nog een klik stopt het voorlezen.
+- **Privacy:** PSV Tools bewaart opnames en voorgelezen tekst niet. Ze gaan wel naar Replicate (en
+  via Replicate naar OpenAI en MiniMax). Een geüploade opname haalt Replicate na een dag weg.
+- **Let op:** OpenAI stopt op 26 februari 2027 met `gpt-4o-transcribe`. Zet vóór die datum
+  `REPLICATE_TRANSCRIBE_MODEL` op de opvolger (`gpt-transcribe`), zodra die op Replicate staat.
+- **Code:** `lib/replicate/spraak.ts` (de aanroepen), `lib/replicate/client.ts`
+  (`voorspelEnWacht`, `uploadBestand`), `lib/assistent/spraak.ts` (opmaak weghalen en knippen,
+  getest), `components/assistent-spraak.tsx` (de knoppen).
 
 | Variabele | Waar | Wat |
 |---|---|---|
-| `OPENAI_API_KEY` | Vercel | Verplicht. Zonder sleutel staan inspreken en voorlezen uit. |
-| `OPENAI_TRANSCRIBE_MODEL` | Vercel | Optioneel, standaard `gpt-4o-transcribe`. |
-| `OPENAI_TTS_MODEL` | Vercel | Optioneel, standaard `gpt-4o-mini-tts`. |
-| `OPENAI_TTS_VOICE` | Vercel | Optioneel, standaard `coral`. Andere stemmen: `marin`, `cedar`, `sage`, `nova`, ... |
+| `REPLICATE_API_TOKEN` | Vercel | Staat er al. Zonder token staan inspreken en voorlezen uit. |
+| `REPLICATE_TRANSCRIBE_MODEL` | Vercel | Optioneel, standaard `openai/gpt-4o-transcribe`. |
+| `REPLICATE_TTS_MODEL` | Vercel | Optioneel, standaard `minimax/speech-02-turbo`. Nieuwere versies: `minimax/speech-2.6-turbo`, `-hd` voor een betere stem. |
+| `REPLICATE_TTS_VOICE` | Vercel | Optioneel, standaard `Wise_Woman`. Elke `voice_id` uit de stemmenlijst van MiniMax, of een eigen gekloonde stem. |
 
 ## Rechten
 
