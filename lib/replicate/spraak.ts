@@ -8,7 +8,7 @@
  * `REPLICATE_TTS_MODEL` en `REPLICATE_TTS_VOICE`.
  */
 
-import { eersteAfbeelding, uploadBestand, voorspelEnWacht } from "./client";
+import { eersteAfbeelding, voorspelEnWacht } from "./client";
 
 export function spraakAan(): boolean {
   return Boolean(process.env.REPLICATE_API_TOKEN);
@@ -30,14 +30,17 @@ export function transcriptie(output: unknown): string {
   return "";
 }
 
-/** Een opname (webm, mp4, ogg, wav, mp3) omzetten naar Nederlandse tekst. */
-export async function naarTekst(opname: Blob, bestandsnaam: string, signal?: AbortSignal): Promise<string> {
-  // Zonder ";codecs=..." in het type: daar struikelt het model over.
-  const schoon = new Blob([opname], { type: opname.type.split(";")[0] });
-  const url = await uploadBestand(schoon, bestandsnaam, signal);
+/**
+ * Een opname (wav, webm, mp4, ogg, mp3) omzetten naar Nederlandse tekst. De
+ * opname gaat als data-url mee in de aanvraag: een url uit de bestandsopslag
+ * van Replicate kon het model niet ophalen ("Error" na een seconde).
+ */
+export async function naarTekst(opname: Blob, signal?: AbortSignal): Promise<string> {
+  const type = opname.type.split(";")[0] || "audio/wav";
+  const base64 = Buffer.from(await opname.arrayBuffer()).toString("base64");
   const output = await voorspelEnWacht(
     process.env.REPLICATE_TRANSCRIBE_MODEL || "openai/gpt-4o-transcribe",
-    { audio_file: url, language: "nl", prompt: WOORDENLIJST, temperature: 0 },
+    { audio_file: `data:${type};base64,${base64}`, language: "nl", prompt: WOORDENLIJST, temperature: 0 },
     signal
   );
   return transcriptie(output);

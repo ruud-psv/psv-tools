@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const tekst = await naarTekst(opname, `opname.${extensie}`, req.signal);
+    const tekst = await naarTekst(opname, req.signal);
     if (!tekst) return NextResponse.json({ error: "Ik heb niets verstaan. Probeer het nog eens." }, { status: 422 });
     return NextResponse.json({ tekst });
   } catch (err) {
