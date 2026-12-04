@@ -1428,7 +1428,12 @@ export function DmPerformanceDashboard() {
                 className="rounded-md border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-psv-red-primary"
               />
               <button
-                onClick={() => setPeriode({ from: customFrom, to: customTo })}
+                onClick={() =>
+                  // Dezelfde periode nog eens ophalen = vernieuwen, niet uit de cache.
+                  customFrom === periode.from && customTo === periode.to
+                    ? fetchData(true)
+                    : setPeriode({ from: customFrom, to: customTo })
+                }
                 disabled={loading || !customFrom || !customTo}
                 className="inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm bg-psv-red-primary text-white hover:bg-psv-red-secondary transition-colors disabled:opacity-50"
               >
