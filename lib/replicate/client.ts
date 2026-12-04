@@ -183,24 +183,3 @@ export async function voorspelEnWacht(
   if (v.status !== "succeeded") throw new Error(`${model} ${v.id}: ${v.error || v.status}`);
   return v.output;
 }
-
-/**
- * Een bestand (bijvoorbeeld een opname) naar Replicate sturen; de url die
- * terugkomt kan als invoer van een model dienen. Replicate ruimt het na een
- * dag zelf op.
- */
-export async function uploadBestand(bestand: Blob, naam: string, signal?: AbortSignal): Promise<string> {
-  const form = new FormData();
-  form.append("content", bestand, naam);
-  const res = await fetch(`${API}/files`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token()}` },
-    body: form,
-    signal,
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(await foutTekst(res));
-  const data = (await res.json()) as { urls?: { get?: unknown } };
-  if (typeof data.urls?.get !== "string") throw new Error("Replicate gaf geen url voor het bestand.");
-  return data.urls.get;
-}

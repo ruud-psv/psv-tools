@@ -81,9 +81,9 @@ dezelfde `REPLICATE_API_TOKEN` als Kleurplaat Creator en Groepsfoto Creator; zon
 knoppen niet in beeld.
 
 - **Inspreken:** de microfoonknop naast het invoerveld. Klik om te beginnen, klik nog eens om te
-  stoppen (na 2 minuten stopt hij vanzelf). De browser zet de opname om naar WAV
-  (16 kHz mono), omdat het model vastliep op de webm-opnames van Chrome. `/api/assistent/spraak` zet de opname bij Replicate
-  neer en laat `openai/gpt-4o-transcribe` er Nederlandse tekst van maken. De tekst komt in het
+  stoppen (na 1 minuut stopt hij vanzelf). De browser zet de opname om naar WAV
+  (16 kHz mono), omdat het model vastliep op de webm-opnames van Chrome. `/api/assistent/spraak` stuurt de opname als data-url
+  mee (een url uit de bestandsopslag van Replicate kon het model niet ophalen) en laat `openai/gpt-4o-transcribe` er Nederlandse tekst van maken. De tekst komt in het
   invoerveld, zodat je hem kunt nakijken voor je hem verstuurt. Een lijst met PSV-namen
   (Philips Stadion, FANstore, DMID, ...) helpt het model ze goed te spellen.
 - **Voorlezen:** de knop **Voorlezen** onder een antwoord. Het antwoord gaat zonder opmaak
@@ -92,11 +92,11 @@ knoppen niet in beeld.
   kort, zodat je snel iets hoort; het volgende stuk wordt opgehaald terwijl het vorige speelt. Een
   nieuwe vraag, een ander gesprek of nog een klik stopt het voorlezen.
 - **Privacy:** PSV Tools bewaart opnames en voorgelezen tekst niet. Ze gaan wel naar Replicate (en
-  via Replicate naar OpenAI en MiniMax). Een geüploade opname haalt Replicate na een dag weg.
+  via Replicate naar OpenAI en MiniMax).
 - **Let op:** OpenAI stopt op 26 februari 2027 met `gpt-4o-transcribe`. Zet vóór die datum
   `REPLICATE_TRANSCRIBE_MODEL` op de opvolger (`gpt-transcribe`), zodra die op Replicate staat.
 - **Code:** `lib/replicate/spraak.ts` (de aanroepen), `lib/replicate/client.ts`
-  (`voorspelEnWacht`, `uploadBestand`), `lib/assistent/spraak.ts` (opmaak weghalen en knippen,
+  (`voorspelEnWacht`), `lib/assistent/spraak.ts` (opmaak weghalen en knippen,
   getest), `components/assistent-spraak.tsx` (de knoppen).
 
 | Variabele | Waar | Wat |
