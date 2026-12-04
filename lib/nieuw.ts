@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-contactdruk",
+    datum: "2026-12-04",
+    soort: "nieuwe-tool",
+    titel: "Alle geplande mails per dag in Contactdruk",
+    tekst:
+      "Contactdruk zet de mails uit het productiebord in Asana in een kalender, met de volledige naam bij elke dag. Zo zie je meteen op welke dagen fans veel mails krijgen, zonder elke taak te openen.",
+    href: "/dashboard/contactdruk",
+  },
+  {
     id: "2026-12-fans-prognose",
     datum: "2026-12-02",
     soort: "nieuw-in",

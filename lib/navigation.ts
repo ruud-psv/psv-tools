@@ -101,6 +101,7 @@ const SPECS: SectionSpec[] = [
           "/dashboard/psv-play",
           "/dashboard/database",
           "/dashboard/fans",
+          "/dashboard/contactdruk",
         ],
       },
       {

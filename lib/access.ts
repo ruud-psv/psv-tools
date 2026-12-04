@@ -65,6 +65,7 @@ const API_PAGES: Record<string, string[]> = {
   "/api/assistent": ["/dashboard/assistent"],
   "/api/bunny-upload": ["/dashboard/mail-builder"],
   "/api/contact-filter-import": ["/dashboard/contact-filter-import"],
+  "/api/contactdruk": ["/dashboard/contactdruk"],
   "/api/database": ["/dashboard/database"],
   "/api/dm-insights": ["/dashboard/dm-performance"],
   "/api/fandesk": ["/dashboard/fandesk"],
