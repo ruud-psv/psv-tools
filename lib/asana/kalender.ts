@@ -99,6 +99,7 @@ interface RuweKalenderTaak {
   due_on?: unknown;
   due_at?: unknown;
   completed?: unknown;
+  parent?: { gid?: unknown } | null;
   permalink_url?: unknown;
   assignee?: { name?: unknown } | null;
   memberships?: { project?: { gid?: unknown }; section?: { name?: unknown } }[];
@@ -110,8 +111,10 @@ function tekst(waarde: unknown): string {
   return typeof waarde === "string" ? waarde.trim() : "";
 }
 
-/** Een ruwe Asana-taak als kalendertaak, of `null` zonder vervaldag. */
+/** Een ruwe Asana-taak als kalendertaak, of `null` zonder vervaldag of als het een subtaak is. */
 export function leesKalenderTaak(ruw: RuweKalenderTaak, project: string): KalenderTaak | null {
+  // Alleen hoofdtaken: subtaken (Akkoord productie, Feedback geven…) hangen vaak ook aan het project.
+  if (ruw.parent) return null;
   const dueAt = tekst(ruw.due_at);
   const plek = dueAt ? inAmsterdam(dueAt) : null;
   const dag = plek?.dag ?? tekst(ruw.due_on);
@@ -161,6 +164,7 @@ const VELDEN = [
   "due_on",
   "due_at",
   "completed",
+  "parent",
   "created_at",
   "permalink_url",
   "assignee.name",
@@ -223,6 +227,7 @@ export async function kalenderTaken(
     for (let i = 0; i < MAX_PAGINAS; i++) {
       const { data } = await vraag<(RuweKalenderTaak & { created_at?: unknown })[]>(`/workspaces/${workspace}/tasks/search`, {
         "projects.any": project,
+        is_subtask: "false",
         "due_on.after": ruimVan,
         "due_on.before": ruimTot,
         sort_by: "created_at",

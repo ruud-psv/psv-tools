@@ -48,6 +48,7 @@ test("leesKalenderTaak: tijdstip in Amsterdamse tijd, velden met kleur, sectie v
   assert.deepEqual(taak.velden, [{ naam: "Kanaal", waarde: "E-mail" }]);
   assert.ok(taak.notes.length <= 2501 && taak.notes.endsWith("…"));
   assert.equal(leesKalenderTaak({ gid: "1", name: "zonder datum" }, PROJECT), null);
+  assert.equal(leesKalenderTaak({ gid: "2", name: "Feedback geven", due_on: "2026-12-07", parent: { gid: "1" } }, PROJECT), null);
 });
 
 test("drukVan en sorteer", () => {
@@ -83,6 +84,7 @@ test("kalenderTaken zoekt in de workspace op vervaldatum en houdt alleen de peri
   assert.deepEqual(taken.map((t) => t.gid), ["1"]);
   assert.equal(urls[1].pathname, "/api/1.0/workspaces/77/tasks/search");
   assert.equal(urls[1].searchParams.get("projects.any"), PROJECT);
+  assert.equal(urls[1].searchParams.get("is_subtask"), "false");
   assert.equal(urls[1].searchParams.get("due_on.after"), "2026-11-28");
   assert.equal(urls[1].searchParams.get("due_on.before"), "2027-01-05");
 });
