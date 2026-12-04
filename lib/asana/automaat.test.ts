@@ -7,7 +7,7 @@ import { MaileonFout } from "@/lib/maileon/rapport";
 import { draaiRonde, type AutomaatDeps } from "./automaat";
 import type { TaakStatus } from "./automaat-opslag";
 import { KNVB_VITESSE, REAL_MADRID } from "./brief.fixtures";
-import { TESTPROJECT, type AsanaApi, type AsanaTaak } from "./client";
+import { TESTPROJECT, type AsanaApi, type AsanaBijlage, type AsanaTaak } from "./client";
 import { mailUitOpzet } from "./mail";
 
 const SECTIES = [
@@ -25,6 +25,8 @@ function taak(gid: string, bron: { naam: string; notes: string; dueOn: string })
 function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
   const taken = new Map(begin.map((t) => [t.taak.gid, { ...t }]));
   const reacties: { gid: string; html: string }[] = [];
+  const bijlagen = new Map<string, AsanaBijlage[]>();
+  const uploads: string[] = [];
   const asana: AsanaApi = {
     async takenInProject() {
       return [];
@@ -35,8 +37,11 @@ function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
     async taak(gid) {
       return taken.get(gid)!.taak;
     },
-    async bijlagen() {
-      return [];
+    async bijlagen(gid) {
+      return bijlagen.get(gid) ?? [];
+    },
+    async downloadBijlage() {
+      return { data: new ArrayBuffer(8), contentType: "image/jpeg" };
     },
     async plaatsReactie(gid, html) {
       reacties.push({ gid, html });
@@ -59,6 +64,12 @@ function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
       },
       async save(s) {
         opgeslagen.set(s.gid, s);
+      },
+    },
+    opslag: {
+      async upload(pad) {
+        uploads.push(pad);
+        return `https://cdn.test/${pad}`;
       },
     },
     maakMail: (o) => {
@@ -88,6 +99,10 @@ function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
     },
     zetIn: (gid: string, sectie: string) => {
       taken.get(gid)!.sectie = sectie;
+    },
+    uploads,
+    voegBijlageToe: (gid: string, bijlage: AsanaBijlage) => {
+      bijlagen.set(gid, [...(bijlagen.get(gid) ?? []), bijlage]);
     },
   };
 }
@@ -206,4 +221,20 @@ test("automaat: hooguit `max` taken per ronde", async () => {
   const verslag = await draaiRonde({ ...t.deps, max: 2 });
   assert.equal(verslag.verwerkt.length, 2);
   assert.equal(t.sectieVan("3"), "s-nieuw");
+});
+
+test("automaat: een header als bijlage geeft een nieuwe versie, met het beeld van Bunny in de mail", async () => {
+  const t = opzet([{ taak: taak("1", { ...REAL_MADRID, notes: ZONDER_TUSSENVOEGSEL }), sectie: "s-nieuw" }]);
+  await draaiRonde(t.deps);
+  assert.equal(t.concepten.length, 1);
+  assert.doesNotMatch(t.concepten[0].html, /cdn\.test/);
+
+  // Zonder wijziging niets; met een header als bijlage wordt het concept bijgewerkt.
+  assert.equal((await draaiRonde(t.deps)).verwerkt.length, 0);
+  t.voegBijlageToe("1", { gid: "77", naam: "Header.jpg", isAfbeelding: true, host: "asana" });
+  const verslag = await draaiRonde(t.deps);
+  assert.deepEqual(verslag.verwerkt.map((v) => v.actie), ["concept"]);
+  assert.deepEqual(t.uploads, ["mail-builder/asana/1/77-Header.jpg"]);
+  assert.match(t.concepten[1].html, /https:\/\/cdn\.test\/mail-builder\/asana\/1\/77-Header\.jpg/);
+  assert.doesNotMatch(t.reacties.at(-1)!.html, /link naar een header/);
 });

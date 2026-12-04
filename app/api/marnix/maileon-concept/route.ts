@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
 import type { Punt } from "@/lib/asana/brief";
-import { AsanaConfigError, AsanaFout, TESTPROJECT, asanaApi, asanaConfig, isGid, type AsanaApi, type AsanaTaak } from "@/lib/asana/client";
+import { AsanaConfigError, AsanaFout, TESTPROJECT, asanaApi, asanaConfig, isGid, type AsanaApi, type AsanaBijlage, type AsanaTaak } from "@/lib/asana/client";
+import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
 import { conceptReactie } from "@/lib/asana/reactie";
 import { briefHash, taakMetBrief } from "@/lib/asana/taak-brief";
 import { BewarenFout, ConceptFout, conceptNaam, controleerInvoer, maileonConceptApi, type MaileonConceptApi } from "@/lib/maileon/concept";
@@ -58,6 +59,7 @@ interface AsanaUitkomst {
 async function meldInAsana(
   api: AsanaApi,
   taak: AsanaTaak,
+  bijlagen: AsanaBijlage[],
   punten: Punt[],
   concept: { mailingId: number; naam: string; nieuw: boolean; voorbeeldUrl: string }
 ): Promise<AsanaUitkomst> {
@@ -72,7 +74,7 @@ async function meldInAsana(
     }
     await blobTaakStatus.save({
       gid: taak.gid,
-      hash: briefHash(taak),
+      hash: briefHash(taak, bijlagen),
       status: "concept",
       mailingId: concept.mailingId,
       bijgewerkt: new Date().toISOString(),
@@ -99,13 +101,14 @@ export async function POST(req: NextRequest) {
 
   // Komt de mail uit Asana? Dan eerst controleren dat de taak in het testproject staat.
   const ruwTaakId = (body as Record<string, unknown>).asanaTaakId;
-  let asana: { api: AsanaApi; taak: AsanaTaak; punten: Punt[] } | null = null;
+  let asana: { api: AsanaApi; taak: AsanaTaak; bijlagen: AsanaBijlage[]; punten: Punt[] } | null = null;
   if (ruwTaakId !== undefined && ruwTaakId !== null && ruwTaakId !== "") {
     if (typeof ruwTaakId !== "string" || !isGid(ruwTaakId)) return NextResponse.json({ error: "Ongeldig Asana-ID." }, { status: 400 });
     try {
       const api = asanaApi(asanaConfig());
-      const { taak, uitkomst } = await taakMetBrief(api, ruwTaakId);
-      asana = { api, taak, punten: uitkomst.punten };
+      const bunny = bunnyConfig();
+      const { taak, uitkomst, bijlagen } = await taakMetBrief(api, ruwTaakId, bunny ? bunnyOpslag(bunny) : null);
+      asana = { api, taak, bijlagen, punten: uitkomst.punten };
     } catch (err) {
       if (err instanceof AsanaConfigError) return NextResponse.json({ error: err.message }, { status: 500 });
       if (err instanceof AsanaFout) {
@@ -147,7 +150,7 @@ export async function POST(req: NextRequest) {
   }
 
   const asanaUitkomst = asana
-    ? await meldInAsana(asana.api, asana.taak, asana.punten, {
+    ? await meldInAsana(asana.api, asana.taak, asana.bijlagen, asana.punten, {
         mailingId: concept.mailingId,
         naam: concept.naam,
         nieuw: concept.nieuw,

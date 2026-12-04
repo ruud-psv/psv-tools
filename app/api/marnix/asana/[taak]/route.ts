@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { AsanaConfigError, AsanaFout, asanaApi, asanaConfig, isGid } from "@/lib/asana/client";
 import { taakMetBrief } from "@/lib/asana/taak-brief";
+import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
 import { alleenAdmins } from "@/lib/marnix/toegang";
 
 /**
@@ -19,7 +20,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ taak
   if (!isGid(gid)) return NextResponse.json({ error: "Ongeldig Asana-ID." }, { status: 400 });
 
   try {
-    const { taak, uitkomst } = await taakMetBrief(asanaApi(asanaConfig()), gid);
+    // Beelden uit de bijlagen gaan nu al naar Bunny, zodat het voorbeeld ze toont (steeds hetzelfde pad per bijlage).
+    const bunny = bunnyConfig();
+    const { taak, uitkomst } = await taakMetBrief(asanaApi(asanaConfig()), gid, bunny ? bunnyOpslag(bunny) : null);
     return NextResponse.json({
       taak: { gid: taak.gid, naam: taak.naam, url: taak.url, sectie: taak.sectie, dueOn: taak.dueOn },
       uitkomst,

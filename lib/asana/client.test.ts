@@ -99,6 +99,49 @@ test("bijlagen: herkent afbeeldingen aan de naam", async () => {
   assert.deepEqual(bijlagen.map((b) => b.isAfbeelding), [true, false]);
 });
 
+test("bijlagen: geeft de host mee, standaard asana", async () => {
+  const { doeFetch, verzoeken } = nepFetch([{ body: { data: [{ gid: "a", name: "header.jpg" }, { gid: "b", name: "header.jpg", host: "gdrive" }] } }]);
+  const bijlagen = await asanaApi({ token: "t" }, doeFetch).bijlagen("11");
+  assert.deepEqual(bijlagen.map((b) => b.host), ["asana", "gdrive"]);
+  assert.match(verzoeken[0].url.searchParams.get("opt_fields") ?? "", /host/);
+});
+
+/** Eerst de gegevens van de bijlage (met token), dan de download zelf (zonder token). */
+function nepDownload(info: unknown, download: Response) {
+  const verzoeken: { url: string; headers: Record<string, string> }[] = [];
+  const doeFetch = (async (input: URL | string, init?: RequestInit) => {
+    verzoeken.push({ url: String(input), headers: (init?.headers ?? {}) as Record<string, string> });
+    return verzoeken.length === 1 ? new Response(JSON.stringify({ data: info })) : download;
+  }) as typeof fetch;
+  return { doeFetch, verzoeken };
+}
+
+test("downloadBijlage: haalt de ondertekende link op, zonder token", async () => {
+  const { doeFetch, verzoeken } = nepDownload(
+    { download_url: "https://asana-user-private.s3.amazonaws.com/x?sig=1", host: "asana" },
+    new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })
+  );
+  const uit = await asanaApi({ token: "tok" }, doeFetch).downloadBijlage("55");
+  assert.equal(uit.contentType, "image/jpeg");
+  assert.equal(uit.data.byteLength, 3);
+  assert.match(verzoeken[0].url, /\/attachments\/55\?/);
+  assert.equal(verzoeken[0].headers.Authorization, "Bearer tok");
+  assert.equal(verzoeken[1].url, "https://asana-user-private.s3.amazonaws.com/x?sig=1");
+  assert.equal(verzoeken[1].headers.Authorization, undefined);
+});
+
+test("downloadBijlage: weigert bijlagen buiten Asana en te grote bestanden", async () => {
+  const extern = nepDownload({ download_url: "https://drive.google.com/x", host: "gdrive" }, new Response("x"));
+  await assert.rejects(asanaApi({ token: "t" }, extern.doeFetch).downloadBijlage("55"), (err: unknown) => err instanceof AsanaFout && err.status === 400);
+  assert.equal(extern.verzoeken.length, 1);
+
+  const groot = nepDownload(
+    { download_url: "https://asana-user-private.s3.amazonaws.com/x", host: "asana" },
+    new Response("x", { headers: { "content-length": String(9 * 1024 * 1024) } })
+  );
+  await assert.rejects(asanaApi({ token: "t" }, groot.doeFetch).downloadBijlage("55"), (err: unknown) => err instanceof AsanaFout && err.status === 413);
+});
+
 test("escapeAsana", () => {
   assert.equal(escapeAsana(`<KORTINGSCODE> & "x"`), "&lt;KORTINGSCODE&gt; &amp; &quot;x&quot;");
 });

@@ -1,8 +1,9 @@
 import { BewarenFout, ConceptFout, controleerInvoer, type SchoneInvoer } from "@/lib/maileon/concept";
 import { MaileonFout } from "@/lib/maileon/rapport";
+import type { BeeldOpslag } from "@/lib/bunny/opslag";
 
 import type { MailOpzet, Punt } from "./brief";
-import { AsanaFout, TESTPROJECT, vanTestproject, type AsanaApi, type AsanaTaak } from "./client";
+import { AsanaFout, TESTPROJECT, vanTestproject, type AsanaApi, type AsanaBijlage, type AsanaTaak } from "./client";
 import { builderPunten } from "./mail";
 import { conceptReactie, foutReactie, wachtReactie } from "./reactie";
 import type { TaakStatus, TaakStatusOpslag } from "./automaat-opslag";
@@ -32,6 +33,8 @@ export interface AutomaatDeps {
   /** De mail uit de opzet: HTML voor Maileon en wat de Mail Builder zou weigeren. */
   maakMail(opzet: MailOpzet): { html: string; problemen: string[] };
   status: TaakStatusOpslag;
+  /** Waar beelden uit de bijlagen heen gaan (Bunny); zonder opslag alleen een "let op". */
+  opslag?: BeeldOpslag | null;
   /** Zoveel taken verwerkt één ronde hooguit. */
   max?: number;
   nu?: () => string;
@@ -76,11 +79,22 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
   for (const { taak, sectie } of kandidaten) {
     if (!vanTestproject(taak)) continue;
     const inNieuw = sectie === nieuw.gid;
-    const hash = briefHash(taak);
     const vorig = await status.get(taak.gid);
 
     // Buiten Nieuwe aanvraag alleen taken die de automaat al kent.
     if (!vorig && !inNieuw) continue;
+
+    // De bijlagen tellen mee: een nieuwe afbeelding (header.jpg) is ook een nieuwe versie.
+    let bijlagen: AsanaBijlage[];
+    try {
+      bijlagen = await asana.bijlagen(taak.gid);
+    } catch (err) {
+      const melding = err instanceof Error ? err.message : String(err);
+      console.error(`[asana/automaat] bijlagen van taak ${taak.gid}: ${melding}`);
+      verslag.verwerkt.push({ gid: taak.gid, naam: taak.naam, actie: "storing", melding });
+      continue;
+    }
+    const hash = briefHash(taak, bijlagen);
 
     if (vorig && vorig.hash === hash) {
       // Brief niet veranderd. Teruggezet in Nieuwe aanvraag? Dan terug, zonder reactie.
@@ -104,7 +118,7 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
     };
 
     try {
-      const uitkomst = await briefVoorTaak(asana, taak);
+      const uitkomst = await briefVoorTaak(asana, taak, { bijlagen, opslag: deps.opslag ?? null });
       const punten: Punt[] = [...uitkomst.punten];
       let invoer: SchoneInvoer | null = null;
 

@@ -64,7 +64,12 @@ export interface AsanaBijlage {
   gid: string;
   naam: string;
   isAfbeelding: boolean;
+  /** "asana" als het bestand in Asana zelf staat; anders een koppeling (zoals "gdrive", "dropbox"). */
+  host: string;
 }
+
+/** Zo groot mag een bijlage zijn die PSV Tools ophaalt: ruim voor een beeld in een mail. */
+export const MAX_BIJLAGE = 8 * 1024 * 1024;
 
 export interface AsanaApi {
   takenInProject(project: string): Promise<AsanaTaakKort[]>;
@@ -72,6 +77,8 @@ export interface AsanaApi {
   takenInSectie(sectieGid: string): Promise<AsanaTaak[]>;
   taak(gid: string): Promise<AsanaTaak>;
   bijlagen(taakGid: string): Promise<AsanaBijlage[]>;
+  /** Het bestand van een bijlage die in Asana zelf staat, hooguit `MAX_BIJLAGE` groot. */
+  downloadBijlage(bijlageGid: string): Promise<{ data: ArrayBuffer; contentType: string }>;
   plaatsReactie(taakGid: string, htmlText: string): Promise<void>;
   secties(project: string): Promise<{ gid: string; naam: string }[]>;
   naarSectie(sectieGid: string, taakGid: string): Promise<void>;
@@ -187,13 +194,30 @@ export function asanaApi(config: { token: string }, doeFetch: typeof fetch = fet
       return leesTaak(await vraag<RuweTaak>("GET", `/tasks/${gid(taakGid)}`, { params: { opt_fields: TAAK_VELDEN } }), TESTPROJECT);
     },
     async bijlagen(taakGid) {
-      const ruw = await vraag<{ gid?: unknown; name?: unknown }[]>("GET", "/attachments", {
-        params: { parent: gid(taakGid), opt_fields: "name" },
+      const ruw = await vraag<{ gid?: unknown; name?: unknown; host?: unknown }[]>("GET", "/attachments", {
+        params: { parent: gid(taakGid), opt_fields: "name,host" },
       });
       return (ruw ?? []).map((b) => {
         const naam = tekst(b.name);
-        return { gid: tekst(b.gid), naam, isAfbeelding: /\.(jpe?g|png|gif|webp)$/i.test(naam) };
+        return { gid: tekst(b.gid), naam, isAfbeelding: /\.(jpe?g|png|gif|webp)$/i.test(naam), host: tekst(b.host) || "asana" };
       });
+    },
+    async downloadBijlage(bijlageGid) {
+      // De download_url is een tijdelijke, ondertekende link; daar hoort geen token bij.
+      const ruw = await vraag<{ download_url?: unknown; host?: unknown }>("GET", `/attachments/${gid(bijlageGid)}`, {
+        params: { opt_fields: "download_url,host" },
+      });
+      const url = tekst(ruw?.download_url);
+      if (tekst(ruw?.host) !== "asana" || !/^https:\/\//.test(url)) {
+        throw new AsanaFout("Deze bijlage staat niet in Asana zelf; PSV Tools kan hem niet ophalen.", 400);
+      }
+      const res = await doeFetch(url, { cache: "no-store" });
+      if (!res.ok) throw new AsanaFout(`De bijlage kon niet worden opgehaald (${res.status}).`, res.status);
+      const lengte = Number(res.headers.get("content-length") ?? 0);
+      if (lengte > MAX_BIJLAGE) throw new AsanaFout("De bijlage is groter dan 8 MB.", 413);
+      const data = await res.arrayBuffer();
+      if (data.byteLength > MAX_BIJLAGE) throw new AsanaFout("De bijlage is groter dan 8 MB.", 413);
+      return { data, contentType: res.headers.get("content-type") ?? "application/octet-stream" };
     },
     async plaatsReactie(taakGid, htmlText) {
       await vraag("POST", `/tasks/${gid(taakGid)}/stories`, { data: { html_text: htmlText } });
