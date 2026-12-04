@@ -81,7 +81,8 @@ dezelfde `REPLICATE_API_TOKEN` als Kleurplaat Creator en Groepsfoto Creator; zon
 knoppen niet in beeld.
 
 - **Inspreken:** de microfoonknop naast het invoerveld. Klik om te beginnen, klik nog eens om te
-  stoppen (na 3 minuten stopt hij vanzelf). `/api/assistent/spraak` zet de opname bij Replicate
+  stoppen (na 2 minuten stopt hij vanzelf). De browser zet de opname om naar WAV
+  (16 kHz mono), omdat het model vastliep op de webm-opnames van Chrome. `/api/assistent/spraak` zet de opname bij Replicate
   neer en laat `openai/gpt-4o-transcribe` er Nederlandse tekst van maken. De tekst komt in het
   invoerveld, zodat je hem kunt nakijken voor je hem verstuurt. Een lijst met PSV-namen
   (Philips Stadion, FANstore, DMID, ...) helpt het model ze goed te spellen.

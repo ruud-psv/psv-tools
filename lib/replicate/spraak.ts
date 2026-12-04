@@ -32,7 +32,9 @@ export function transcriptie(output: unknown): string {
 
 /** Een opname (webm, mp4, ogg, wav, mp3) omzetten naar Nederlandse tekst. */
 export async function naarTekst(opname: Blob, bestandsnaam: string, signal?: AbortSignal): Promise<string> {
-  const url = await uploadBestand(opname, bestandsnaam, signal);
+  // Zonder ";codecs=..." in het type: daar struikelt het model over.
+  const schoon = new Blob([opname], { type: opname.type.split(";")[0] });
+  const url = await uploadBestand(schoon, bestandsnaam, signal);
   const output = await voorspelEnWacht(
     process.env.REPLICATE_TRANSCRIBE_MODEL || "openai/gpt-4o-transcribe",
     { audio_file: url, language: "nl", prompt: WOORDENLIJST, temperature: 0 },

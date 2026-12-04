@@ -8,9 +8,9 @@
  */
 
 /** Zo lang mag één opname duren; daarna stopt de microfoon vanzelf. */
-export const MAX_OPNAME_SECONDEN = 180;
+export const MAX_OPNAME_SECONDEN = 120;
 
-/** Grootste opname die de server aanneemt (Vercel neemt hooguit 4,5 MB per verzoek aan). */
+/** Grootste opname die de server aanneemt (Vercel neemt hooguit 4,5 MB per verzoek aan; 2 minuten WAV is 3,8 MB). */
 export const MAX_OPNAME_BYTES = 4 * 1024 * 1024;
 
 /** Zoveel tekens gaan er hooguit in één keer naar het stemmodel; met een kleiner stuk begint het voorlezen sneller. */

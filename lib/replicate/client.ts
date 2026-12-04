@@ -180,7 +180,7 @@ export async function voorspelEnWacht(
     signal?.throwIfAborted();
     v = await haalVoorspelling(v.id);
   }
-  if (v.status !== "succeeded") throw new Error(v.error || `Voorspelling ${v.status}.`);
+  if (v.status !== "succeeded") throw new Error(`${model} ${v.id}: ${v.error || v.status}`);
   return v.output;
 }
 
