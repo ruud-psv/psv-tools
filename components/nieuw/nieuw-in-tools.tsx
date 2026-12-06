@@ -7,7 +7,7 @@ import { markeerGezien, useGezien } from "@/lib/nieuw-gezien";
 import { NieuwKaart } from "./nieuw-kaart";
 
 /** Zoveel meldingen op het dashboard; de rest staat op `/dashboard/nieuw`. */
-export const OP_DASHBOARD = 3;
+export const OP_DASHBOARD = 2;
 
 /**
  * Het blok "Nieuw in Tools" op het dashboard: de nieuwste meldingen voor deze
@@ -22,7 +22,7 @@ export function NieuwInTools({ items }: { items: NieuwItem[] }) {
   const aantalNieuw = nieuweIds.size;
 
   return (
-    <section aria-labelledby="nieuw-in-tools" className="mt-14">
+    <section aria-labelledby="nieuw-in-tools" className="mx-auto mt-14 max-w-3xl">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="nieuw-in-tools" className="font-heading text-2xl uppercase tracking-tight">
@@ -55,7 +55,7 @@ export function NieuwInTools({ items }: { items: NieuwItem[] }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {getoond.map((item) => (
           <NieuwKaart
             key={item.id}

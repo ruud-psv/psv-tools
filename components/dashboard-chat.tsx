@@ -54,7 +54,7 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
     }
   }
 
-  // De begroeting en suggesties vervagen omhoog; het invoerveld zakt naar
+  // De begroeting vervaagt omhoog; het invoerveld zakt naar
   // waar het in de assistent staat: onderaan.
   const weg = "transition-all duration-300 ease-out motion-reduce:transition-none";
 
@@ -70,7 +70,6 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
             </>
           )}
         </h1>
-        <p className="mt-2 text-lg text-muted-foreground">Waar kan Tools je mee helpen?</p>
       </header>
 
       <form
@@ -80,7 +79,7 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
           verstuurd && "translate-y-[25vh] opacity-0"
         )}
       >
-        <div className="rounded-xl border border-border bg-card p-3 shadow-psv-lg transition-colors focus-within:border-psv-red-primary focus-within:ring-1 focus-within:ring-psv-red-primary">
+        <div className="rounded-xl border border-border bg-card p-3 transition-colors focus-within:border-psv-red-primary focus-within:ring-1 focus-within:ring-psv-red-primary">
           <textarea
             ref={invoerRef}
             rows={2}
@@ -89,13 +88,10 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
             onKeyDown={onKeyDown}
             readOnly={verstuurd}
             aria-label="Je vraag aan de assistent"
-            placeholder="Vraag iets over ticketing, de FANdesk, campagnes of de kennisbank…"
+            placeholder="Waar kan Tools je mee helpen?"
             className="max-h-60 w-full resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-muted-foreground"
           />
           <div className="flex items-center justify-between gap-3 pl-2">
-            <p className="hidden text-xs text-muted-foreground sm:block">
-              Enter om te versturen, Shift + Enter voor een nieuwe regel
-            </p>
             <button
               type="submit"
               disabled={verstuurd || !invoer.trim()}
