@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const BREED = 1920;
@@ -51,22 +51,26 @@ const BLOKKEN: Blok[] = [
   },
 ];
 
-/** De plaat op 1920 × 1080, geschaald zodat hij precies in het venster past. */
+/** De plaat op 1920 × 1080, geschaald zodat hij precies in de ruimte naast de zijbalk past. */
 export function DemoPlaat() {
+  const vak = useRef<HTMLDivElement>(null);
   const [schaal, setSchaal] = useState(0);
 
   useEffect(() => {
-    const zet = () => setSchaal(Math.min(window.innerWidth / BREED, window.innerHeight / HOOG));
+    const el = vak.current;
+    if (!el) return;
+    const zet = () => setSchaal(Math.min(el.clientWidth / BREED, el.clientHeight / HOOG));
     zet();
-    window.addEventListener("resize", zet);
-    return () => window.removeEventListener("resize", zet);
+    const kijker = new ResizeObserver(zet);
+    kijker.observe(el);
+    return () => kijker.disconnect();
   }, []);
 
   return (
-    <main className="fixed inset-0 flex items-center justify-center overflow-hidden bg-psv-white">
+    <div ref={vak} className="relative h-full w-full overflow-hidden bg-psv-white">
       <div
-        className={cn("flex-shrink-0 bg-psv-white font-text text-psv-gray-11", schaal === 0 && "invisible")}
-        style={{ width: BREED, height: HOOG, transform: `scale(${schaal || 1})`, padding: "88px 104px" }}
+        className={cn("absolute left-1/2 top-1/2 bg-psv-white font-text text-psv-gray-11", schaal === 0 && "invisible")}
+        style={{ width: BREED, height: HOOG, transform: `translate(-50%, -50%) scale(${schaal || 1})`, padding: "88px 104px" }}
       >
         <div className="grid h-full grid-cols-3 grid-rows-2 gap-x-[72px] gap-y-14">
           {BLOKKEN.map((b) => (
@@ -100,6 +104,6 @@ export function DemoPlaat() {
           ))}
         </div>
       </div>
-    </main>
+    </div>
   );
 }
