@@ -734,7 +734,7 @@ export function AssistentChat() {
                 onChange={(e) => setInvoer(e.target.value)}
                 onKeyDown={onKeyDown}
                 aria-label="Je vraag"
-                placeholder={heeftGesprek ? "Stel een vervolgvraag…" : "Stel een vraag over de data in PSV Tools…"}
+                placeholder="Stel je vraag"
                 // 16px op mobiel: met kleinere tekst zoomt iOS in zodra je het veld aantikt.
                 className="max-h-48 flex-1 resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
               />
