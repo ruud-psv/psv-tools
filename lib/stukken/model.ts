@@ -226,6 +226,20 @@ const BLOKTYPES: BlokType[] = ["kop", "tekst", "kerngetallen", "tabel", "grafiek
 /** Waar geüploade foto's voor stukken staan; alleen die mogen in een stuk. */
 export const AFBEELDING_MAP = "stukken";
 
+/**
+ * Het beeld van een Meta-advertentie krijgt een bestandsnaam met dit
+ * voorvoegsel. Zo herkent de weergave het en toont hem de advertentie
+ * helemaal, zoals in de chat, in plaats van bijgesneden in het fotovak.
+ */
+export const ADVERTENTIE_VOORVOEGSEL = "advertentie-";
+
+/** Is dit het beeld van een advertentie (zie ADVERTENTIE_VOORVOEGSEL)? */
+export function isAdvertentieBeeld(url: string | undefined): boolean {
+  if (!url) return false;
+  const naam = url.slice(url.lastIndexOf("/") + 1);
+  return naam.startsWith(ADVERTENTIE_VOORVOEGSEL);
+}
+
 function cdnBasis(): string | undefined {
   return typeof process !== "undefined" ? process.env.BUNNY_CDN_URL?.replace(/\/+$/, "") : undefined;
 }

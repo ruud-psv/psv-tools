@@ -8,6 +8,7 @@ import {
   leesBlok,
   nieuweInhoud,
   inhoudVan,
+  isAdvertentieBeeld,
   isLegeAfbeelding,
   normaliseer,
   nieuweVersie,
@@ -282,3 +283,10 @@ test("titelbeeld: gaat mee in versies en kan weg", () => {
   assert.deepEqual(Object.keys(inhoudVan(s)), ["soort", "titel", "ondertitel", "titelbeeld", "blokken"]);
 });
 
+
+test("isAdvertentieBeeld: herkent het beeld van een advertentie aan de bestandsnaam", () => {
+  assert.equal(isAdvertentieBeeld("https://cdn.example/stukken/advertentie-0a1b2c.jpg"), true);
+  assert.equal(isAdvertentieBeeld("https://cdn.example/stukken/0a1b2c.jpg"), false);
+  assert.equal(isAdvertentieBeeld("https://cdn.example/advertentie-map/0a1b2c.jpg"), false);
+  assert.equal(isAdvertentieBeeld(undefined), false);
+});

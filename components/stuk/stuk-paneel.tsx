@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Link2, Loader2, Pencil, Printer, Undo2, X } from "lucide-react";
+import { Check, Link2, Loader2, PanelRightClose, Pencil, Printer, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -160,12 +160,15 @@ export function StukPaneel({
   stuk,
   onStuk,
   onSluit,
+  onInklappen,
   uitgeschakeld = false,
   className,
 }: {
   stuk: Stuk;
   onStuk: (stuk: Stuk) => void;
   onSluit?: () => void;
+  /** Naast de chat: het stuk inklappen, zodat je alleen de chat ziet. */
+  onInklappen?: () => void;
   /** De assistent is bezig: dan niet beginnen met bewerken. */
   uitgeschakeld?: boolean;
   className?: string;
@@ -347,6 +350,11 @@ export function StukPaneel({
             <Link2 />
             Delen
           </Button>
+          {onInklappen && (
+            <Button type="button" variant="ghost" size="icon" onClick={onInklappen} aria-label="Stuk inklappen" title="Inklappen: alleen de chat">
+              <PanelRightClose />
+            </Button>
+          )}
           {onSluit && (
             <Button type="button" variant="ghost" size="icon" onClick={onSluit} aria-label="Stuk sluiten">
               <X />

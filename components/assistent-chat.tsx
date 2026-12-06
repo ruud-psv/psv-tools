@@ -185,6 +185,10 @@ export function AssistentChat() {
   const [stuk, setStuk] = useState<Stuk | null>(null);
   /** Op kleinere schermen: het stuk tonen in plaats van het gesprek. */
   const [toonStuk, setToonStuk] = useState(false);
+  /** Desktop: het stuk ingeklapt, zodat je alleen de chat ziet; een balk boven de chat haalt het terug. */
+  const [stukDicht, setStukDicht] = useState(false);
+  const stukRef = useRef<Stuk | null>(null);
+  stukRef.current = stuk;
   /** Op mobiel: de lijst met gesprekken over het gesprek heen tonen. */
   const [toonGesprekken, setToonGesprekken] = useState(false);
   /** De gesprekken met een stuk, voor het icoon in de lijst. */
@@ -229,10 +233,20 @@ export function AssistentChat() {
   useEffect(() => {
     try {
       setIngeklapt(localStorage.getItem("assistent:gesprekken-ingeklapt") === "1");
+      setStukDicht(localStorage.getItem("assistent:stuk-ingeklapt") === "1");
     } catch {
       // Geen opslag (privévenster): gewoon uitgeklapt.
     }
   }, []);
+
+  function zetStukDicht(waarde: boolean) {
+    setStukDicht(waarde);
+    try {
+      localStorage.setItem("assistent:stuk-ingeklapt", waarde ? "1" : "0");
+    } catch {
+      // Niet erg: dan alleen voor nu.
+    }
+  }
 
   function zetIngeklapt(waarde: boolean) {
     setIngeklapt(waarde);
@@ -348,6 +362,8 @@ export function AssistentChat() {
           bronnen.push({ naam: gebeurtenis.naam, label: gebeurtenis.label, href: gebeurtenis.href });
         else if (gebeurtenis.t === "stuk" && gebeurtenis.stuk) {
           const nieuw = gebeurtenis.stuk;
+          // Een nieuw stuk klapt open, ook als het stuk eerder was ingeklapt; een wijziging niet.
+          if (!stukRef.current) setStukDicht(false);
           setStuk(nieuw);
           setMetStuk((huidig) => new Set(huidig).add(nieuw.id));
         }
@@ -639,8 +655,15 @@ export function AssistentChat() {
           {stuk && (
             <button
               type="button"
-              onClick={() => setToonStuk(true)}
-              className="flex w-full items-center gap-3 border-b border-border bg-card px-4 py-2.5 text-left transition-colors hover:bg-accent/50 sm:px-6 xl:hidden"
+              onClick={() => {
+                // Klein scherm: het stuk over de chat heen; desktop: weer naast de chat.
+                if (window.matchMedia("(min-width: 1280px)").matches) zetStukDicht(false);
+                else setToonStuk(true);
+              }}
+              className={cn(
+                "flex w-full items-center gap-3 border-b border-border bg-card px-4 py-2.5 text-left transition-colors hover:bg-accent/50 sm:px-6",
+                !stukDicht && "xl:hidden"
+              )}
             >
               <FileText className="h-5 w-5 flex-shrink-0 text-psv-red-primary" />
               <span className="min-w-0 flex-1">
@@ -712,7 +735,8 @@ export function AssistentChat() {
                 onKeyDown={onKeyDown}
                 aria-label="Je vraag"
                 placeholder={heeftGesprek ? "Stel een vervolgvraag…" : "Stel een vraag over de data in PSV Tools…"}
-                className="max-h-48 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground"
+                // 16px op mobiel: met kleinere tekst zoomt iOS in zodra je het veld aantikt.
+                className="max-h-48 flex-1 resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
               />
               {spraakAan && (
                 <MicKnop
@@ -740,8 +764,8 @@ export function AssistentChat() {
         </div>
       </div>
 
-      {stuk && (
-        <StukPaneel stuk={stuk} onStuk={setStuk} uitgeschakeld={bezig} className={cn("hidden flex-shrink-0 border-l border-border xl:flex", ingeklapt ? "w-[62%]" : "w-[46%] max-w-3xl")} />
+      {stuk && !stukDicht && (
+        <StukPaneel stuk={stuk} onStuk={setStuk} onInklappen={() => zetStukDicht(true)} uitgeschakeld={bezig} className={cn("hidden flex-shrink-0 border-l border-border xl:flex", ingeklapt ? "w-[62%]" : "w-[46%] max-w-3xl")} />
       )}
     </div>
   );

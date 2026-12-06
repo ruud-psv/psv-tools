@@ -192,6 +192,16 @@ function VervangUpload({ doel }: { doel: string }) {
 }
 
 
+/**
+ * Het beeld van een advertentie: altijd helemaal in beeld (object-contain),
+ * zoals op de kaart in de chat, nooit bijgesneden of te verslepen. Bijsnijden
+ * haalt bij een advertentie juist de tekst en het logo weg.
+ */
+export function AdvertentieFoto({ src, alt, className, style }: { src: string; alt: string; className?: string; style?: CSSProperties }) {
+  // eslint-disable-next-line @next/next/no-img-element -- een beeld van onze CDN, ook in de afdruk
+  return <img src={src} alt={alt} draggable={false} className={cn("object-contain", className)} style={style} />;
+}
+
 const MIDDEN: Uitsnede = { x: 50, y: 50, zoom: 1 };
 const isMidden = (p: Uitsnede) => p.x === 50 && p.y === 50 && p.zoom === 1;
 

@@ -5,8 +5,8 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContai
 import { formatAnswer } from "@/components/chat-opmaak";
 import { cn } from "@/lib/utils";
 import { asVerdeling } from "@/lib/stukken/as";
-import { AfbeeldingPlek, SleepbareFoto, VervangFoto, useAfbeeldingActies } from "@/components/stuk/afbeelding";
-import { STUK_SOORT_LABEL, bronnenVan, isLegeAfbeelding, type Uitsnede, type Achtergrond, type Blok, type StukInhoud } from "@/lib/stukken/model";
+import { AdvertentieFoto, AfbeeldingPlek, SleepbareFoto, VervangFoto, useAfbeeldingActies } from "@/components/stuk/afbeelding";
+import { STUK_SOORT_LABEL, bronnenVan, isAdvertentieBeeld, isLegeAfbeelding, type Uitsnede, type Achtergrond, type Blok, type StukInhoud } from "@/lib/stukken/model";
 
 /**
  * Een rapport in de PSV-huisstijl. Dezelfde weergave in het voorbeeld naast de
@@ -265,6 +265,18 @@ export function BlokWeergave({ blok, achtergrond }: { blok: Blok; achtergrond?: 
         </figure>
       );
     case "afbeelding":
+      // Een advertentie helemaal, op zijn eigen verhouding, zoals in de chat.
+      if (blok.url && isAdvertentieBeeld(blok.url)) {
+        return (
+          <figure className="relative">
+            <div className="flex justify-center bg-muted p-3">
+              <AdvertentieFoto src={blok.url} alt={blok.alt ?? blok.wens} className={cn("h-auto w-auto max-w-full shadow-card", groot ? "max-h-[720px]" : "max-h-[520px]")} />
+            </div>
+            <VervangFoto doel={blok.id} wens={blok.wens} />
+            {blok.bijschrift && <figcaption className="mt-1.5 text-xs text-muted-foreground">{blok.bijschrift}</figcaption>}
+          </figure>
+        );
+      }
       return blok.url ? (
         <figure className="relative">
           <Foto src={blok.url} alt={blok.alt ?? blok.wens} positie={blok.positie} verhouding={groot ? "aspect-[3/2]" : "aspect-[16/9]"} doel={blok.id} />

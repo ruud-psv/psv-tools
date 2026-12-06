@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { AfbeeldingPlek, SleepbareFoto, VervangFoto, useAfbeeldingActies } from "@/components/stuk/afbeelding";
+import { AdvertentieFoto, AfbeeldingPlek, SleepbareFoto, VervangFoto, useAfbeeldingActies } from "@/components/stuk/afbeelding";
 import { Bron, Grafiek, StukWeergave } from "@/components/stuk/stuk-weergave";
-import { bronnenVan, type Blok, type StukInhoud } from "@/lib/stukken/model";
+import { bronnenVan, isAdvertentieBeeld, type Blok, type StukInhoud } from "@/lib/stukken/model";
 import { BEELD_LINKS, MET_FOTO, vlakVan, wachtOpFoto, type DeckSlide, type Foto } from "@/lib/stukken/deck";
 
 /**
@@ -187,6 +187,19 @@ function VlakGreep({ links, onVlak }: { links: number; onVlak: Bewerk["onVlak"] 
  */
 function Vlak({ links, foto, doel, leeg, grijs = "#F0F0F0", bewerk }: { links: number; foto?: Foto; doel: string; leeg: boolean; grijs?: string; bewerk?: Bewerk }) {
   const knoppen: CSSProperties = { left: Math.max(links + 180, BREED - 330), top: 24 };
+  // Een advertentie niet bijgesneden in de schuine vorm, maar helemaal, op het grijze vlak.
+  if (foto?.url && isAdvertentieBeeld(foto.url)) {
+    return (
+      <>
+        <div className="absolute top-0 h-full overflow-hidden" style={{ left: links, width: BREED - links, clipPath: VORM, background: grijs }} />
+        <div className="absolute flex items-center justify-center" style={{ left: links + 150, right: 48, top: 72, bottom: 48 }}>
+          <AdvertentieFoto src={foto.url} alt={foto.alt ?? foto.wens ?? ""} className="max-h-full max-w-full shadow-card" />
+        </div>
+        <VervangFoto doel={doel} wens={foto.wens} className="!right-auto" style={knoppen} />
+        {bewerk && <VlakGreep links={links} onVlak={bewerk.onVlak} />}
+      </>
+    );
+  }
   return (
     <>
       <div className="absolute top-0 h-full overflow-hidden" style={{ left: links, width: BREED - links, clipPath: VORM, background: foto?.url ? undefined : grijs }}>
@@ -343,7 +356,14 @@ export function SlideInhoud({
     case "foto":
       return (
         <div className="relative h-full overflow-hidden bg-black">
-          {slide.foto?.url ? (
+          {slide.foto?.url && isAdvertentieBeeld(slide.foto.url) ? (
+            <>
+              <div className="absolute flex items-center justify-center" style={{ inset: 40 }}>
+                <AdvertentieFoto src={slide.foto.url} alt={slide.foto.alt ?? slide.foto.wens ?? ""} className="max-h-full max-w-full" />
+              </div>
+              <VervangFoto doel={doel} wens={slide.foto.wens} className="right-[24px] top-[24px]" />
+            </>
+          ) : slide.foto?.url ? (
             <>
               <SleepbareFoto src={slide.foto.url} alt={slide.foto.alt ?? slide.foto.wens ?? ""} positie={slide.foto.positie} doel={doel} className="absolute inset-0 h-full w-full object-cover" />
               <VervangFoto doel={doel} wens={slide.foto.wens} positie={slide.foto.positie} zoom className="right-[24px] top-[24px]" />
