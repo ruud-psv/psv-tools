@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Eye, ListOrdered } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BREED = 1920;
@@ -56,8 +56,8 @@ const BLOKKEN: Blok[] = [
  * De plaat op 1920 × 1080, geschaald zodat hij precies in de ruimte naast de
  * zijbalk past. Je loopt de blokken één voor één door met de pijltjes rechtsonder
  * of met de pijltoetsen (ook spatie en Page Up/Down, zoals een presenter); de
- * blokken die nog komen staan wazig en vaag in beeld. "Alles tonen" laat alles
- * meteen zien.
+ * blokken die nog komen staan wazig en vaag in beeld. Het oog laat alles meteen
+ * zien, en verbergt daarna weer alles op stap 1 na.
  */
 export function DemoPlaat() {
   const vak = useRef<HTMLDivElement>(null);
@@ -145,10 +145,11 @@ export function DemoPlaat() {
         <button
           type="button"
           onClick={() => setStap(alles ? 1 : totaal)}
-          className={cn(knop, "px-3 font-heading text-sm uppercase tracking-wide")}
+          aria-label={alles ? "Weer verbergen, op stap 1 na" : "Alles tonen"}
+          title={alles ? "Weer verbergen, op stap 1 na" : "Alles tonen"}
+          className={cn(knop, "w-11")}
         >
-          {alles ? <ListOrdered className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          {alles ? "Stap voor stap" : "Alles tonen"}
+          {alles ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
         </button>
         <span className="min-w-[3.5rem] text-center font-heading text-sm uppercase tracking-wide text-psv-gray-10" aria-live="polite">
           {stap} / {totaal}
