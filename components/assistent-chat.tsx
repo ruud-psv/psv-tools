@@ -7,7 +7,7 @@ import { StukPaneel } from "@/components/stuk/stuk-paneel";
 import { STUK_SOORT_LABEL, type Stuk, type StukSoort } from "@/lib/stukken/model";
 import { formatAnswer } from "@/components/chat-opmaak";
 import { cn } from "@/lib/utils";
-import { pakEersteVraag, SUGGESTIES } from "@/lib/assistent-start";
+import { pakEersteVraag } from "@/lib/assistent-start";
 import type { GesprekSamenvatting, GesprekStap } from "@/lib/kennisbank-gesprekken";
 import { leesCreatives, type AssistentCreative } from "@/lib/assistent/creative-tools";
 import { AssistentCreatives } from "@/components/assistent-creatives";
@@ -155,7 +155,7 @@ function Antwoord({ beurt, bezig, voorlezen }: { beurt: Beurt; bezig: boolean; v
   );
 }
 
-function LegeStaat({ onKies }: { onKies: (vraag: string) => void }) {
+function LegeStaat() {
   return (
     <div className="flex min-h-full animate-fade-up flex-col items-center justify-center px-4 py-10 text-center">
       <Sparkles className="mb-3 h-7 w-7 text-psv-red-primary" />
@@ -164,18 +164,6 @@ function LegeStaat({ onKies }: { onKies: (vraag: string) => void }) {
         Stel een vraag over de ticketverkoop, de FANdesk of een werkwijze uit de kennisbank. De assistent
         haalt de cijfers op uit PSV Tools en laat zien uit welke bron ze komen.
       </p>
-      <div className="mt-6 flex max-w-xl flex-wrap justify-center gap-2">
-        {SUGGESTIES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => onKies(s)}
-            className="rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-psv-red-primary hover:text-foreground"
-          >
-            {s}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -687,7 +675,7 @@ export function AssistentChat() {
               Gesprek openen…
             </div>
           ) : !heeftGesprek ? (
-            <LegeStaat onKies={stel} />
+            <LegeStaat />
           ) : (
             <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
               {beurten.map((b, i) =>

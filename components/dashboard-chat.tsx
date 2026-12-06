@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useRouter } from "next/navigation";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ASSISTENT_HREF, SUGGESTIES, zetEersteVraag } from "@/lib/assistent-start";
+import { ASSISTENT_HREF, zetEersteVraag } from "@/lib/assistent-start";
 
 /** Hoe lang de overgang naar de assistent duurt voordat de pagina wisselt. */
 const OVERGANG_MS = 320;
@@ -107,25 +107,6 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
           </div>
         </div>
       </form>
-
-      <div
-        className={cn(
-          "mx-auto mt-5 flex max-w-3xl flex-wrap justify-center gap-2 transition-opacity duration-150 motion-reduce:transition-none",
-          verstuurd && "opacity-0"
-        )}
-      >
-        {SUGGESTIES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => verstuur(s)}
-            disabled={verstuurd}
-            className="rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:border-psv-red-primary hover:text-foreground"
-          >
-            {s}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
