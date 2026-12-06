@@ -116,7 +116,7 @@ export function DemoPlaat() {
                 className={cn(
                   "flex min-w-0 flex-col gap-4 transition-[opacity,filter,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
                   b.toekomst ? "-mx-7 border-[3px] border-dashed border-psv-gray-10 px-7 pt-7" : "border-t-[3px] border-psv-black pt-7",
-                  zichtbaar ? "opacity-100 blur-0" : "translate-y-3 opacity-25 blur-[6px]",
+                  zichtbaar ? "opacity-100 blur-0" : "translate-y-3 opacity-20 blur-[18px]",
                   i === 0 && "animate-binnenkomen motion-reduce:animate-none"
                 )}
               >
