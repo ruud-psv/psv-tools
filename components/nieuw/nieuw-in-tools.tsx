@@ -23,7 +23,7 @@ export function NieuwInTools({ items }: { items: NieuwItem[] }) {
 
   return (
     <section aria-labelledby="nieuw-in-tools" className="mx-auto mt-14 max-w-3xl">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-4 flex animate-binnenkomen flex-wrap items-end justify-between gap-3 motion-reduce:animate-none" style={{ animationDelay: "300ms" }}>
         <div>
           <h2 id="nieuw-in-tools" className="font-heading text-2xl uppercase tracking-tight">
             Nieuw in Tools
@@ -56,9 +56,11 @@ export function NieuwInTools({ items }: { items: NieuwItem[] }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {getoond.map((item) => (
+        {getoond.map((item, i) => (
           <NieuwKaart
             key={item.id}
+            className="animate-binnenkomen motion-reduce:animate-none"
+            style={{ animationDelay: `${420 + i * 110}ms` }}
             item={item}
             isNieuw={nieuweIds.has(item.id)}
             onOpen={() => markeerGezien([item.id])}

@@ -60,7 +60,7 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
 
   return (
     <div className="w-full">
-      <header className={cn("mb-8 text-center", weg, verstuurd && "-translate-y-4 opacity-0")}>
+      <header className={cn("mb-8 text-center animate-binnenkomen motion-reduce:animate-none", weg, verstuurd && "-translate-y-4 opacity-0")}>
         <h1 className="font-heading text-4xl uppercase tracking-tight sm:text-5xl">
           {greeting}
           {firstName && (
@@ -74,8 +74,9 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
 
       <form
         onSubmit={onSubmit}
+        style={{ animationDelay: "120ms" }}
         className={cn(
-          "relative z-10 mx-auto max-w-3xl transition-all duration-300 ease-in motion-reduce:transition-none",
+          "relative z-10 mx-auto max-w-3xl animate-binnenkomen motion-reduce:animate-none transition-all duration-300 ease-in motion-reduce:transition-none",
           verstuurd && "translate-y-[25vh] opacity-0"
         )}
       >

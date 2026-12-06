@@ -128,11 +128,19 @@ const config: Config = {
           from: { opacity: "0", transform: "translateY(12px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
+        /* Binnenkomen van de pagina: van iets lager en wazig naar scherp. */
+        binnenkomen: {
+          from: { opacity: "0", transform: "translateY(16px)", filter: "blur(6px)" },
+          to: { opacity: "1", transform: "translateY(0)", filter: "blur(0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "fade-up": "fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both",
+        // `backwards`: alleen de beginstand vasthouden tijdens de vertraging, zodat
+        // de eigen transform van het element (zoals bij versturen) daarna weer werkt.
+        binnenkomen: "binnenkomen 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards",
       },
     },
   },

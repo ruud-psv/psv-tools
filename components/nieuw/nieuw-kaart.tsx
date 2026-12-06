@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { datumTekst, SOORT_LABEL, type NieuwItem } from "@/lib/nieuw";
@@ -9,15 +10,18 @@ export function NieuwKaart({
   isNieuw,
   onOpen,
   className,
+  style,
 }: {
   item: NieuwItem;
   /** Nog niet gezien: krijgt een rode stip. */
   isNieuw: boolean;
   onOpen?: () => void;
   className?: string;
+  style?: CSSProperties;
 }) {
   return (
     <article
+      style={style}
       className={cn(
         "relative flex h-full flex-col gap-2 rounded-lg border border-border bg-card p-5 text-left shadow-sm",
         className
