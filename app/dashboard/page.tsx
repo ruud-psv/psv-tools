@@ -31,7 +31,7 @@ export default async function DashboardPage({
   const nieuw = nieuwVoor(pages);
 
   return (
-    <div className="flex min-h-full flex-col p-4 sm:p-6 lg:p-8">
+    <div className="flex min-h-full flex-col bg-psv-offWhite p-4 sm:p-6 lg:p-8">
       {/* my-auto in plaats van justify-center: centreert verticaal zolang er
           ruimte over is, maar knipt de bovenkant niet af zodra de inhoud op
           een klein scherm toch langer wordt dan het venster. */}
