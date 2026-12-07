@@ -49,7 +49,10 @@ export interface BriefVelden {
   gevonden: boolean;
   doelgroep: string;
   optIn: string;
+  /** De eerste link achter "Link / URL CTA" of "Links". */
   ctaLink: string;
+  /** Alle links daar, op volgorde: knoppen zonder eigen link krijgen ze in die volgorde. */
+  ctaLinks: string[];
   dynamisch: { keuze: "ja" | "nee" | "onbekend"; velden: string[] };
   onderwerp: string;
   snippet: string;
@@ -154,19 +157,25 @@ export interface TaakInvoer {
 
 type Sleutel = "doelgroep" | "optIn" | "cta" | "dynamisch" | "onderwerp" | "snippet" | "copy" | "footer" | "header" | "negeer";
 
-/** Het begin van de brief voor Digital, in de sjablonen die in gebruik zijn. */
-const BRIEF_BEGIN = /content brief|briefing digital/i;
+/**
+ * Het begin van de brief voor Digital, in de sjablonen die in gebruik zijn:
+ * "Content brief", "Briefing Digital", en "Briefing MI" (FANclub en Phoxy
+ * Club, met de copy verderop onder "Briefing voor copy").
+ */
+const BRIEF_BEGIN = /content brief|briefing digital|briefing mi\b/i;
 
 /**
- * "bd" is de brief voor Brand & Design ("🖼️ CREATIVE BRIEF" of "🖼️ Briefing
- * B&D"): die heeft ook een kopje Copy (de tekst op de header) en hoort niet
- * in de mail. Een sjabloon met daarna nog "Briefing voor copy" gaat daar
- * weer verder ("hervat").
+ * "bd" is een stuk dat niet in de mail hoort: de brief voor Brand & Design
+ * ("🖼️ CREATIVE BRIEF" of "🖼️ Briefing B&D", met een eigen kopje Copy voor
+ * de tekst op de header), en in "Briefing MI" de stukken "Voor marketeer" en
+ * "Briefing Typeform". Een sjabloon met daarna nog "Briefing voor copy" gaat
+ * daar weer verder ("hervat").
  */
 function labelVan(regel: string): Sleutel | "bd" | "hervat" | null {
   const r = zonderOpmaak(regel).trim().toLowerCase();
   if (!r) return null;
   if (r.includes("creative brief") || r.includes("briefing b&d")) return "bd";
+  if (r.includes("voor marketeer") || r.includes("briefing typeform")) return "bd";
   if (r.includes("briefing voor copy")) return "hervat";
   if (r.startsWith("datum verzending") || r.startsWith("datum preview") || r.startsWith("is deze datum flexibel")) return "negeer";
   if (r === "doelgroepen" || r === "doelgroep") return "doelgroep";
@@ -185,6 +194,8 @@ function labelVan(regel: string): Sleutel | "bd" | "hervat" | null {
 }
 
 const SCHEIDING = /^\s*-{5,}\s*$/;
+/** "Zie hieronder" bij Copy in de tabel van "Briefing MI": de copy staat verderop. */
+const VERWIJZING = /^\s*zie\s+(hier)?(onder|beneden)\b/i;
 
 function schoneRegels(regels: string[]): string {
   return regels
@@ -254,7 +265,7 @@ export function leesBrief(notes: string): BriefVelden {
     }
     if (!huidig || huidig === "negeer") continue;
     const plat = zonderOpmaak(regel);
-    if (SCHEIDING.test(plat) || /^\s*controleer vóór/i.test(plat)) continue;
+    if (SCHEIDING.test(plat) || VERWIJZING.test(plat) || /^\s*controleer vóór/i.test(plat)) continue;
     delen[huidig]!.push(huidig === "copy" ? regel : plat);
   }
 
@@ -263,11 +274,13 @@ export function leesBrief(notes: string): BriefVelden {
   while (copyRegels.length && leeg(copyRegels[0])) copyRegels.shift();
   while (copyRegels.length && leeg(copyRegels[copyRegels.length - 1])) copyRegels.pop();
 
+  const ctaLinks = alleLinks(schoneRegels(delen.cta ?? []));
   return {
     gevonden: start >= 0,
     doelgroep: schoneRegels(delen.doelgroep ?? []),
     optIn: schoneRegels(delen.optIn ?? []),
-    ctaLink: eersteLink(schoneRegels(delen.cta ?? [])) ?? "",
+    ctaLink: ctaLinks[0] ?? "",
+    ctaLinks,
     dynamisch: leesDynamisch(schoneRegels(delen.dynamisch ?? [])),
     onderwerp: schoneRegels(delen.onderwerp ?? []).replace(/\n/g, " "),
     snippet: schoneRegels(delen.snippet ?? []).replace(/\n/g, " "),
@@ -280,11 +293,17 @@ export function leesBrief(notes: string): BriefVelden {
 /** Een adres zonder http(s) en www, zoals "psv.nl/pokemongo". */
 const KAAL_ADRES = /\b(?:[a-z0-9-]+\.)+(?:nl|com|eu|org|net|be|de|tv|app)\b(?:\/[^\s<>"]*)?/i;
 
-function eersteLink(tekst: string): string | undefined {
-  const m = tekst.match(/(?:https?:\/\/|www\.)[^\s<>"]+/i);
-  if (m) return m[0].replace(/[.,;)]+$/, "");
-  const kaal = tekst.match(KAAL_ADRES);
-  return kaal ? `https://${kaal[0].replace(/[.,;)]+$/, "")}` : undefined;
+/** De links in een tekst, op volgorde; een adres zonder http(s) krijgt https://. Geen e-mailadressen. */
+function alleLinks(tekst: string): string[] {
+  const patroon = new RegExp(String.raw`(?:https?:\/\/|www\.)[^\s<>"]+|${KAAL_ADRES.source}`, "gi");
+  const uit: string[] = [];
+  for (const m of tekst.matchAll(patroon)) {
+    if (tekst[m.index - 1] === "@") continue;
+    const url = m[0].replace(/[.,;)]+$/, "");
+    const adres = /^(https?:\/\/|www\.)/i.test(url) ? url : `https://${url}`;
+    if (!uit.includes(adres)) uit.push(adres);
+  }
+  return uit;
 }
 
 /* ---------- Copy naar blokken ---------- */
@@ -303,6 +322,10 @@ const KNOP_BLOKHAKEN = /^\s*\[\s*([^[\]]{1,50}?)\s*\]\s*:?\s*(\S+)?\s*$/;
 /** "(Knop: GO GO GO)", met de link op de regel eronder ("Link: psv.nl/…") of achter "Link / URL CTA". */
 const KNOP_LOS = /^\s*\(?\s*(?:button|knop|cta)\s*:\s*([^():]{1,50}?)\s*\)?\s*$/i;
 const KNOP_LINK = /^\s*\(?\s*(?:link|url)\s*:\s*(\S+?)\s*\)?\s*$/i;
+/** "Scoor tickets Atlético Madrid! https://…", "SHOP NU → psv.nl/…": tekst met een uitroepteken, pijl of in hoofdletters, en een link erachter. */
+const KNOP_ZONDER_DUBBELE_PUNT = /^\s*([^:]{2,50}?)\s*(!|→|»|>)?\s+(\S+)\s*$/;
+/** "Bestel hier je tickets!:" zonder link erachter: een knop met de link achter "Link / URL CTA". */
+const KNOP_UITROEP_LEEG = /^\s*([^:]{2,50}?!)\s*:\s*$/;
 /** Tussen haken, maar geen knop: een plek voor een beeld of een veld. */
 const GEEN_KNOP = /^(foto|afbeelding|beeld|image|video|gif|voornaam|achternaam|naam)$/i;
 
@@ -370,7 +393,7 @@ function schoonAdres(url: string): string {
 
 interface Knop {
   label: string;
-  /** Leeg als de brief geen link geeft en er ook geen "Link / URL CTA" is. */
+  /** Leeg als de knop geen eigen link heeft: dan krijgt hij er een van "Link / URL CTA". */
   url: string;
   /** Hoeveel regels de knop beslaat ("(Knop: …)" met "Link: …" eronder: twee). */
   regels: number;
@@ -383,11 +406,14 @@ interface Knop {
  * - "Button: LABEL: url", "Knop: LABEL: url" of "LABEL: url";
  * - "<LABEL: > url";
  * - "[LABEL]", met of zonder link erachter;
- * - "(Knop: LABEL)", met "Link: url" op de regel eronder.
+ * - "(Knop: LABEL)", met "Link: url" op de regel eronder;
+ * - "LABEL! url", "LABEL → url" of "LABEL IN HOOFDLETTERS url";
+ * - "LABEL!:" zonder link.
  *
- * Zonder eigen link krijgt de knop de link achter "Link / URL CTA".
+ * Zonder eigen link is `url` leeg; `copyNaarBlokken` zet er dan een link van
+ * "Link / URL CTA" onder.
  */
-function knopIn(regels: string[], i: number, ctaLink: string): Knop | null {
+function knopIn(regels: string[], i: number): Knop | null {
   const regel = regels[i];
   const zonderVet = regel.replace(/[-]/g, "").trim();
 
@@ -403,21 +429,31 @@ function knopIn(regels: string[], i: number, ctaLink: string): Knop | null {
   const metAdres = plat.match(KNOP);
   if (metAdres) return { label: metAdres[1], url: schoonAdres(metAdres[2]), regels: 1 };
 
+  const zonderPunt = plat.match(KNOP_ZONDER_DUBBELE_PUNT);
+  if (zonderPunt && isAdres(zonderPunt[3])) {
+    const [, tekst, teken] = zonderPunt;
+    const hoofdletters = /\p{Lu}/u.test(tekst) && tekst === tekst.toUpperCase();
+    if (teken || hoofdletters) return { label: teken === "!" ? `${tekst}!` : tekst, url: schoonAdres(zonderPunt[3]), regels: 1 };
+  }
+
+  const uitroep = plat.match(KNOP_UITROEP_LEEG);
+  if (uitroep) return { label: uitroep[1], url: "", regels: 1 };
+
   const haken = plat.match(KNOP_HAKEN);
   if (haken && (haken[2] || haken[3]) && (!haken[3] || isAdres(haken[3]))) {
-    return { label: haken[1], url: haken[3] ? schoonAdres(haken[3]) : ctaLink, regels: 1 };
+    return { label: haken[1], url: haken[3] ? schoonAdres(haken[3]) : "", regels: 1 };
   }
 
   const blokhaken = plat.match(KNOP_BLOKHAKEN);
   if (blokhaken && !GEEN_KNOP.test(blokhaken[1].trim()) && (!blokhaken[2] || isAdres(blokhaken[2]))) {
-    return { label: blokhaken[1], url: blokhaken[2] ? schoonAdres(blokhaken[2]) : ctaLink, regels: 1 };
+    return { label: blokhaken[1], url: blokhaken[2] ? schoonAdres(blokhaken[2]) : "", regels: 1 };
   }
 
   const los = plat.match(KNOP_LOS);
   if (los) {
     const volgende = regels[i + 1] !== undefined ? zonderOpmaak(regels[i + 1]).match(KNOP_LINK) : null;
     if (volgende && isAdres(volgende[1])) return { label: los[1], url: schoonAdres(volgende[1]), regels: 2 };
-    return { label: los[1], url: ctaLink, regels: 1 };
+    return { label: los[1], url: "", regels: 1 };
   }
   return null;
 }
@@ -425,7 +461,7 @@ function knopIn(regels: string[], i: number, ctaLink: string): Knop | null {
 function isTitel(alinea: string[]): boolean {
   if (alinea.length < 2) return false;
   const t = leesbareTekst(alinea[0]).trim();
-  return t.length <= 60 && !/[.!?:;,]$/.test(t) && !knopIn(alinea, 0, "") && !DYNAMISCH.test(t) && !isOpsomming(alinea[0]);
+  return t.length <= 60 && !/[.!?:;,]$/.test(t) && !knopIn(alinea, 0) && !DYNAMISCH.test(t) && !isOpsomming(alinea[0]);
 }
 
 /** Eén regel als HTML: tekst ge-escaped, opmaak-tekens als <b>, <i> en <a> (kleur en tracking zet de Mail Builder). */
@@ -471,17 +507,23 @@ export interface CopyUitkomst {
   teControlerenVelden: string[];
   /** Knoppen zonder link (geen link in de copy en geen "Link / URL CTA"). */
   knoppenZonderLink: string[];
+  /** Knoppen zonder eigen link die een link van "Link / URL CTA" kregen, als daar meer dan één stond. */
+  knoppenOpVolgorde: { label: string; url: string; n: number }[];
   /** De copy zonder knoppen en dynamische velden: daarin zoekt de controle naar placeholders. */
   tekst: string;
 }
 
 /**
  * Zet de copy om in aanhef, blokken en afsluiting voor het kaartverkoop-template.
- * `ctaLink` (uit "Link / URL CTA") gaat onder een knop zonder eigen link.
+ * De link(s) uit "Link / URL CTA" gaan onder knoppen zonder eigen link: de
+ * eerste knop de eerste link, de tweede de tweede, en zo verder; zijn er meer
+ * knoppen dan links, dan de eerste link.
  */
-export function copyNaarBlokken(copy: string, ctaLink = ""): CopyUitkomst {
+export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []): CopyUitkomst {
+  const links = (Array.isArray(ctaLinks) ? ctaLinks : [ctaLinks]).filter(Boolean);
+  let zonderLink = 0;
   const delen = alineas(copy);
-  const uit: CopyUitkomst = { blocks: [], onbekendeVelden: [], teControlerenVelden: [], knoppenZonderLink: [], tekst: "" };
+  const uit: CopyUitkomst = { blocks: [], onbekendeVelden: [], teControlerenVelden: [], knoppenZonderLink: [], knoppenOpVolgorde: [], tekst: "" };
   const tekstRegels: string[] = [];
 
   // De aanhef: een alinea van één regel, of de eerste regel als die op een komma eindigt ("Hoi [voornaam],").
@@ -529,12 +571,18 @@ export function copyNaarBlokken(copy: string, ctaLink = ""): CopyUitkomst {
     }
     blok.content = blok.content ? `${blok.content}<br><br>${html}` : html;
   };
-  const zetKnop = (label: string, url: string) => {
+  const zetKnop = (label: string, eigenUrl: string) => {
     if (!blok || blok.heeftCta) {
       sluit();
       blok = nieuw();
     }
-    const tekst = label.trim().replace(/^[<[(]+|[>\]):\s]+$/g, "").trim().toUpperCase();
+    const tekst = label.trim().replace(/^[<[(]+|[>\]):\s]+$/g, "").replace(/\s+!/g, "!").trim().toUpperCase();
+    let url = eigenUrl;
+    if (!url && links.length) {
+      url = links[zonderLink] ?? links[0];
+      if (links.length > 1) uit.knoppenOpVolgorde.push({ label: tekst, url, n: links.indexOf(url) + 1 });
+      zonderLink++;
+    }
     blok.heeftCta = true;
     blok.ctaLabel = escapeHtml(tekst);
     blok.ctaUrl = url;
@@ -574,7 +622,7 @@ export function copyNaarBlokken(copy: string, ctaLink = ""): CopyUitkomst {
       tekst = [];
     };
     for (let i = 0; i < regels.length; i++) {
-      const knop = knopIn(regels, i, ctaLink);
+      const knop = knopIn(regels, i);
       const dyn = zonderOpmaak(regels[i]).match(DYNAMISCH);
       if (knop) {
         spoel();
@@ -927,6 +975,10 @@ function bouwOpzet(
 /** Nog in te vullen: "<datum>", "{NAAM}", "XX maart", en "(naam)" of "[voornaam]" buiten de aanhef. */
 const PLACEHOLDER = /<\s*[A-Za-z][A-Za-z _-]{2,40}\s*>|\{(?!VOORNAAM\})[A-Z][A-Z _-]{2,40}\}|\bX{2,}\b|[([]\s*(?:[Vv]oor)?[Nn]aam\s*[)\]]/g;
 const ONDERWERP_MOBIEL = 50;
+/** De voornaam als plek in de tekst: "<voornaam>", "(naam)", "[voornaam]". */
+const VOORNAAM_PLEK = /^[<([{]\s*(?:voor)?naam\s*[>)\]}]$/i;
+/** Het lid- of relatienummer als plek in de footer: dat zet het template er al onder. */
+const NUMMER_PLEK = /<\s*(?:lid|relatie|member)s?nummer\s*>/i;
 
 /**
  * Zet een taak met content brief om in een opzet voor de Mail Builder, met de
@@ -978,10 +1030,25 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
   }
 
   if (/\{NAAM OPT-IN\}/i.test(velden.footer)) nodig('Footer: "{NAAM OPT-IN}" is nog niet ingevuld.');
+  // "Jouw lidnummer is <lidnummer>." in de footer: het template zet het relatienummer er al onder.
+  const footer = velden.footer
+    .split(/(?<=[.!?])\s+/)
+    .filter((zin) => !NUMMER_PLEK.test(zin))
+    .join(" ")
+    .trim();
+  if (footer !== velden.footer) letOp("Footer: de zin met het lidnummer is weggelaten; het template zet het relatienummer al onder de mail.");
 
-  const copy = copyNaarBlokken(velden.copy, velden.ctaLink);
+  const copy = copyNaarBlokken(velden.copy, velden.ctaLinks);
 
-  const placeholders = [...new Set([...`${velden.onderwerp}\n${velden.snippet}\n${copy.tekst}`.matchAll(PLACEHOLDER)].map((m) => m[0]))];
+  // De voornaam in onderwerp of snippet zet PSV Tools niet om; de rest is nog in te vullen.
+  const voorvertoning = [...new Set([...`${velden.onderwerp}\n${velden.snippet}`.matchAll(PLACEHOLDER)].map((m) => m[0]))];
+  const voornaamBoven = voorvertoning.filter((p) => VOORNAAM_PLEK.test(p));
+  if (voornaamBoven.length) {
+    letOp(`De voornaam in het onderwerp of de snippet (${voornaamBoven.join(", ")}) zet PSV Tools niet om. Maak die in Maileon persoonlijk, of haal hem weg.`);
+  }
+  const placeholders = [
+    ...new Set([...voorvertoning.filter((p) => !VOORNAAM_PLEK.test(p)), ...[...copy.tekst.matchAll(PLACEHOLDER)].map((m) => m[0])]),
+  ];
   if (placeholders.length) nodig(`Nog in te vullen: ${placeholders.join(", ")}.`);
 
   // Een header als bijlage (header.jpg) haalt `zetBeelden` weg; deze melding gaat dan weg.
@@ -989,6 +1056,9 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
 
   for (const knop of copy.knoppenZonderLink) {
     nodig(`Knop "${knop}" heeft geen link. Zet de link achter "Link / URL CTA", of op de regel onder de knop ("Link: …").`);
+  }
+  for (const knop of copy.knoppenOpVolgorde) {
+    letOp(`Knop "${knop.label}" heeft link ${knop.n} uit "Links" gekregen (${knop.url}): de knoppen volgen de volgorde van de links. Klopt dat niet, zet de link dan onder de knop ("Link: …").`);
   }
   for (const veld of copy.onbekendeVelden) nodig(`Dynamisch veld "${veld}": de naam in Maileon is onbekend. Staat nu als [onbekend veld] in de mail.`);
   for (const veld of copy.teControlerenVelden) letOp(`Dynamisch veld "${veld}": controleer de naam in Maileon.`);
@@ -1019,7 +1089,7 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
       ...(copy.aanhef && { aanhefText: copy.aanhef }),
       heeftAfsluitRegel: Boolean(copy.afsluiting),
       afsluitRegel: copy.afsluiting ?? "",
-      ...(velden.footer && { disclaimerTekst: velden.footer }),
+      ...(footer && { disclaimerTekst: footer }),
     };
     opzet = bouwOpzet(keuze.template, basis, copy, velden.ctaLink, heroAlt, letOp, nodig);
   }

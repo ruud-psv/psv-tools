@@ -2,7 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { briefNaarMail, copyNaarBlokken, dmidVan, kiesTemplate, leesBrief, maakMailnaam, onderwerpUitTaaknaam } from "./brief";
-import { FANCLUB_MM, FLASH_SALE, KNVB_VITESSE, LOSSE_STOELTJES, LOSSE_STOELTJES_BORD, POKEMON_GO, REAL_MADRID, WINTERITEMS } from "./brief.fixtures";
+import {
+  FANCLUB_MM,
+  FLASH_SALE,
+  KNVB_VITESSE,
+  LOSSE_STOELTJES,
+  LOSSE_STOELTJES_BORD,
+  PHOXY_MINI_CLUB,
+  POKEMON_GO,
+  REAL_MADRID,
+  WINTERITEMS,
+  YOU_JUMP,
+} from "./brief.fixtures";
 import { mailUitOpzet } from "./mail";
 import { htmlNaarBrief, leesbareTekst, zonderOpmaak } from "./rijke-tekst";
 
@@ -294,8 +305,9 @@ test("briefNaarMail (opmaak): Pokémon GO, BRIEFING DIGITAL, aanhef op de eerste
   assert.equal(u.opzet!.blocks[0].ctaLabel, "GO GO GO");
   assert.equal(u.opzet!.blocks[0].ctaUrl, "https://psv.nl/pokemongo");
   assert.doesNotMatch(u.opzet!.blocks.map((b) => b.content).join(""), /Knop:|Link:/);
-  // Nog open in de brief: de naam in het onderwerp en de datum.
-  assert.ok(nodig(u).some((t) => t === "Nog in te vullen: (naam), XX."));
+  // Nog open in de brief: de datum. De naam in het onderwerp zet PSV Tools niet om: een "let op".
+  assert.ok(nodig(u).some((t) => t === "Nog in te vullen: XX."));
+  assert.ok(u.punten.some((p) => p.soort === "let-op" && /De voornaam in het onderwerp of de snippet \(\(naam\)\)/.test(p.tekst)));
   // "Briefing B&D" hoort niet bij de mail.
   assert.doesNotMatch(JSON.stringify(u.opzet), /Uniek Matchday Event|Ontdek de voordelen/);
 });
@@ -312,8 +324,58 @@ test("copyNaarBlokken: alle notaties voor een knop", () => {
   assert.deepEqual(knop("[SHOP NU]"), { label: "SHOP NU", url: "", zonder: ["SHOP NU"] });
   assert.deepEqual(knop("(Knop: GO GO GO)\nLink: psv.nl/go"), { label: "GO GO GO", url: "https://psv.nl/go", zonder: [] });
   assert.deepEqual(knop("\uE000\uE004https://psv.nl/b\uE005Scoor je ticket\uE006\uE001"), { label: "SCOOR JE TICKET", url: "https://psv.nl/b", zonder: [] });
-  // Een plek voor een beeld of een veld tussen haken is geen knop.
+  // Zonder dubbele punt: met een uitroepteken, een pijl of in hoofdletters, en een link erachter.
+  assert.deepEqual(knop("Scoor tickets Atlético Madrid ! https://psv.nl/a"), { label: "SCOOR TICKETS ATLÉTICO MADRID!", url: "https://psv.nl/a", zonder: [] });
+  assert.deepEqual(knop("Naar de shop → psv.nl/shop"), { label: "NAAR DE SHOP", url: "https://psv.nl/shop", zonder: [] });
+  assert.deepEqual(knop("SHOP NU https://psv.nl/a"), { label: "SHOP NU", url: "https://psv.nl/a", zonder: [] });
+  // "Bestel hier je tickets!:" zonder link: de link achter "Link / URL CTA".
+  assert.deepEqual(knop("Bestel hier je tickets!: ", "https://psv.nl/tickets"), { label: "BESTEL HIER JE TICKETS!", url: "https://psv.nl/tickets", zonder: [] });
+  // Een plek voor een beeld of een veld tussen haken is geen knop, en een gewone zin met een link ook niet.
   assert.equal(copyNaarBlokken("Tekst.\n[foto]").blocks[0].heeftCta, false);
+  assert.equal(copyNaarBlokken("Tekst.\nLees meer op https://psv.nl/a").blocks[0].heeftCta, false);
+  assert.equal(copyNaarBlokken("Tekst.\nLet op:").blocks[0].heeftCta, false);
+});
+
+test("copyNaarBlokken: knoppen zonder eigen link krijgen de links op volgorde", () => {
+  const c = copyNaarBlokken("Kom je?\n\nBUTTON: Ik ben erbij\nBUTTON: Ik kan helaas niet\nBUTTON: Meer info", ["https://psv.nl/ja", "https://psv.nl/nee"]);
+  assert.deepEqual(
+    c.blocks.filter((b) => b.heeftCta).map((b) => [b.ctaLabel, b.ctaUrl]),
+    [
+      ["IK BEN ERBIJ", "https://psv.nl/ja"],
+      ["IK KAN HELAAS NIET", "https://psv.nl/nee"],
+      ["MEER INFO", "https://psv.nl/ja"],
+    ]
+  );
+  assert.deepEqual(c.knoppenOpVolgorde.map((k) => k.n), [1, 2, 1]);
+  // Met één link geen melding over de volgorde.
+  assert.deepEqual(copyNaarBlokken("Kom je?\n\nBUTTON: Ja\nBUTTON: Nee", "https://psv.nl/a").knoppenOpVolgorde, []);
+});
+
+test("briefNaarMail (opmaak): Phoxy Mini Club in het sjabloon Briefing MI", () => {
+  const u = briefNaarMail(PHOXY_MINI_CLUB, { test: true, vandaag: VANDAAG });
+  assert.equal(u.velden.gevonden, true);
+  assert.equal(u.velden.doelgroep, "Phoxy Clubleden met geboortedatum tussen 1 juli 2023 en 30 juni 2024");
+  assert.deepEqual(u.velden.ctaLinks, ["https://psv.nl/miniclub", "https://psv.typeform.com/to/GMH1EVf6#firstname=xxxxx&lastname=xxxxx&email=xxxxx&age=xxxxx&relatienummer=xxxxx"]);
+  assert.equal(u.velden.onderwerp, "<voornaam>, meld je aan voor de Phoxy Mini Club");
+  // "Zie hieronder", "Voor marketeer" en "Briefing Typeform" horen niet bij de copy.
+  assert.match(u.velden.copy, /^Hoi <voornaam >,/);
+  assert.doesNotMatch(u.velden.copy, /Zie hieronder|marketeer|B&D/);
+  assert.deepEqual(nodig(u), []);
+  assert.equal(u.opzet!.template, "phoxy");
+  assert.equal(u.opzet!.aanhefText, "Hoi {VOORNAAM}");
+  assert.equal(u.opzet!.phoxyCtaUrl, "https://psv.nl/miniclub");
+  assert.equal(u.opzet!.blocks.find((b) => b.heeftCta)?.ctaLabel, "IK KAN HELAAS NIET");
+  const letOp = u.punten.filter((p) => p.soort === "let-op").map((p) => p.tekst).join("\n");
+  assert.match(letOp, /De voornaam in het onderwerp of de snippet \(<voornaam>\)/);
+  assert.match(letOp, /Knop "IK KAN HELAAS NIET" heeft link 2 uit "Links" gekregen/);
+});
+
+test("briefNaarMail (opmaak): You Jump, de zin met het lidnummer gaat uit de footer", () => {
+  const u = briefNaarMail({ ...YOU_JUMP, notes: `Template: Phoxy Club\n${YOU_JUMP.notes}` }, { test: true, vandaag: VANDAAG });
+  assert.deepEqual(nodig(u), []);
+  assert.equal(u.opzet!.disclaimerTekst, "Je ontvangt deze mail omdat je lid bent van de Phoxy Club. Het Phoxy Dagje Uit is onderdeel van je lidmaatschap.");
+  assert.ok(u.punten.some((p) => /de zin met het lidnummer is weggelaten/.test(p.tekst)));
+  assert.equal(u.opzet!.phoxyCtaUrl, "https://ticketshop.psv.nl/tickets/tours/phoxy-dagje-uit-bij-you-jump-26-27");
 });
 
 test("copyNaarBlokken: een link in de tekst blijft een link, met de tekst erbij", () => {

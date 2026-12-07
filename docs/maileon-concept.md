@@ -167,14 +167,17 @@ link bewaard (een knop als link met de knoptekst erop). Template en DMID komen
 uit de platte tekst (`notes`); de versie van de brief (`briefHash`) ook, zodat
 taken die de automaat al kent niet opnieuw een reactie krijgen.
 
-De brief begint bij "Content brief" of "Briefing Digital" en stopt bij
-"Creative brief" of "Briefing B&D" (de brief voor de vormgeving, met een
-eigen Copy en CTA).
+De brief begint bij "Content brief", "Briefing Digital" of "Briefing MI" (het
+sjabloon van FANclub en Phoxy Club) en stopt bij "Creative brief" of
+"Briefing B&D" (de brief voor de vormgeving, met een eigen Copy en CTA). In
+"Briefing MI" slaat PSV Tools "Voor marketeer" en "Briefing Typeform" over en
+leest verder vanaf "Briefing voor copy"; "Zie hieronder" bij Copy in de tabel
+telt niet mee.
 
 | In de brief | In de mail |
 |---|---|
 | Onderwerp, Snippet | Onderwerp en preview-tekst |
-| Link / URL CTA | Link van de header, en van een knop zonder eigen link |
+| Link / URL CTA (of Links) | Link van de header (de eerste link), en van knoppen zonder eigen link |
 | Footer | Regel "Je ontvangt deze e-mail omdat…" |
 | Copy: "Hi John,", "Hoi [voornaam]," (ook als eerste regel met tekst eronder) | Aanhef met `{VOORNAAM}` |
 | Copy: korte regel zonder punt, met tekst eronder | Blok met titel (om en om grijs en wit) |
@@ -194,11 +197,22 @@ Een knop mag op al deze manieren:
 - `<TEKST>: link`, `<TEKST:> link` of `[TEKST]` (zonder link: die achter
   "Link / URL CTA");
 - `(Knop: TEKST)` met `Link: …` op de regel eronder;
+- `TEKST! link`, `TEKST → link` of `TEKST IN HOOFDLETTERS link`;
+- `TEKST!:` zonder link;
 - een link als losse regel, met de knoptekst als tekst van de link.
 
-Heeft een knop geen link en de brief geen "Link / URL CTA", dan is dat
-"nodig". Nog open in de brief ("XX maart", `<datum>`, `{NAAM}`, "(naam)" of
-"[voornaam]" buiten de aanhef) is ook "nodig".
+Knoppen zonder eigen link krijgen de links achter "Link / URL CTA" of "Links"
+op volgorde: de eerste knop de eerste link, de tweede de tweede (zoals "Ik ben
+erbij" en "Ik kan helaas niet" met de aanmeld- en de afmeldlink). Staat daar
+meer dan één link, dan noemt een "let op" welke knop welke link kreeg. Heeft
+een knop geen link en de brief geen "Link / URL CTA", dan is dat "nodig".
+
+Nog open in de brief ("XX maart", `<datum>`, `{NAAM}`, "(naam)" of
+"[voornaam]" buiten de aanhef) is ook "nodig". De voornaam in het onderwerp
+of de snippet ("<voornaam>, meld je aan…") zet PSV Tools niet om: dat is een
+"let op", want de aanvrager bedoelt een persoonlijk onderwerp, en dat maak je
+in Maileon. Een zin met `<lidnummer>` in de footer valt weg (met een "let
+op"): het template zet het relatienummer al onder de mail.
 
 **Links uit een eerdere mail.** Aanvragers nemen links over uit het voorbeeld
 van een oude mail: kliktellers van Maileon (`https://newsletter.psv.nl/i/…`).
