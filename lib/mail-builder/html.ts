@@ -197,6 +197,16 @@ export function applySimulations(html: string, sims: Set<Simulation>): string {
 const MAILEON_CDN_HOST = "[[MAILING|PROTOCOL|http]]://[[ACCOUNT|MAILING-DOMAIN]]";
 const PREVIEW_CDN_HOST = "https://images.maileon-static.com";
 
+// Vrije tekst in een attribuut, zoals de alt-tekst van de header (vaak het onderwerp).
+// Een losse & of " maakt de HTML ongeldig; Maileon maakt dan bijvoorbeeld geen miniatuur.
+function attr(tekst: string | undefined): string {
+  return (tekst ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 // Een URL die zonder protocol wordt ingevuld ("psv.nl") werkt niet in de mail en
 // laat applyUtm stilletjes falen. Tokens, ankers, mailto en paden blijven met rust.
 // De verborgen preheader is de tekst die in de inbox naast het onderwerp staat.
@@ -765,7 +775,7 @@ function generatePrematchHTML(state: MailBuilderState, forExport = false): strin
 
   const imageRow = (src: string, alt: string, href: string, bg: string) => {
     if (!src) return "";
-    const img = `<img src="${src}" width="600" alt="${alt}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`;
+    const img = `<img src="${src}" width="600" alt="${attr(alt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`;
     return `
           <tr>
             <td bgcolor="${bg}" style="background-color:${bg};padding:0;">
@@ -863,7 +873,7 @@ function generatePrematchHTML(state: MailBuilderState, forExport = false): strin
           <!-- Footer image -->
           <tr>
             <td bgcolor="#000000" style="background-color:#000000;padding:0;">
-              <img src="${footerSrc}" width="600" alt="${state.prematchFooterAlt}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+              <img src="${footerSrc}" width="600" alt="${attr(state.prematchFooterAlt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
             </td>
           </tr>`,
   });
@@ -887,7 +897,7 @@ function generateKaartverkoopHTML(state: MailBuilderState, forExport = false): s
   const heroSrc = forExport && heroPreview.startsWith(PREVIEW_CDN_HOST)
     ? heroPreview.replace(PREVIEW_CDN_HOST, MAILEON_CDN_HOST)
     : heroPreview;
-  const heroImg = `<img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`;
+  const heroImg = `<img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`;
   const heroHref = link(state.heroLink);
   const heroRow = heroSrc ? `
           <tr>
@@ -1224,7 +1234,7 @@ function generatePsvPlayHTML(state: MailBuilderState, forExport = false): string
     const itemCtaHref = forExport ? `[[LINK|${utm(item.ctaUrl)}]]` : item.ctaUrl || "#";
     const imgCell = `<td width="300" valign="middle" style="width:300px;padding:0;">
               ${itemImgHref ? `<a href="${itemImgHref}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;">` : ""}
-              <img src="${itemImgSrc}" width="300" alt="${item.imageAlt}" style="display:block;width:100%;max-width:300px;height:auto;border:0;">
+              <img src="${itemImgSrc}" width="300" alt="${attr(item.imageAlt)}" style="display:block;width:100%;max-width:300px;height:auto;border:0;">
               ${itemImgHref ? "</a>" : ""}
             </td>`;
     const textCell = `<td width="300" valign="middle" style="width:300px;padding:20px;text-align:center;background-color:#000000;">
@@ -1323,7 +1333,7 @@ function generatePsvPlayHTML(state: MailBuilderState, forExport = false): string
           <tr>
             <td bgcolor="#000000" style="background-color:#000000;padding:0;">
               ${state.heroLink ? `<a href="${forExport ? `[[LINK|${utm(state.heroLink)}]]` : state.heroLink}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;">` : ""}
-              <img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+              <img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
               ${state.heroLink ? "</a>" : ""}
             </td>
           </tr>
@@ -1547,7 +1557,7 @@ function generatePsvBusinessHTML(state: MailBuilderState, forExport = false): st
           <!-- Hero image -->
           <tr>
             <td bgcolor="#000000" style="background-color:#000000;padding:0;">
-              <img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+              <img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
             </td>
           </tr>
 
@@ -1705,7 +1715,7 @@ function generateEnqueteHTML(state: MailBuilderState, forExport = false): string
   const secImageRow = (state.enqueteHeeftSecImage && enqueteSecImgSrc) ? `
           <tr>
             <td bgcolor="#ffffff" style="background-color:#ffffff;padding:0;">
-              <img src="${enqueteSecImgSrc}" width="600" alt="${state.enqueteSecImageAlt ?? ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+              <img src="${enqueteSecImgSrc}" width="600" alt="${attr(state.enqueteSecImageAlt ?? "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
             </td>
           </tr>` : "";
 
@@ -1749,7 +1759,7 @@ function generateEnqueteHTML(state: MailBuilderState, forExport = false): string
 
           <tr>
             <td bgcolor="#000000" style="background-color:#000000;padding:0;">
-              ${heroWrap.open}<img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">${heroWrap.close}
+              ${heroWrap.open}<img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">${heroWrap.close}
             </td>
           </tr>
 
@@ -1976,7 +1986,7 @@ function generateFcPsvHTML(state: MailBuilderState, forExport = false): string {
 
           <tr>
             <td bgcolor="#000000" style="background-color:#000000;padding:0;">
-              ${heroWrap.open}<img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">${heroWrap.close}
+              ${heroWrap.open}<img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">${heroWrap.close}
             </td>
           </tr>
 
@@ -2190,7 +2200,7 @@ function generatePhoxyHTML(state: MailBuilderState, forExport = false): string {
 
           <tr>
             <td bgcolor="#F1F1F1" style="background-color:#F1F1F1;padding:0;">
-              <img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
+              <img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">
             </td>
           </tr>
 
@@ -2507,7 +2517,7 @@ export function generateEmailHTML(state: MailBuilderState, forExport = false): s
           <!-- Hero image -->
           <tr>
             <td bgcolor="#000000" style="background-color:#000000;padding:0;">
-              ${heroWrap.open}<img src="${heroSrc}" width="600" alt="${state.heroAlt || ""}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">${heroWrap.close}
+              ${heroWrap.open}<img src="${heroSrc}" width="600" alt="${attr(state.heroAlt || "")}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">${heroWrap.close}
             </td>
           </tr>
 

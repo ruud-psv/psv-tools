@@ -96,6 +96,9 @@ test("leesVoorbeeld: JSON, CDATA, geëscapete XML en kale HTML", () => {
   assert.equal(leesVoorbeeld(HTML), HTML);
   assert.equal(leesVoorbeeld(""), null);
   assert.equal(leesVoorbeeld("{\"html\":\"\"}"), null);
+  assert.equal(leesVoorbeeld(JSON.stringify({ htmlError: true, html: HTML })), null);
+  assert.equal(leesVoorbeeld(JSON.stringify({ htmlAvailable: false, html: HTML })), null);
+  assert.equal(leesVoorbeeld(JSON.stringify({ subjectError: false, subject: "Test", htmlError: false, htmlAvailable: true, html: HTML })), HTML);
   assert.equal(leesVoorbeeld("<error>nee</error>"), null);
 });
 
@@ -189,7 +192,12 @@ test("client: het voorbeeld wordt zonder contact opgehaald", async () => {
   const { doeFetch, verzoeken } = nepFetch([{ status: 200, body: JSON.stringify({ html: HTML }) }]);
   assert.equal(await maileonConceptApi({ apiKey: "k" }, doeFetch).leesVoorbeeld(12), HTML);
   const [v] = verzoeken;
+  // POST met JSON: een GET op deze URL geeft in Maileon een 405.
+  assert.equal(v.methode, "POST");
   assert.equal(v.url.pathname, "/1.0/mailings/12/preview");
+  assert.match(v.headers["Content-Type"], /^application\/json/);
+  assert.equal(v.headers.Accept, "application/json");
+  assert.equal(v.body, "{}");
   assert.equal(v.url.searchParams.get("format"), "html");
   assert.equal(v.url.searchParams.has("email"), false);
   assert.equal(v.url.searchParams.has("external_id"), false);

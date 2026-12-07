@@ -52,7 +52,7 @@ blijft dan hetzelfde.
 | Onderwerp (bij bijwerken) | `POST /mailings/{id}/contents/subject` |
 | Preview-tekst | `POST /mailings/{id}/contents/previewtext` |
 | Controle vóór bijwerken | `GET /mailings/{id}/state` en `GET /mailings/{id}/contents/html` |
-| Voorbeeld | `GET /mailings/{id}/preview?format=html`, zonder contact |
+| Voorbeeld | `POST /mailings/{id}/preview?format=html`, body `{}` (JSON), zonder contact. Een GET geeft 405 |
 
 Image grabbing en link tracking staan uit: de export van de Mail Builder
 gebruikt al Maileon-tokens voor de beelden (`[[MAILING|PROTOCOL|http]]://…`)
@@ -357,10 +357,12 @@ bij de eerste keer op het volgende:
    (`<subject>`, `<previewtext>`). Geeft Maileon daar een fout op, dan staat
    die op de pagina; het nieuwe concept zelf (met onderwerp bij het aanmaken)
    werkt dan al wel.
-4. **Vorm van het voorbeeld.** De documentatie noemt een veld `html`.
-   `leesVoorbeeld` leest JSON, XML (CDATA of geëscapet) en kale HTML. Zegt de
-   pagina "uit de export", controleer dan in het serverlog wat Maileon
-   teruggaf.
+4. **Vorm van het voorbeeld.** Het voorbeeld is een `POST` met JSON; de
+   eerste versie deed een `GET` en kreeg een 405, waardoor elke voorbeeldlink
+   uit de export kwam. Maileon geeft JSON met `html`, `htmlError` en
+   `htmlAvailable`. `leesVoorbeeld` leest ook XML (CDATA of geëscapet) en kale
+   HTML. Zegt de pagina "uit de export", controleer dan in de API-monitor van
+   Maileon of in het serverlog wat Maileon teruggaf.
 5. **Dynamische velden.** De Mail Builder gebruikt `[[% contact 'VELD' '…']]`.
    `MEMBERNUMBERPRIOR` (relatienummer) en `FULLNAME` staan al in de footer van
    het template. Andere velden, zoals `BIRTHDAY`, eerst controleren in Maileon.

@@ -25,7 +25,9 @@ export { MAX_NAAM, NAAM_ADVIES, conceptNaam };
  * - `POST /mailings?name=…&subject=…` → 201, het ID als tekst
  * - `POST /mailings/{id}/contents/html` → 204, body `text/html`
  * - `POST /mailings/{id}/contents/subject` en `/contents/previewtext` → 204
- * - `GET /mailings/{id}/contents/html`, `/state` en `/preview?format=html`
+ * - `GET /mailings/{id}/contents/html` en `/state`
+ * - `POST /mailings/{id}/preview?format=html` → 200, JSON met `html` (body
+ *   `{}`; een GET geeft 405)
  *
  * Het voorbeeld wordt opgehaald zonder e-mailadres of contact-ID: Maileon
  * vult dan een algemeen contact in, zodat er geen persoonsgegevens in staan.
@@ -170,9 +172,9 @@ function ontsnap(xml: string): string {
 }
 
 /**
- * De HTML uit het antwoord op `GET /mailings/{id}/preview`. De documentatie
- * noemt een veld `html`; of dat JSON of XML is, hangt af van het account.
- * Daarom: JSON met `html`, XML met een CDATA-blok of geëscapete HTML, of
+ * De HTML uit het antwoord op `POST /mailings/{id}/preview`. Volgens de
+ * documentatie is dat JSON met `html` (en `htmlError`, `htmlAvailable`). Voor
+ * de zekerheid lezen we ook XML met een CDATA-blok of geëscapete HTML, en
  * gewoon de HTML zelf. `null` als er niets bruikbaars in staat.
  */
 export function leesVoorbeeld(tekst: string): string | null {
@@ -181,7 +183,8 @@ export function leesVoorbeeld(tekst: string): string | null {
 
   if (kaal.startsWith("{")) {
     try {
-      const json = JSON.parse(kaal) as { html?: unknown; preview?: { html?: unknown } };
+      const json = JSON.parse(kaal) as { html?: unknown; htmlError?: unknown; htmlAvailable?: unknown; preview?: { html?: unknown } };
+      if (json.htmlError === true || json.htmlAvailable === false) return null;
       const html = typeof json.html === "string" ? json.html : json.preview?.html;
       return typeof html === "string" && html.trim() ? html : null;
     } catch {
@@ -312,7 +315,15 @@ export function maileonConceptApi(
       return leesStatus(await vraag("GET", `/mailings/${id}/state`));
     },
     async leesVoorbeeld(id) {
-      return leesVoorbeeld(await vraag("GET", `/mailings/${id}/preview`, { params: { format: "html" } }));
+      // Een POST met JSON (een GET geeft 405). Zonder email of external_id vult
+      // Maileon een algemeen contact in; die geven we dus nooit mee.
+      const antwoord = await vraag("POST", `/mailings/${id}/preview`, {
+        params: { format: "html" },
+        body: "{}",
+        type: "application/json; charset=utf-8",
+        accept: "application/json",
+      });
+      return leesVoorbeeld(antwoord);
     },
   };
 }
