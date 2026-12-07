@@ -7,7 +7,7 @@ import { AsanaFout, TESTPROJECT, vanTestproject, type AsanaApi, type AsanaBijlag
 import { builderPunten } from "./mail";
 import { conceptReactie, foutReactie, wachtReactie } from "./reactie";
 import type { TaakStatus, TaakStatusOpslag } from "./automaat-opslag";
-import { briefHash, briefVoorTaak } from "./taak-brief";
+import { alleBijlagen, briefHash, briefVoorTaak } from "./taak-brief";
 
 /**
  * De automaat voor het Asana-testproject. Elke ronde (cron, elke 5 minuten):
@@ -84,10 +84,10 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
     // Buiten Nieuwe aanvraag alleen taken die de automaat al kent.
     if (!vorig && !inNieuw) continue;
 
-    // De bijlagen tellen mee: een nieuwe afbeelding (header.jpg) is ook een nieuwe versie.
+    // De bijlagen tellen mee (ook die van de subtaak Vormgeving): een nieuw ontwerp is ook een nieuwe versie.
     let bijlagen: AsanaBijlage[];
     try {
-      bijlagen = await asana.bijlagen(taak.gid);
+      bijlagen = await alleBijlagen(asana, taak.gid);
     } catch (err) {
       const melding = err instanceof Error ? err.message : String(err);
       console.error(`[asana/automaat] bijlagen van taak ${taak.gid}: ${melding}`);

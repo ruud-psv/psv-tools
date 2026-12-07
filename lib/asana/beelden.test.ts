@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { HEADER_LINK_PUNT, beeldenSleutel, plekVoorBijlage, zetBeelden } from "./beelden";
+import { HEADER_LINK_PUNT, beeldenSleutel, kiesHeader, plekVoorBijlage, zetBeelden } from "./beelden";
 import { briefNaarMail, type Punt } from "./brief";
 import type { AsanaApi, AsanaBijlage } from "./client";
 import { mailUitOpzet } from "./mail";
@@ -44,7 +44,13 @@ function nep() {
   return { asana, opslag, uploads };
 }
 
-const beeld = (gid: string, naam: string, host = "asana"): AsanaBijlage => ({ gid, naam, isAfbeelding: true, host });
+const beeld = (gid: string, naam: string, host = "asana", aangemaakt?: string): AsanaBijlage => ({
+  gid,
+  naam,
+  isAfbeelding: true,
+  host,
+  ...(aangemaakt && { aangemaakt }),
+});
 const letOp = (punten: Punt[]) => punten.filter((p) => p.soort === "let-op").map((p) => p.tekst).join("\n");
 
 test("zetBeelden: header en blokken bij Pre-match, op Bunny en in de mail", async () => {
@@ -103,12 +109,13 @@ test("zetBeelden: wat niet past of niet lukt, wordt een 'let op'", async () => {
     punten: u.punten,
   });
   const tekst = letOp(u.punten);
-  assert.match(tekst, /"5312 MAILING 01\.jpg" past niet in de naamgeving/);
+  // Er is een header.jpg (al lukt die niet): dan wordt een ander beeld niet vanzelf de header.
+  assert.doesNotMatch(tekst, /5312 MAILING 01/);
   assert.match(tekst, /alleen bij Pre-match/);
   assert.match(tekst, /alleen bij PSV Play/);
   assert.match(tekst, /staat niet in Asana zelf \(maar in gdrive\)/);
   assert.match(tekst, /"header\.png" kon niet worden geplaatst: De bijlage is groter dan 8 MB/);
-  assert.match(tekst, /Geen header als bijlage/);
+  assert.match(tekst, /Geen header gevonden/);
   assert.equal(uploads.length, 0);
   assert.equal(u.opzet!.heroPreviewUrl, undefined);
 });
@@ -128,6 +135,45 @@ test("zetBeelden: een header als bijlage haalt de melding over de header-link we
   await zetBeelden({ asana, opslag, taakGid: "1", bijlagen: [beeld("1", "header.jpg")], opzet: u.opzet, punten: u.punten });
   assert.ok(!u.punten.some((p) => p.tekst === HEADER_LINK_PUNT));
   assert.doesNotMatch(letOp(u.punten), /Geen header/);
+});
+
+test("kiesHeader: zonder header.jpg de nieuwste afbeelding, niet die uit de brief en geen ruwe foto", () => {
+  const ontwerpOud = beeld("1", "5312 MAILING 01.jpg", "asana", "2026-11-20T09:00:00.000Z");
+  const ontwerpNieuw = beeld("2", "5312 MAILING 01 v2.jpg", "asana", "2026-11-21T09:00:00.000Z");
+  const inBrief = beeld("3", "foto voor B&D.jpg", "asana", "2026-11-22T09:00:00.000Z");
+  const persfoto = beeld("4", "251120PZ0123.jpg", "asana", "2026-11-23T09:00:00.000Z");
+  const camera = beeld("5", "IMG_4821.JPG", "asana", "2026-11-23T09:00:00.000Z");
+  const drive = beeld("6", "ontwerp.jpg", "gdrive", "2026-11-24T09:00:00.000Z");
+  const blok = beeld("7", "blok-1.jpg", "asana", "2026-11-25T09:00:00.000Z");
+  const pdf: AsanaBijlage = { gid: "8", naam: "doelgroep.pdf", isAfbeelding: false, host: "asana", aangemaakt: "2026-11-26T09:00:00.000Z" };
+  const alle = [ontwerpOud, ontwerpNieuw, inBrief, persfoto, camera, drive, blok, pdf];
+  assert.equal(kiesHeader(alle, ["3"]), ontwerpNieuw);
+  assert.equal(kiesHeader(alle, []), inBrief);
+  assert.equal(kiesHeader([...alle, beeld("9", "header.jpg")], ["3"]), null);
+  assert.equal(kiesHeader([persfoto, camera, drive, blok]), null);
+});
+
+test("zetBeelden: zonder header.jpg wordt het ontwerp van B&D de header, met een 'let op'", async () => {
+  const taak = TESTTAKEN.find((t) => t.template === "kaartverkoop")!;
+  const u = briefNaarMail(taak, { test: true });
+  const { asana, opslag, uploads } = nep();
+  await zetBeelden({
+    asana,
+    opslag,
+    taakGid: "5",
+    bijlagen: [
+      beeld("1", "251120PZ0123.jpg", "asana", "2026-11-20T09:00:00.000Z"),
+      { ...beeld("2", "5312 MAILING 01.jpg", "asana", "2026-11-21T09:00:00.000Z"), bron: "vormgeving" },
+    ],
+    opzet: u.opzet,
+    punten: u.punten,
+    beeldenInBrief: ["1"],
+  });
+  assert.deepEqual(uploads.map((x) => x.pad), ["mail-builder/asana/5/2-5312 MAILING 01.jpg"]);
+  assert.equal(u.opzet!.heroPreviewUrl, "https://cdn.test/mail-builder/asana/5/2-5312 MAILING 01.jpg");
+  const tekst = letOp(u.punten);
+  assert.match(tekst, /Header: "5312 MAILING 01\.jpg", de nieuwste afbeelding bij de subtaak Vormgeving/);
+  assert.doesNotMatch(tekst, /Geen header|251120PZ0123/);
 });
 
 test("zetBeelden: zonder mail (geen opzet) geen upload", async () => {

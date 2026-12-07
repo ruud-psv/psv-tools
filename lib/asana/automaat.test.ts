@@ -26,6 +26,7 @@ function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
   const taken = new Map(begin.map((t) => [t.taak.gid, { ...t }]));
   const reacties: { gid: string; html: string }[] = [];
   const bijlagen = new Map<string, AsanaBijlage[]>();
+  const subtaken = new Map<string, { gid: string; naam: string }[]>();
   const uploads: string[] = [];
   const asana: AsanaApi = {
     async takenInProject() {
@@ -39,6 +40,9 @@ function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
     },
     async bijlagen(gid) {
       return bijlagen.get(gid) ?? [];
+    },
+    async subtaken(gid) {
+      return subtaken.get(gid) ?? [];
     },
     async downloadBijlage() {
       return { data: new ArrayBuffer(8), contentType: "image/jpeg" };
@@ -103,6 +107,9 @@ function opzet(begin: { taak: AsanaTaak; sectie: string }[]) {
     uploads,
     voegBijlageToe: (gid: string, bijlage: AsanaBijlage) => {
       bijlagen.set(gid, [...(bijlagen.get(gid) ?? []), bijlage]);
+    },
+    voegSubtaakToe: (gid: string, subtaak: { gid: string; naam: string }) => {
+      subtaken.set(gid, [...(subtaken.get(gid) ?? []), subtaak]);
     },
   };
 }
@@ -237,4 +244,21 @@ test("automaat: een header als bijlage geeft een nieuwe versie, met het beeld va
   assert.deepEqual(t.uploads, ["mail-builder/asana/1/77-Header.jpg"]);
   assert.match(t.concepten[1].html, /https:\/\/cdn\.test\/mail-builder\/asana\/1\/77-Header\.jpg/);
   assert.doesNotMatch(t.reacties.at(-1)!.html, /link naar een header/);
+});
+
+test("automaat: het ontwerp bij de subtaak Vormgeving Compleet wordt de header", async () => {
+  const t = opzet([{ taak: taak("1", { ...REAL_MADRID, notes: ZONDER_TUSSENVOEGSEL }), sectie: "s-nieuw" }]);
+  t.voegSubtaakToe("1", { gid: "s1", naam: "Teksten" });
+  t.voegSubtaakToe("1", { gid: "s2", naam: "Vormgeving Compleet" });
+  t.voegBijlageToe("s1", { gid: "80", naam: "concept.jpg", isAfbeelding: true, host: "asana", aangemaakt: "2026-11-21T09:00:00.000Z" });
+  await draaiRonde(t.deps);
+  assert.equal(t.concepten.length, 1);
+  assert.deepEqual(t.uploads, []);
+
+  // B&D levert het ontwerp op: een nieuwe versie, met dat beeld als header.
+  t.voegBijlageToe("s2", { gid: "81", naam: "5312 MAILING 01.jpg", isAfbeelding: true, host: "asana", aangemaakt: "2026-11-21T10:00:00.000Z" });
+  const verslag = await draaiRonde(t.deps);
+  assert.deepEqual(verslag.verwerkt.map((v) => v.actie), ["concept"]);
+  assert.deepEqual(t.uploads, ["mail-builder/asana/1/81-5312 MAILING 01.jpg"]);
+  assert.match(t.reacties.at(-1)!.html, /5312 MAILING 01\.jpg/);
 });

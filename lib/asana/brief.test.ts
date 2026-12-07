@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { briefNaarMail, copyNaarBlokken, dmidVan, kiesTemplate, leesBrief, maakMailnaam, onderwerpUitTaaknaam } from "./brief";
-import { KNVB_VITESSE, LOSSE_STOELTJES, REAL_MADRID, WINTERITEMS } from "./brief.fixtures";
+import { FANCLUB_MM, FLASH_SALE, KNVB_VITESSE, LOSSE_STOELTJES, LOSSE_STOELTJES_BORD, POKEMON_GO, REAL_MADRID, WINTERITEMS } from "./brief.fixtures";
+import { mailUitOpzet } from "./mail";
+import { htmlNaarBrief, leesbareTekst, zonderOpmaak } from "./rijke-tekst";
 
 const VANDAAG = "2026-11-20";
 
@@ -89,11 +91,11 @@ test("copyNaarBlokken: Real Madrid", () => {
   assert.deepEqual(c.teControlerenVelden, ["geboortedatum"]);
 });
 
-test("copyNaarBlokken: KNVB, knop zonder 'Button:' en placeholders geëscapet", () => {
+test("copyNaarBlokken: KNVB, knop zonder 'Button:', placeholders geëscapet en de slotzin als afsluiting", () => {
   const c = copyNaarBlokken(leesBrief(KNVB_VITESSE.notes).copy);
   assert.equal(c.aanhef, "Hi");
-  assert.equal(c.blocks.length, 3);
-  const [een, twee, drie] = c.blocks;
+  assert.equal(c.blocks.length, 2);
+  const [een, twee] = c.blocks;
   assert.equal(een.ctaLabel, "BESTEL TICKETS!");
   assert.equal(een.ctaUrl, "www.psv.nl/groepsactie-vitesse");
   assert.match(een.content, /&lt;KORTINGSCODE&gt;/);
@@ -101,9 +103,8 @@ test("copyNaarBlokken: KNVB, knop zonder 'Button:' en placeholders geëscapet", 
   assert.equal(twee.ctaLabel, "ALLE INFORMATIE");
   assert.match(twee.content, /^Belangrijk!/);
   assert.match(twee.content, /&lt;kortingscode&gt;/);
-  assert.equal(drie.content, "Hopelijk tot ziens bij PSV - Vitesse!");
-  assert.equal(drie.heeftCta, false);
-  assert.equal(c.afsluiting, undefined);
+  // De slotzin als laatste alinea is de afsluitregel.
+  assert.equal(c.afsluiting, "Hopelijk tot ziens bij PSV - Vitesse!");
 });
 
 /* ---------- Naam en DMID ---------- */
@@ -219,4 +220,111 @@ test("briefNaarMail: losse stoeltjes wordt Kaartverkoop, zonder punten onder nod
 test("briefNaarMail: verzenddatum in het verleden", () => {
   const u = briefNaarMail({ ...REAL_MADRID, dueOn: "2026-11-18" }, { test: true, vandaag: VANDAAG });
   assert.match(soorten(u.punten, "let-op").join("\n"), /in het verleden/);
+});
+
+/* ---------- Briefings met opmaak (html_notes) ---------- */
+
+/** Briefings uit het bord hebben (nog) geen regel "Template: …". */
+const kaartverkoop = <T extends { notes: string }>(taak: T): T => ({ ...taak, notes: `Template: PSV Kaartverkoop\n${taak.notes}` });
+const nodig = (u: { punten: { soort: string; tekst: string }[] }) => u.punten.filter((p) => p.soort === "nodig").map((p) => p.tekst);
+
+test("htmlNaarBrief: tabel, vet, cursief, doorgestreept, links en beelden", () => {
+  const { tekst, beeldenInTekst } = htmlNaarBrief(
+    '<body><table><tr><td>Dynamic content?</td><td><s>Ja /</s> Nee</td></tr></table><strong>Copy</strong>\n' +
+      'Shop met <strong>25% korting</strong> en <em>snel</em>.\n<a href="https://x.nl/a">BESTEL NU</a>\n' +
+      '<a href="https://app.asana.com/0/1/2" data-asana-type="project">PRODUCTIE</a> &amp; meer\n' +
+      '<img src="https://asanausercontent.com/…" data-asana-gid="77" data-asana-type="attachment" alt="foto.jpg" /></body>'
+  );
+  const regels = tekst.split("\n");
+  assert.ok(regels.includes("Dynamic content?"));
+  assert.ok(regels.some((r) => r.trim() === "Nee"));
+  assert.ok(regels.includes("\uE000Copy\uE001"), "vet blijft gemarkeerd");
+  assert.equal(leesbareTekst(regels.find((r) => r.startsWith("Shop"))!), "Shop met 25% korting en snel.");
+  assert.equal(leesbareTekst(regels.find((r) => r.includes("BESTEL"))!), "BESTEL NU");
+  assert.equal(zonderOpmaak(regels.find((r) => r.includes("BESTEL"))!), "BESTEL NU https://x.nl/a");
+  assert.ok(regels.includes("PRODUCTIE & meer"));
+  assert.deepEqual(beeldenInTekst, ["77"]);
+});
+
+test("briefNaarMail (opmaak): losse stoeltjes, de knop met de tekst van de link en de slotzin als afsluiting", () => {
+  const u = briefNaarMail(kaartverkoop(LOSSE_STOELTJES_BORD), { test: true, vandaag: VANDAAG });
+  assert.deepEqual(nodig(u), []);
+  assert.equal(u.velden.dynamisch.keuze, "nee");
+  assert.equal(u.opzet!.aanhefText, "Hi {VOORNAAM}");
+  assert.equal(u.opzet!.blocks.length, 1);
+  const [blok] = u.opzet!.blocks;
+  assert.match(blok.content, /^<b>Er zijn één of meerdere stoelen/);
+  assert.equal(blok.ctaLabel, "SCOOR EEN EXTRA TICKET");
+  // De klikteller van Maileon vervangt `vervangKliktellers` (links.ts).
+  assert.equal(blok.ctaUrl, "https://newsletter.psv.nl/i/-0d2roVE2QANeB4XYocQbtLeokOFMqXd");
+  assert.equal(u.opzet!.afsluitRegel, "Tot ziens in het Philips Stadion!");
+  assert.equal(u.opzet!.heeftAfsluitRegel, true);
+  // De foto voor B&D (in "Beeld") wordt geen header.
+  assert.deepEqual(u.beeldenInBrief, ["1220862313602039"]);
+});
+
+test("briefNaarMail (opmaak): FANclub MM, knop tussen punthaken en een voetnoot", () => {
+  const u = briefNaarMail(kaartverkoop(FANCLUB_MM), { test: true, vandaag: VANDAAG });
+  assert.deepEqual(nodig(u), []);
+  const [tekst, voetnoot] = u.opzet!.blocks;
+  assert.equal(tekst.ctaLabel, "SCOOR TICKETS MET KORTING");
+  assert.equal(tekst.ctaUrl, "https://ticketshop.psv.nl/nl-NL/categories/PSV-1");
+  assert.equal(voetnoot.content, "<i>* Zet de tickets op je eigen naam, dan wordt de korting automatisch verrekend in het bestelproces.</i>");
+  assert.equal(u.opzet!.afsluitRegel, "Tot ziens bij PSV - Telstar!");
+  // De afsluitregel staat ook in de mail.
+  assert.match(mailUitOpzet(u.opzet!).html, /Tot ziens bij PSV - Telstar!/);
+});
+
+test("briefNaarMail (opmaak): Flash sale, vet blijft vet, [SHOP NU] zonder link is nodig", () => {
+  const u = briefNaarMail(kaartverkoop(FLASH_SALE), { test: true, vandaag: VANDAAG });
+  assert.equal(u.velden.snippet, "1 dag eerder toegang. Profiteer nu al van 25% korting op geselecteerde trainingsitems.");
+  assert.match(u.opzet!.blocks[0].content, /<b>25% korting op geselecteerde items uit de trainingscollectie<\/b>/);
+  assert.equal(u.opzet!.blocks[0].ctaLabel, "SHOP NU");
+  assert.ok(nodig(u).some((t) => /Knop "SHOP NU" heeft geen link/.test(t)));
+  // De CTA uit de Creative Brief (voor B&D) is geen knop in de mail.
+  assert.ok(!u.opzet!.blocks.some((b) => /Profiteer als eerste/.test(b.ctaLabel)));
+});
+
+test("briefNaarMail (opmaak): Pokémon GO, BRIEFING DIGITAL, aanhef op de eerste regel, knop met Link: eronder", () => {
+  const u = briefNaarMail(kaartverkoop(POKEMON_GO), { test: true, vandaag: VANDAAG });
+  assert.equal(u.velden.gevonden, true);
+  assert.equal(u.velden.ctaLink, "https://psv.nl/pokemongo");
+  assert.equal(u.opzet!.aanhefText, "Hoi {VOORNAAM}");
+  assert.match(u.opzet!.blocks[0].content, /^Samen met Pokémon GO/);
+  assert.equal(u.opzet!.blocks[0].ctaLabel, "GO GO GO");
+  assert.equal(u.opzet!.blocks[0].ctaUrl, "https://psv.nl/pokemongo");
+  assert.doesNotMatch(u.opzet!.blocks.map((b) => b.content).join(""), /Knop:|Link:/);
+  // Nog open in de brief: de naam in het onderwerp en de datum.
+  assert.ok(nodig(u).some((t) => t === "Nog in te vullen: (naam), XX."));
+  // "Briefing B&D" hoort niet bij de mail.
+  assert.doesNotMatch(JSON.stringify(u.opzet), /Uniek Matchday Event|Ontdek de voordelen/);
+});
+
+test("copyNaarBlokken: alle notaties voor een knop", () => {
+  const knop = (regels: string, cta = "") => {
+    const c = copyNaarBlokken(`Tekst.\n${regels}`, cta);
+    return { label: c.blocks[0].ctaLabel, url: c.blocks[0].ctaUrl, zonder: c.knoppenZonderLink };
+  };
+  assert.deepEqual(knop("Button: BESTEL NU: https://psv.nl/a"), { label: "BESTEL NU", url: "https://psv.nl/a", zonder: [] });
+  assert.deepEqual(knop("<BESTEL NU>: https://psv.nl/a"), { label: "BESTEL NU", url: "https://psv.nl/a", zonder: [] });
+  assert.deepEqual(knop("<BESTEL TICKETS!> psv.nl/a"), { label: "BESTEL TICKETS!", url: "https://psv.nl/a", zonder: [] });
+  assert.deepEqual(knop("[SHOP NU]", "https://psv.nl/shop"), { label: "SHOP NU", url: "https://psv.nl/shop", zonder: [] });
+  assert.deepEqual(knop("[SHOP NU]"), { label: "SHOP NU", url: "", zonder: ["SHOP NU"] });
+  assert.deepEqual(knop("(Knop: GO GO GO)\nLink: psv.nl/go"), { label: "GO GO GO", url: "https://psv.nl/go", zonder: [] });
+  assert.deepEqual(knop("\uE000\uE004https://psv.nl/b\uE005Scoor je ticket\uE006\uE001"), { label: "SCOOR JE TICKET", url: "https://psv.nl/b", zonder: [] });
+  // Een plek voor een beeld of een veld tussen haken is geen knop.
+  assert.equal(copyNaarBlokken("Tekst.\n[foto]").blocks[0].heeftCta, false);
+});
+
+test("copyNaarBlokken: een link in de tekst blijft een link, met de tekst erbij", () => {
+  const c = copyNaarBlokken("Lees \uE004https://psv.nl/info\uE005de voorwaarden\uE006 goed door.");
+  assert.equal(c.blocks[0].content, 'Lees <a href="https://psv.nl/info">de voorwaarden</a> goed door.');
+});
+
+test("briefNaarMail (opmaak): de slotzin staat in elk template precies één keer in de mail", () => {
+  for (const template of ["PSV Kaartverkoop", "PSV FANstore", "PSV Enquête", "PSV Play", "PSV 1 Pre-match"]) {
+    const u = briefNaarMail({ ...FANCLUB_MM, notes: `Template: ${template}\n${FANCLUB_MM.notes}` }, { test: true });
+    const html = mailUitOpzet(u.opzet!).html;
+    assert.equal((html.match(/Tot ziens bij PSV - Telstar!/g) ?? []).length, 1, template);
+  }
 });

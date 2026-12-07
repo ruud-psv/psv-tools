@@ -52,7 +52,10 @@ export interface AsanaTaakKort {
 }
 
 export interface AsanaTaak extends AsanaTaakKort {
+  /** De beschrijving als platte tekst; de wijzigingscontrole van de automaat (`briefHash`) gebruikt deze. */
   notes: string;
+  /** De beschrijving met opmaak: links met hun tekst, doorgestreepte tekst, vet. */
+  htmlNotes?: string;
   url?: string;
   /** De GID's van de projecten waar de taak in staat. */
   projecten: string[];
@@ -66,6 +69,10 @@ export interface AsanaBijlage {
   isAfbeelding: boolean;
   /** "asana" als het bestand in Asana zelf staat; anders een koppeling (zoals "gdrive", "dropbox"). */
   host: string;
+  /** Wanneer de bijlage is toegevoegd (ISO); voor de nieuwste versie van een beeld. */
+  aangemaakt?: string;
+  /** Waar de bijlage hangt: aan de taak zelf of aan de subtaak "Vormgeving Compleet" (waar B&D de header plaatst). */
+  bron?: "taak" | "vormgeving";
 }
 
 /** Zo groot mag een bijlage zijn die PSV Tools ophaalt: ruim voor een beeld in een mail. */
@@ -77,6 +84,8 @@ export interface AsanaApi {
   takenInSectie(sectieGid: string): Promise<AsanaTaak[]>;
   taak(gid: string): Promise<AsanaTaak>;
   bijlagen(taakGid: string): Promise<AsanaBijlage[]>;
+  /** De subtaken van een taak (naam en ID). */
+  subtaken(taakGid: string): Promise<{ gid: string; naam: string }[]>;
   /** Het bestand van een bijlage die in Asana zelf staat, hooguit `MAX_BIJLAGE` groot. */
   downloadBijlage(bijlageGid: string): Promise<{ data: ArrayBuffer; contentType: string }>;
   plaatsReactie(taakGid: string, htmlText: string): Promise<void>;
@@ -94,6 +103,7 @@ interface RuweTaak {
   gid?: unknown;
   name?: unknown;
   notes?: unknown;
+  html_notes?: unknown;
   due_on?: unknown;
   permalink_url?: unknown;
   memberships?: { project?: { gid?: unknown }; section?: { name?: unknown } }[];
@@ -117,10 +127,12 @@ export function leesTaak(ruw: RuweTaak, project?: string): AsanaTaak {
   const sectie = tekst(lidmaatschap?.section?.name);
   const dueOn = tekst(ruw.due_on);
   const url = tekst(ruw.permalink_url);
+  const htmlNotes = tekst(ruw.html_notes);
   return {
     gid: tekst(ruw.gid),
     naam: tekst(ruw.name),
     notes: tekst(ruw.notes),
+    ...(htmlNotes && { htmlNotes }),
     projecten,
     velden,
     ...(sectie && { sectie }),
@@ -147,7 +159,7 @@ export function escapeAsana(tekst: string): string {
 
 /* ---------- De client ---------- */
 
-const TAAK_VELDEN = "name,notes,due_on,permalink_url,memberships.project.gid,memberships.section.name,custom_fields.name,custom_fields.display_value";
+const TAAK_VELDEN = "name,notes,html_notes,due_on,permalink_url,memberships.project.gid,memberships.section.name,custom_fields.name,custom_fields.display_value";
 
 export function asanaApi(config: { token: string }, doeFetch: typeof fetch = fetch): AsanaApi {
   async function vraag<T>(methode: "GET" | "POST", pad: string, opties: { params?: Record<string, string>; data?: unknown } = {}): Promise<T> {
@@ -194,13 +206,24 @@ export function asanaApi(config: { token: string }, doeFetch: typeof fetch = fet
       return leesTaak(await vraag<RuweTaak>("GET", `/tasks/${gid(taakGid)}`, { params: { opt_fields: TAAK_VELDEN } }), TESTPROJECT);
     },
     async bijlagen(taakGid) {
-      const ruw = await vraag<{ gid?: unknown; name?: unknown; host?: unknown }[]>("GET", "/attachments", {
-        params: { parent: gid(taakGid), opt_fields: "name,host" },
+      const ruw = await vraag<{ gid?: unknown; name?: unknown; host?: unknown; created_at?: unknown }[]>("GET", "/attachments", {
+        params: { parent: gid(taakGid), opt_fields: "name,host,created_at" },
       });
       return (ruw ?? []).map((b) => {
         const naam = tekst(b.name);
-        return { gid: tekst(b.gid), naam, isAfbeelding: /\.(jpe?g|png|gif|webp)$/i.test(naam), host: tekst(b.host) || "asana" };
+        const aangemaakt = tekst(b.created_at);
+        return {
+          gid: tekst(b.gid),
+          naam,
+          isAfbeelding: /\.(jpe?g|png|gif|webp)$/i.test(naam),
+          host: tekst(b.host) || "asana",
+          ...(aangemaakt && { aangemaakt }),
+        };
       });
+    },
+    async subtaken(taakGid) {
+      const ruw = await vraag<{ gid?: unknown; name?: unknown }[]>("GET", `/tasks/${gid(taakGid)}/subtasks`, { params: { opt_fields: "name" } });
+      return (ruw ?? []).map((t) => ({ gid: tekst(t.gid), naam: tekst(t.name) }));
     },
     async downloadBijlage(bijlageGid) {
       // De download_url is een tijdelijke, ondertekende link; daar hoort geen token bij.

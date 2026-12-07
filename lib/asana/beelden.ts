@@ -12,7 +12,11 @@ import type { AsanaApi, AsanaBijlage } from "./client";
  * - `video-1.jpg`, `video-2.jpg`, …: het beeld van video-item 1, 2, … (PSV Play).
  *
  * Hoofdletters maken niet uit; na het nummer mag nog tekst staan
- * (`header - black friday.png`). Een beeld komt op Bunny onder
+ * (`header - black friday.png`). Is er geen `header.jpg`, dan wordt de
+ * nieuwste andere afbeelding de header: B&D zet het ontwerp als bijlage bij
+ * de taak of bij de subtaak "Vormgeving Compleet". Niet als header: het beeld
+ * dat in de brief zelf staat (de foto voor B&D) en ruwe foto's (camera,
+ * persbureau). Een beeld komt op Bunny onder
  * `mail-builder/asana/<taak>/<bijlage>-<naam>`: steeds hetzelfde pad voor
  * dezelfde bijlage. Wat niet lukt of niet past, wordt een "let op"; het
  * concept gaat dan door met het beeld van het template.
@@ -27,7 +31,24 @@ export const HEADER_LINK_PUNT =
   "Er staat een link naar een header in de brief; die gebruikt PSV Tools niet. Voeg het beeld toe als bijlage met de naam header.jpg; nu staat de standaardheader van het template erin.";
 
 const GEEN_HEADER_PUNT =
-  "Geen header als bijlage: de standaardheader van het template staat erin. Voeg een bijlage header.jpg toe voor een eigen header.";
+  "Geen header gevonden: de standaardheader van het template staat erin. Zet het ontwerp als bijlage bij de taak (of bij de subtaak Vormgeving Compleet), of noem het beeld header.jpg.";
+
+/** Namen van ruwe foto's (persbureau, camera): geen ontwerp, dus nooit vanzelf de header. */
+const RUWE_FOTO = /^(\d{6}PZ\d+|IMG[_-]?\d+|DSC[_-]?\d+|_MG_\d+)/i;
+
+/**
+ * De header als er geen `header.jpg` is: de nieuwste afbeelding zonder vaste
+ * naam die in Asana zelf staat, niet in de brief staat en geen ruwe foto is.
+ */
+export function kiesHeader(bijlagen: AsanaBijlage[], beeldenInBrief: string[] = []): AsanaBijlage | null {
+  const afbeeldingen = bijlagen.filter((b) => b.isAfbeelding);
+  if (afbeeldingen.some((b) => plekVoorBijlage(b.naam)?.soort === "header")) return null;
+  const kandidaten = afbeeldingen.filter(
+    (b) => !plekVoorBijlage(b.naam) && b.host === "asana" && !beeldenInBrief.includes(b.gid) && !RUWE_FOTO.test(b.naam.trim())
+  );
+  // Asana geeft bijlagen op volgorde van toevoegen; bij gelijke tijd telt de laatste.
+  return kandidaten.reduce<AsanaBijlage | null>((nieuwste, b) => (!nieuwste || (b.aangemaakt ?? "") >= (nieuwste.aangemaakt ?? "") ? b : nieuwste), null);
+}
 
 export function plekVoorBijlage(naam: string): BeeldPlek | null {
   const basis = naam
@@ -85,17 +106,17 @@ export async function zetBeelden(o: {
   bijlagen: AsanaBijlage[];
   opzet: MailOpzet | null;
   punten: Punt[];
+  /** Bijlagen (ID) die als afbeelding in de brief staan, zoals "Beeld" voor B&D: nooit de header. */
+  beeldenInBrief?: string[];
 }): Promise<void> {
   const letOp = (tekst: string) => o.punten.push({ soort: "let-op", tekst });
   let header = false;
+  const gekozen = kiesHeader(o.bijlagen, o.beeldenInBrief);
 
   for (const bijlage of o.bijlagen.filter((b) => b.isAfbeelding)) {
-    const plek = plekVoorBijlage(bijlage.naam);
-    if (!plek) {
-      letOp(`Bijlage "${bijlage.naam}" past niet in de naamgeving (${NAAMGEVING}) en is niet gebruikt.`);
-      continue;
-    }
-    if (!o.opzet) continue;
+    // Andere beelden zonder vaste naam (de foto voor B&D, oudere versies) blijven buiten de mail.
+    const plek: BeeldPlek | null = plekVoorBijlage(bijlage.naam) ?? (bijlage === gekozen ? { soort: "header" } : null);
+    if (!plek || !o.opzet) continue;
     const reden = pastNiet(o.opzet, plek, bijlage.naam);
     if (reden) {
       letOp(reden);
@@ -114,6 +135,10 @@ export async function zetBeelden(o: {
       const url = await o.opslag.upload(`mail-builder/asana/${o.taakGid}/${bijlage.gid}-${bijlage.naam}`, bestand.data, bestand.contentType);
       plaats(o.opzet, plek, url);
       if (plek.soort === "header") header = true;
+      if (bijlage === gekozen) {
+        const waar = bijlage.bron === "vormgeving" ? "bij de subtaak Vormgeving" : "bij de taak";
+        letOp(`Header: "${bijlage.naam}", de nieuwste afbeelding ${waar}. Niet de goede? Noem het juiste beeld header.jpg.`);
+      }
     } catch (err) {
       letOp(`Bijlage "${bijlage.naam}" kon niet worden geplaatst: ${err instanceof Error ? err.message : String(err)}`);
     }

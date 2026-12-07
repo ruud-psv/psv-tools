@@ -269,12 +269,24 @@ function legalRow(template: Template, forExport: boolean, bg: string, color: str
 }
 
 
-function richToInline(html: string): string {
-  return html
+/**
+ * Tekst met opmaak in een blok. Een link in de tekst krijgt bij export
+ * dezelfde Maileon-tracking en UTM als een knop, en een kleur die past bij de
+ * tekst eromheen (als hij nog geen stijl heeft).
+ */
+function richToInline(html: string, links?: { state: MailBuilderState; forExport: boolean; kleur: string }): string {
+  const schoon = html
     .replace(/<\/?(div|p)[^>]*>/gi, (tag) => (tag.startsWith("</") ? "<br>" : ""))
     .replace(/(<br\s*\/?>\s*)+$/i, "")
     .replace(/^(\s*<br\s*\/?>\s*)+/i, "")
     .trim();
+  if (!links) return schoon;
+  return schoon.replace(/<a\s([^>]*?)href="([^"]*)"([^>]*)>/gi, (_, voor: string, url: string, na: string) => {
+    const echt = url.replace(/&amp;/g, "&");
+    const href = links.forExport && !/^(\[\[|mailto:|#)/i.test(echt) ? wrapLink(applyUtm(echt, links.state.utmCampaign)) || url : url;
+    const stijl = /style\s*=/i.test(voor + na) ? "" : ` style="color:${links.kleur};text-decoration:underline;"`;
+    return `<a ${voor}href="${href}"${na}${stijl}>`;
+  });
 }
 
 function applyUtm(rawUrl: string, campaign: string): string {
@@ -822,7 +834,7 @@ function generatePrematchHTML(state: MailBuilderState, forExport = false): strin
         ? `
           <tr>
             <td bgcolor="${cfg.bg}" style="background-color:${cfg.bg};padding:${vrouwen ? 5 : 10}px 40px 0;text-align:center;">
-              <div style="font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:180%;text-align:center;">${richToInline(block.tekst)}</div>
+              <div style="font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:180%;text-align:center;">${richToInline(block.tekst, { state, forExport, kleur: cfg.text })}</div>
             </td>
           </tr>`
         : "";
@@ -907,7 +919,7 @@ function generateKaartverkoopHTML(state: MailBuilderState, forExport = false): s
     const tekstRow = block.content ? `
           <tr>
             <td bgcolor="${bg}" align="left" style="background-color:${bg};padding:${titel ? 10 : top}px 30px 20px;text-align:left;">
-              <div style="${font}font-size:14px;color:#000000;line-height:20px;text-align:left;">${richToInline(block.content)}</div>
+              <div style="${font}font-size:14px;color:#000000;line-height:20px;text-align:left;">${richToInline(block.content, { state, forExport, kleur: "#000000" })}</div>
             </td>
           </tr>` : "";
     const ctaRow = heeftCta ? `
@@ -1172,7 +1184,7 @@ function generatePsvPlayHTML(state: MailBuilderState, forExport = false): string
           <!-- Intro -->
           <tr>
             <td bgcolor="#ED1B24" style="background-color:#ED1B24;padding:20px 30px;text-align:center;">
-              <p style="margin:0;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:#ffffff;line-height:20px;">${richToInline(state.psvplayIntroText)}</p>
+              <p style="margin:0;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:#ffffff;line-height:20px;">${richToInline(state.psvplayIntroText, { state, forExport, kleur: "#ffffff" })}</p>
             </td>
           </tr>
           <tr>
@@ -1216,7 +1228,7 @@ function generatePsvPlayHTML(state: MailBuilderState, forExport = false): string
               ${itemImgHref ? "</a>" : ""}
             </td>`;
     const textCell = `<td width="300" valign="middle" style="width:300px;padding:20px;text-align:center;background-color:#000000;">
-              <div style="margin:0 0 16px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:#ffffff;line-height:22px;">${richToInline(item.quote)}</div>
+              <div style="margin:0 0 16px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:#ffffff;line-height:22px;">${richToInline(item.quote, { state, forExport, kleur: "#ffffff" })}</div>
               <!--[if mso]>
               <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word"
                 href="${itemCtaHref}" style="height:36px;v-text-anchor:middle;width:160px;" arcsize="0%" stroke="f" fillcolor="#E30613">
@@ -1470,7 +1482,7 @@ function generatePsvBusinessHTML(state: MailBuilderState, forExport = false): st
   const blocksHtml = state.blocks.map(block => {
     const cfg = BLOCK_BG_CONFIG[block.blockBg ?? "wit"];
     const contentRow = block.content
-      ? `<tr><td bgcolor="${cfg.bg}" style="background-color:${cfg.bg};padding:0;text-align:left;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;">${richToInline(block.content)}</div></td></tr>`
+      ? `<tr><td bgcolor="${cfg.bg}" style="background-color:${cfg.bg};padding:0;text-align:left;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;">${richToInline(block.content, { state, forExport, kleur: cfg.text })}</div></td></tr>`
       : "";
     const bCtaHref = block.heeftCta && block.ctaUrl ? (forExport ? wrapLink(utm(block.ctaUrl)) : block.ctaUrl) : "#";
     const bSecHref = block.heeftSecLink && block.secLinkUrl ? (forExport ? wrapLink(utm(block.secLinkUrl)) : block.secLinkUrl) : "#";
@@ -1640,7 +1652,7 @@ function generateEnqueteHTML(state: MailBuilderState, forExport = false): string
 
   const blocksHtml = state.blocks.map(block => {
     const cfg = BLOCK_BG_CONFIG[block.blockBg ?? "wit"];
-    const contentRow = block.content ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;text-align:center;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;text-align:center;">${richToInline(block.content)}</div></td></tr>` : "";
+    const contentRow = block.content ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;text-align:center;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;text-align:center;">${richToInline(block.content, { state, forExport, kleur: cfg.text })}</div></td></tr>` : "";
     const bCtaHref = block.heeftCta && block.ctaUrl ? (forExport ? wrapLink(utm(block.ctaUrl)) : block.ctaUrl) : "#";
     const bSecHref = block.heeftSecLink && block.secLinkUrl ? (forExport ? wrapLink(utm(block.secLinkUrl)) : block.secLinkUrl) : "#";
     const ctaRow = block.heeftCta && block.ctaLabel ? `<tr><td bgcolor="${cfg.bg}" style="background-color:${cfg.bg};padding:10px 20px 0;text-align:center;"><!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${bCtaHref}" style="height:36px;v-text-anchor:middle;width:260px;" arcsize="5%" stroke="f" fillcolor="#E30613"><w:anchorlock/><center style="color:#ffffff;font-family:'Titillium Web',Verdana,sans-serif;font-size:16px;font-weight:bold;">${block.ctaLabel}</center></v:roundrect><![endif]--><!--[if !mso]><!--><table cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin:0 auto;"><tr><td bgcolor="#E30613" style="background-color:#E30613;border-radius:5px;"><a href="${bCtaHref}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:8px 14px;font-family:'Titillium Web',Verdana,sans-serif;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;letter-spacing:0.5px;line-height:120%;mso-line-height-rule:exactly;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;">${block.ctaLabel}</a></td></tr></table><!--<![endif]--></td></tr>` : "";
@@ -1908,7 +1920,7 @@ function generateFcPsvHTML(state: MailBuilderState, forExport = false): string {
 
   const blocksHtml = state.blocks.map(block => {
     const cfg = BLOCK_BG_CONFIG[block.blockBg ?? "wit"];
-    const contentRow = block.content ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;">${richToInline(block.content)}</div></td></tr>` : "";
+    const contentRow = block.content ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;">${richToInline(block.content, { state, forExport, kleur: cfg.text })}</div></td></tr>` : "";
     const bCtaHref = block.heeftCta && block.ctaUrl ? (forExport ? wrapLink(utm(block.ctaUrl)) : block.ctaUrl) : "#";
     const bSecHref = block.heeftSecLink && block.secLinkUrl ? (forExport ? wrapLink(utm(block.secLinkUrl)) : block.secLinkUrl) : "#";
     const ctaRow = block.heeftCta && block.ctaLabel ? makeLeftCtaRow(block.ctaLabel, bCtaHref, cfg.bg) : "";
@@ -2110,7 +2122,7 @@ function generatePhoxyHTML(state: MailBuilderState, forExport = false): string {
 
   const blocksHtml = state.blocks.map(block => {
     const cfg = BLOCK_BG_CONFIG[block.blockBg ?? "wit"];
-    const contentRow = block.content ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;">${richToInline(block.content)}</div></td></tr>` : "";
+    const contentRow = block.content ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;">${richToInline(block.content, { state, forExport, kleur: cfg.text })}</div></td></tr>` : "";
     const bCtaHref = block.heeftCta && block.ctaUrl ? (forExport ? wrapLink(utm(block.ctaUrl)) : block.ctaUrl) : "#";
     const bSecHref = block.heeftSecLink && block.secLinkUrl ? (forExport ? wrapLink(utm(block.secLinkUrl)) : block.secLinkUrl) : "#";
     const ctaRow = block.heeftCta && block.ctaLabel ? `<tr><td bgcolor="${cfg.bg}" style="background-color:${cfg.bg};padding:10px 20px;"><table cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin:0;"><tr><td bgcolor="#E30613" style="background-color:#E30613;border-radius:0;"><a href="${bCtaHref}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:8px 14px;font-family:'Titillium Web',Verdana,sans-serif;font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;line-height:120%;mso-line-height-rule:exactly;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;">${block.ctaLabel}</a></td></tr></table></td></tr>` : "";
@@ -2422,7 +2434,7 @@ export function generateEmailHTML(state: MailBuilderState, forExport = false): s
   const blocksHtml = state.blocks.map(block => {
     const cfg = BLOCK_BG_CONFIG[block.blockBg ?? "wit"];
     const contentRow = block.content
-      ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;text-align:center;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;text-align:center;">${richToInline(block.content)}</div></td></tr>`
+      ? `<tr><td bgcolor="${cfg.bg}" width="600" style="background-color:${cfg.bg};padding:0;text-align:center;width:100%;"><div style="padding:20px;font-family:'Titillium Web',Verdana,sans-serif;font-size:14px;color:${cfg.text};line-height:20px;text-align:center;">${richToInline(block.content, { state, forExport, kleur: cfg.text })}</div></td></tr>`
       : "";
     const bCtaHref = block.heeftCta && block.ctaUrl
       ? (forExport ? wrapLink(utm(block.ctaUrl)) : block.ctaUrl)

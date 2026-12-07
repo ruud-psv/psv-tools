@@ -160,19 +160,53 @@ namen.
 **Wat PSV Tools uit de brief haalt** (`lib/asana/brief.ts`, zonder AI, met
 vaste regels op het sjabloon van de content brief):
 
+De brief wordt gelezen uit de beschrijving **met opmaak** (`html_notes`,
+omgezet in `lib/asana/rijke-tekst.ts`): zo blijven vet en cursief staan, valt
+doorgestreepte tekst weg (`~~Ja /~~ Nee` is "Nee") en blijft de tekst van een
+link bewaard (een knop als link met de knoptekst erop). Template en DMID komen
+uit de platte tekst (`notes`); de versie van de brief (`briefHash`) ook, zodat
+taken die de automaat al kent niet opnieuw een reactie krijgen.
+
+De brief begint bij "Content brief" of "Briefing Digital" en stopt bij
+"Creative brief" of "Briefing B&D" (de brief voor de vormgeving, met een
+eigen Copy en CTA).
+
 | In de brief | In de mail |
 |---|---|
 | Onderwerp, Snippet | Onderwerp en preview-tekst |
-| Link / URL CTA | Link van de header |
+| Link / URL CTA | Link van de header, en van een knop zonder eigen link |
 | Footer | Regel "Je ontvangt deze e-mail omdat…" |
-| Copy: "Hi (voornaam)," | Aanhef met `{VOORNAAM}` |
+| Copy: "Hi John,", "Hoi [voornaam]," (ook als eerste regel met tekst eronder) | Aanhef met `{VOORNAAM}` |
 | Copy: korte regel zonder punt, met tekst eronder | Blok met titel (om en om grijs en wit) |
-| Copy: "Button: TEKST: link" of "TEKST: link" | Knop onder het blok ervoor |
+| Copy: een knop (zie hieronder) | Knop onder het blok ervoor |
+| Copy: vet, cursief, een link in de tekst | Vet, cursief, een link (met de kleur van het template en de UTM van de mail) |
 | Copy: ingesprongen regels of "- …" | Opsomming met • |
+| Copy: "* …" als losse alinea | Voetnoot (geen opsomming) |
 | Copy: "DYNAMISCH: (Relatienummer, Voornaam, …)" | Velden met Maileon-tokens; een onbekend veld wordt `[onbekend veld]` en een punt |
 | Copy: "Met vriendelijke groet," en wat erna komt | Afsluitende regel |
+| Copy: een slotzin als laatste alinea ("Tot ziens in het Philips Stadion!") | Afsluitende regel; bij templates zonder afsluitregel onder het laatste blok |
 | DMID (custom field, of in de tekst) | DMID, utm_campaign en de naam |
 | Deadline van de taak | Datum in de naam |
+
+Een knop mag op al deze manieren:
+
+- `Button: TEKST: link` of `TEKST: link`;
+- `<TEKST>: link`, `<TEKST:> link` of `[TEKST]` (zonder link: die achter
+  "Link / URL CTA");
+- `(Knop: TEKST)` met `Link: …` op de regel eronder;
+- een link als losse regel, met de knoptekst als tekst van de link.
+
+Heeft een knop geen link en de brief geen "Link / URL CTA", dan is dat
+"nodig". Nog open in de brief ("XX maart", `<datum>`, `{NAAM}`, "(naam)" of
+"[voornaam]" buiten de aanhef) is ook "nodig".
+
+**Links uit een eerdere mail.** Aanvragers nemen links over uit het voorbeeld
+van een oude mail: kliktellers van Maileon (`https://newsletter.psv.nl/i/…`).
+De kliks tellen dan voor die oude mail. PSV Tools vraagt Maileon waar zo'n
+link heen gaat en zet dat adres in de mail, zonder de UTM van de oude mail
+(`lib/asana/links.ts`, met tests), met een "let op". Antwoordt Maileon niet,
+dan de link achter "Link / URL CTA"; een link naar het voorbeeld van een mail
+blijft staan, met een "let op".
 
 De naam in het testproject: `TEST 18834 PSV Kaartverkoop - Real Madrid-PSV - DMID26-22619`.
 Het getal is het einde van het ID van de Asana-taak, zodat kopieën van
@@ -224,8 +258,9 @@ geven een "let op" om de opmaak te controleren.
 
 ## Beelden
 
-Beelden komen uit de **bijlagen van de Asana-taak**, niet uit de tekst van de
-brief (`lib/asana/beelden.ts`, met tests). De naam van de bijlage zegt waar
+Beelden komen uit de **bijlagen van de Asana-taak en van de subtaak
+Vormgeving Compleet** (waar B&D het ontwerp oplevert), niet uit de tekst van
+de brief (`lib/asana/beelden.ts`, met tests). De naam van de bijlage zegt waar
 het beeld komt; hoofdletters maken niet uit, en na de naam mag nog tekst
 staan (`Header - Black Friday.png`):
 
@@ -248,13 +283,18 @@ binnen (`doImageGrabbing=false`). Wat op Bunny staat, is openbaar via die link.
   pad op Bunny, zodat een oude versie niet in de cache blijft hangen.
 - Ook de pagina en de knop "naar Maileon" gebruiken de bijlagen; openen van
   een taak op de pagina zet de beelden dus al op Bunny.
+- Is er geen `header.jpg`, dan wordt de **nieuwste andere afbeelding** de
+  header, met een "let op" die het bestand noemt. Nooit de header: het beeld
+  dat in de brief zelf staat (bij "Beeld", de foto voor B&D) en ruwe foto's
+  (`261128PZ33838.jpg`, `IMG_…`, `DSC_…`). Andere afbeeldingen zonder vaste
+  naam blijven zonder melding buiten de mail.
 - Wat niet past of niet lukt, wordt een "let op" en het concept gaat door met
-  het beeld van het template: een naam buiten de naamgeving, een blok- of
+  het beeld van het template: een blok- of
   videobeeld bij een ander template, een blok dat de mail niet heeft, een
   bijlage uit Google Drive of Dropbox (alleen bestanden die in Asana zelf
   staan), een te groot bestand, of Bunny niet ingesteld.
-- Zonder `header.jpg` blijft de standaardheader van het template staan, met
-  een "let op". Een link naar een header in de brief gebruikt PSV Tools niet;
+- Zonder header (geen `header.jpg` en geen ontwerp) blijft de standaardheader
+  van het template staan, met een "let op". Een link naar een header in de brief gebruikt PSV Tools niet;
   daarvoor komt ook een "let op", die verdwijnt zodra `header.jpg` erbij zit.
 - Alt-teksten komen niet uit de bijlage: de header krijgt het onderwerp van
   de mail, een pre-match-blok zijn titel.
@@ -324,7 +364,9 @@ bij de eerste keer op het volgende:
 | Formulier | `components/marnix/maileon-concept.tsx` |
 | Toegang (alleen admins) | `lib/access.ts` (`TEST_HREF`, `TEST_API`), `lib/marnix/toegang.ts` |
 | Asana: client, alleen het testproject | `lib/asana/client.ts` (met tests) |
-| Asana: brief naar Mail Builder, template kiezen | `lib/asana/brief.ts` (met tests op drie echte briefs in `brief.fixtures.ts`) |
+| Asana: brief naar Mail Builder, template kiezen | `lib/asana/brief.ts` (met tests op echte briefs in `brief.fixtures.ts`) |
+| Asana: beschrijving met opmaak lezen | `lib/asana/rijke-tekst.ts` |
+| Asana: kliktellers van Maileon vervangen | `lib/asana/links.ts` (met tests) |
 | Asana: testtaken per template (Pipeline) | `lib/asana/testtaken.ts` (met tests) |
 | Asana: taak ophalen en controleren | `lib/asana/taak-brief.ts` |
 | Asana: beelden uit de bijlagen | `lib/asana/beelden.ts` (met tests) |

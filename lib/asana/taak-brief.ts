@@ -5,6 +5,7 @@ import type { BeeldOpslag } from "@/lib/bunny/opslag";
 import { beeldenSleutel, zetBeelden } from "./beelden";
 import { briefNaarMail, type BriefUitkomst } from "./brief";
 import { AsanaFout, vanTestproject, type AsanaApi, type AsanaBijlage, type AsanaTaak } from "./client";
+import { vervangKliktellers } from "./links";
 
 /** Vandaag in Nederland, als JJJJ-MM-DD. */
 export function vandaag(): string {
@@ -25,6 +26,22 @@ export function briefHash(taak: Pick<AsanaTaak, "naam" | "dueOn" | "notes">, bij
     .slice(0, 32);
 }
 
+/** De subtaak waar B&D het ontwerp oplevert ("Vormgeving Compleet"). */
+const VORMGEVING = /vormgeving/i;
+
+/**
+ * De bijlagen van de taak en van de subtaak Vormgeving: daar zet B&D het
+ * ontwerp (de header) als het klaar is.
+ */
+export async function alleBijlagen(api: AsanaApi, taakGid: string): Promise<AsanaBijlage[]> {
+  const [eigen, subtaken] = await Promise.all([api.bijlagen(taakGid), api.subtaken(taakGid)]);
+  const vormgeving = await Promise.all(subtaken.filter((s) => VORMGEVING.test(s.naam)).map((s) => api.bijlagen(s.gid)));
+  return [
+    ...eigen.map((b) => ({ ...b, bron: "taak" as const })),
+    ...vormgeving.flat().map((b) => ({ ...b, bron: "vormgeving" as const })),
+  ];
+}
+
 /**
  * Zet de content brief van een (al opgehaalde) taak om, met de beelden uit
  * de bijlagen op Bunny (`opslag`; zonder opslag alleen een "let op").
@@ -32,12 +49,21 @@ export function briefHash(taak: Pick<AsanaTaak, "naam" | "dueOn" | "notes">, bij
 export async function briefVoorTaak(
   api: AsanaApi,
   taak: AsanaTaak,
-  opties: { bijlagen?: AsanaBijlage[]; opslag?: BeeldOpslag | null } = {}
+  opties: { bijlagen?: AsanaBijlage[]; opslag?: BeeldOpslag | null; doeFetch?: typeof fetch } = {}
 ): Promise<BriefUitkomst> {
   // In het testproject: een stuk van het taak-ID in de naam, zodat kopieën van een testtaak elk een eigen mailing krijgen.
   const uitkomst = briefNaarMail(taak, { test: true, vandaag: vandaag(), uniek: taak.gid.slice(-5) });
-  const bijlagen = opties.bijlagen ?? (await api.bijlagen(taak.gid).catch(() => []));
-  await zetBeelden({ asana: api, opslag: opties.opslag ?? null, taakGid: taak.gid, bijlagen, opzet: uitkomst.opzet, punten: uitkomst.punten });
+  await vervangKliktellers({ opzet: uitkomst.opzet, punten: uitkomst.punten, ctaLink: uitkomst.ctaLink, doeFetch: opties.doeFetch });
+  const bijlagen = opties.bijlagen ?? (await alleBijlagen(api, taak.gid).catch(() => []));
+  await zetBeelden({
+    asana: api,
+    opslag: opties.opslag ?? null,
+    taakGid: taak.gid,
+    bijlagen,
+    opzet: uitkomst.opzet,
+    punten: uitkomst.punten,
+    beeldenInBrief: uitkomst.beeldenInBrief,
+  });
   return uitkomst;
 }
 
@@ -51,6 +77,6 @@ export async function taakMetBrief(
   if (!vanTestproject(taak)) {
     throw new AsanaFout("Deze taak staat niet in het Asana-testproject. De koppeling werkt nu alleen daar.", 403);
   }
-  const bijlagen = await api.bijlagen(gid).catch(() => []);
+  const bijlagen = await alleBijlagen(api, gid).catch(() => []);
   return { taak, uitkomst: await briefVoorTaak(api, taak, { bijlagen, opslag }), bijlagen };
 }
