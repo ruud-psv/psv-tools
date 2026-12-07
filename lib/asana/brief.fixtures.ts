@@ -1,5 +1,5 @@
 /**
- * Drie content briefs zoals Asana ze teruggeeft, uit het testproject (kopieën
+ * Content briefs zoals Asana ze teruggeeft, uit het testproject (kopieën
  * van echte aanvragen). De SharePoint-link is vervangen door een neutrale.
  */
 
@@ -22,4 +22,16 @@ export const WINTERITEMS = {
   dueOn: "2026-12-21",
   notes:
     "TEST-METADATA: DMID26-22628 | Exploitatie: MKT, MERCH | Kopie van een echte aanvraag waarvan de brief nog leeg is.\n\n💻 CONTENT BRIEF \n\n----------------------------------------\n\nDatum verzending en tijd (Stel de hoofdtaak in) \nDoelgroepen\n\n\nOpt-in(s) \n\n\nLink / URL CTA\n\n\nDynamic content?\nJa / Nee \n\nCopy (Briefing) \n\n----------------------------------------\n\nOnderwerp\n\n\nSnippet \n\n----------------------------------------\n\n\nCopy\n\n\nFooter\n\n----------------------------------------\n\nJe ontvangt deze e-mail omdat je hebt aangegeven dat je interesse hebt in {NAAM OPT-IN}\n\n----------------------------------------\n\n🖼️ CREATIVE BRIEF\n\n----------------------------------------\n\nAsset\nMailheader / Banmail\nAfzender (Sub-brand \n\nBeeld\n\nCopy\n\nCTA\n \nExtra info\n",
+};
+
+/**
+ * Een brief met de velden "Template" en "DMID" als kopje, met de waarde op de
+ * regel eronder, en het template handmatig nog eens als "Template PSV
+ * Kaartverkoop" bovenaan en onder de copy.
+ */
+export const LOSSE_STOELTJES = {
+  naam: "TICKETING | PSV - Telstar | E-mail losse stoeltjes",
+  dueOn: "2027-06-30",
+  notes:
+    "💻 CONTENT BRIEF \n\n\nTemplate PSV Kaartverkoop\n\n----------------------------------------\n\nDatum verzending en tijd (Stel de hoofdtaak in) \nControleer vóór het aanvragen de productieplanning in https://app.asana.com/1/1113382548430224/project/1211123003206358/list/1211979065157984  \nDoelgroepen\nLijst losse stoeltjes vanuit tools \nLink / URL CTA\nhttps://ticketshop.psv.nl/nl-NL/categories/PSV-1\nDynamic content?\nJa / Nee \nTemplate\nPSV Kaartverkoop\nDMID\nDMID26XXX\n\nCopy (Briefing) \n\n\n\n----------------------------------------\n\nOnderwerp\n🎟️ Neem jij iemand mee naar het Philips Stadion dit weekend?\n\nSnippet \n\n----------------------------------------\n\nEr zijn plekken beschikbaar in de buurt van jouw vaste seizoenkaartplek.\n\n\n\nCopy\n\nHi John,\n\nEr zijn één of meerdere stoelen beschikbaar gekomen in de buurt van jouw vaste seizoenkaartplek(ken). Neem een extra vriend, vriendin of familielid mee naar PSV - Telstar en beleef de bijzondere PSV Gedenkwedstrijd samen vanaf jouw vertrouwde plek(ken)!\n\nScoor snel via onderstaande buttons je ticket(s). Wacht niet te lang, want resale-tickets zijn vaak snel verkocht.\n\nhttps://newsletter.psv.nl/i/-0d2roVE2QANeB4XYocQbtLeokOFMqXd\n\nTot ziens in het Philips Stadion!\n\nTemplate PSV Kaartverkoop\n\nFooter\n\n----------------------------------------\n\nJe ontvangt deze e-mail omdat je een Seizoen Club Card hebt.",
 };

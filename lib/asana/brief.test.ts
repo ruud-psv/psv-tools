@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { briefNaarMail, copyNaarBlokken, dmidVan, leesBrief, maakMailnaam, onderwerpUitTaaknaam } from "./brief";
-import { KNVB_VITESSE, REAL_MADRID, WINTERITEMS } from "./brief.fixtures";
+import { briefNaarMail, copyNaarBlokken, dmidVan, kiesTemplate, leesBrief, maakMailnaam, onderwerpUitTaaknaam } from "./brief";
+import { KNVB_VITESSE, LOSSE_STOELTJES, REAL_MADRID, WINTERITEMS } from "./brief.fixtures";
 
 const VANDAAG = "2026-11-20";
 
@@ -30,6 +30,16 @@ test("leesBrief: KNVB, met link zonder https en een separator na de snippet", ()
   assert.equal(v.snippet, "Scoor tickets met de speciale actiecode voor jouw vereniging!");
   assert.deepEqual(v.dynamisch, { keuze: "onbekend", velden: [] });
   assert.match(v.doelgroep, /sharepoint/);
+});
+
+test("leesBrief: kopjes Template en DMID horen niet bij Dynamic content, en Template-regels niet bij de copy", () => {
+  const v = leesBrief(LOSSE_STOELTJES.notes);
+  assert.deepEqual(v.dynamisch, { keuze: "onbekend", velden: [] });
+  assert.equal(v.doelgroep, "Lijst losse stoeltjes vanuit tools");
+  assert.equal(v.ctaLink, "https://ticketshop.psv.nl/nl-NL/categories/PSV-1");
+  assert.ok(v.copy.startsWith("Hi John,"));
+  assert.ok(v.copy.endsWith("Tot ziens in het Philips Stadion!"), v.copy);
+  assert.doesNotMatch(v.copy, /template/i);
 });
 
 test("leesBrief: stopt bij de creative brief (die heeft ook een kopje Copy)", () => {
@@ -183,6 +193,27 @@ test("briefNaarMail: zonder herkenbaar template vraagt hij om een regel Template
   const u = briefNaarMail({ ...REAL_MADRID, notes: REAL_MADRID.notes.replace("Exploitatie: MKT, TICKETING", "Exploitatie: MKT") }, { test: true });
   assert.equal(u.opzet, null);
   assert.match(soorten(u.punten, "nodig").join("\n"), /Template: …/);
+});
+
+test("kiesTemplate: het template als kopje met de naam eronder, of zonder dubbele punt", () => {
+  const kies = (notes: string) => kiesTemplate({ naam: "Iets", notes })?.template;
+  assert.equal(kiesTemplate(LOSSE_STOELTJES)?.template, "kaartverkoop");
+  assert.equal(kies("Dynamic content?\nJa / Nee\nTemplate\nPSV FANstore\nDMID\nDMID26XXX"), "fanstore");
+  assert.equal(kies("Template:\n\n------\n\nPhoxy Club"), "phoxy");
+  assert.equal(kies("Template PSV 1 Pre-match"), "prematch");
+  assert.equal(kies("Template : PSV Business"), "business");
+  // Een leeg kopje pakt niet het volgende kopje als naam, en gewone tekst is geen template.
+  assert.equal(kies("Template\nDMID\nDMID26XXX"), undefined);
+  assert.equal(kies("Template werkt nog niet goed"), undefined);
+});
+
+test("briefNaarMail: losse stoeltjes wordt Kaartverkoop, zonder punten onder nodig", () => {
+  const u = briefNaarMail(LOSSE_STOELTJES, { test: true, vandaag: VANDAAG });
+  assert.equal(u.opzet?.template, "kaartverkoop");
+  assert.deepEqual(soorten(u.punten, "nodig"), []);
+  const letOp = soorten(u.punten, "let-op").join("\n");
+  assert.match(letOp, /staat nog op "Ja \/ Nee"\.$/m);
+  assert.doesNotMatch(letOp, /gelezen als ja/);
 });
 
 test("briefNaarMail: verzenddatum in het verleden", () => {

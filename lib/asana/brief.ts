@@ -155,6 +155,7 @@ function labelVan(regel: string): Sleutel | "einde" | null {
   if (r.startsWith("opt-in")) return "optIn";
   if (r.startsWith("link / url cta")) return "cta";
   if (r.startsWith("dynamic content")) return "dynamisch";
+  if (r === "dmid" || /^dmid\s*:/.test(r)) return "negeer";
   if (r.startsWith("copy (briefing)")) return "negeer";
   if (r === "onderwerp") return "onderwerp";
   if (r === "snippet") return "snippet";
@@ -163,6 +164,8 @@ function labelVan(regel: string): Sleutel | "einde" | null {
   if (r === "header") return "header";
   return null;
 }
+
+const SCHEIDING = /^\s*-{5,}\s*$/;
 
 function schoneRegels(regels: string[]): string {
   return regels
@@ -200,17 +203,28 @@ export function leesBrief(notes: string): BriefVelden {
   const start = regels.findIndex((r) => /content brief/i.test(r));
   const delen: Partial<Record<Sleutel, string[]>> = {};
   let huidig: Sleutel | null = null;
+  let templateNaamVolgt = false;
 
   for (const regel of regels.slice(start + 1)) {
     const label = labelVan(regel);
     if (label === "einde") break;
+    // Het template hoort bij geen ander veld: de regel weg, en onder een los kopje "Template" ook de naam eronder.
+    const template = templateRegel(regel);
+    if (template) {
+      templateNaamVolgt = template === "kopje";
+      continue;
+    }
+    if (templateNaamVolgt && regel.trim() && !SCHEIDING.test(regel)) {
+      templateNaamVolgt = false;
+      if (!label) continue;
+    }
     if (label) {
       huidig = label;
       delen[label] = delen[label] ?? [];
       continue;
     }
     if (!huidig || huidig === "negeer") continue;
-    if (/^\s*-{5,}\s*$/.test(regel) || /^\s*controleer vóór/i.test(regel)) continue;
+    if (SCHEIDING.test(regel) || /^\s*controleer vóór/i.test(regel)) continue;
     delen[huidig]!.push(regel);
   }
 
@@ -475,10 +489,54 @@ const TEMPLATE_NAMEN: Record<string, Template> = {
   o16: "fcpsvo16",
 };
 
+function templateVanNaam(naam: string): Template | undefined {
+  return TEMPLATE_NAMEN[sleutelVan(naam)];
+}
+
+/** "Template" of "Template:" als los kopje, met de naam op een volgende regel. */
+const TEMPLATE_KOPJE = /^\s*template\s*:?\s*$/i;
+
+/**
+ * Een regel over het template in de brief: "kopje" als de naam op een
+ * volgende regel staat, "regel" voor "Template: …" of "Template PSV
+ * Kaartverkoop". Zonder dubbele punt alleen met een bekende naam, zodat copy
+ * die met het woord "template" begint gewoon copy blijft.
+ */
+function templateRegel(regel: string): "kopje" | "regel" | null {
+  if (TEMPLATE_KOPJE.test(regel)) return "kopje";
+  if (/^\s*template\s*:/i.test(regel)) return "regel";
+  const naam = regel.match(/^\s*template\s+([^|:]+)$/i)?.[1];
+  return naam && templateVanNaam(naam) ? "regel" : null;
+}
+
+/**
+ * Het template dat in de beschrijving staat: "Template: …" (ook midden in een
+ * regel, zoals in de TEST-METADATA-regel), "Template PSV Kaartverkoop" aan het
+ * begin van een regel, of een kopje "Template" met de naam op de regel eronder.
+ */
+function templateUitNotes(notes: string): { template: Template; naam: string } | undefined {
+  const regels = notes.replace(/\r\n?/g, "\n").split("\n");
+  for (const [i, regel] of regels.entries()) {
+    const namen = [...regel.matchAll(/template\s*:\s*([^|]+)/gi)].map((m) => m[1]);
+    const zonderDubbelePunt = regel.match(/^\s*template\s+([^|:]+)/i)?.[1];
+    if (zonderDubbelePunt) namen.push(zonderDubbelePunt);
+    if (TEMPLATE_KOPJE.test(regel)) {
+      const volgende = regels.slice(i + 1).find((r) => r.trim() && !SCHEIDING.test(r));
+      if (volgende) namen.push(volgende);
+    }
+    for (const naam of namen) {
+      const template = templateVanNaam(naam);
+      if (template) return { template, naam: naam.trim() };
+    }
+  }
+  return undefined;
+}
+
 /**
  * Welk template het wordt, en waarom:
- * 1. een regel "Template: …" in de beschrijving, of een custom field met
- *    "template" in de naam;
+ * 1. een custom field met "template" in de naam, of het template in de
+ *    beschrijving ("Template: …", "Template PSV Kaartverkoop", of een kopje
+ *    "Template" met de naam eronder);
  * 2. woorden in de taaknaam (Pre-match, Enquête, Phoxy, O12/O16, PSV Play,
  *    Soccer School, Tours/Kidstour);
  * 3. de exploitatie (Ticketing, Merch, Business, Partner, Soccer School,
@@ -486,11 +544,10 @@ const TEMPLATE_NAMEN: Record<string, Template> = {
  */
 export function kiesTemplate(taak: TaakInvoer): { template: Template; reden: string } | null {
   const veld = Object.entries(taak.velden ?? {}).find(([naam]) => /template/i.test(naam))?.[1];
-  const expliciet = veld ?? taak.notes.match(/Template:\s*([^|\n]+)/i)?.[1];
-  if (expliciet) {
-    const template = TEMPLATE_NAMEN[sleutelVan(expliciet)];
-    if (template) return { template, reden: `"Template: ${expliciet.trim()}"` };
-  }
+  const uitVeld = veld ? templateVanNaam(veld) : undefined;
+  if (veld && uitVeld) return { template: uitVeld, reden: `"Template: ${veld.trim()}"` };
+  const uitNotes = templateUitNotes(taak.notes);
+  if (uitNotes) return { template: uitNotes.template, reden: `"Template: ${uitNotes.naam}"` };
 
   const naam = taak.naam.toLowerCase();
   const exploitatie = exploitatieVan(taak).toUpperCase();

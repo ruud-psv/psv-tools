@@ -193,8 +193,11 @@ concept van díe taak bij.
 Alle 13 templates van de Mail Builder doen mee (`TEMPLATES` en
 `kiesTemplate` in `lib/asana/brief.ts`). Welk template, in deze volgorde:
 
-1. een regel `Template: …` in de beschrijving (in het testproject in de
-   TEST-METADATA-regel), of een custom field met "template" in de naam;
+1. een custom field met "template" in de naam, of het template in de
+   beschrijving: `Template: …` (ook in de TEST-METADATA-regel),
+   `Template PSV Kaartverkoop` aan het begin van een regel, of een kopje
+   `Template` in de brief met de naam op de regel eronder. Die regels gaan
+   niet mee in de velden eromheen (zoals Dynamic content of de copy);
 2. woorden in de taaknaam: Pre-match (met Vrouwen: Pre-match Vrouwen),
    Enquête, Phoxy, O12, O16, PSV Play, Soccer School/Starclinic,
    Kidstour/Stadiontour;
