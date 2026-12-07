@@ -59,7 +59,7 @@ export function NieuwInTools({ items }: { items: NieuwItem[] }) {
         {getoond.map((item, i) => (
           <NieuwKaart
             key={item.id}
-            className="animate-binnenkomen border-0 bg-psv-white shadow-none motion-reduce:animate-none"
+            className="animate-binnenkomen bg-psv-white shadow-none motion-reduce:animate-none"
             style={{ animationDelay: `${420 + i * 110}ms` }}
             item={item}
             isNieuw={nieuweIds.has(item.id)}

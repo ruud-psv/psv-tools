@@ -80,7 +80,7 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
           verstuurd && "translate-y-[25vh] opacity-0"
         )}
       >
-        <div className="rounded-xl bg-psv-white p-3">
+        <div className="rounded-xl border border-border bg-psv-white p-3">
           <textarea
             ref={invoerRef}
             rows={2}
