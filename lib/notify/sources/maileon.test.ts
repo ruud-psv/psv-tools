@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { MaileonGet } from "../../maileon/dm-performance";
-import { maileonSource, type MaileonBronState } from "./maileon";
+import { maileonSource, verkenMaileon, type MaileonBronState } from "./maileon";
 
 const mailing = (id: number, naam: string, state: string, tijd: string, type = "regular") =>
   `<mailing><id>${id}</id><fields><field><name>name</name><value>${naam}</value></field><field><name>state</name><value>${state}</value></field><field><name>type</name><value>${type}</value></field><field><name>scheduleTime</name><value>${tijd}</value></field></fields></mailing>`;
@@ -93,4 +93,28 @@ test("maileon: details uit het geheugen; verzetten noemt het oude moment; dry-ru
 test("maileon: één account stuk houdt de rest niet tegen", async () => {
   const meldingen = await maak([mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00")], { fout: true }).detect();
   assert.equal(meldingen.length, 1);
+});
+
+test("verkenMaileon: per status, en van de eerste de ruwe planning, onderwerp en doelgroep", async () => {
+  const gevraagd: string[] = [];
+  const get: MaileonGet = async (pad, params) => {
+    gevraagd.push(pad);
+    if (pad === "/mailings/filter/states") {
+      const status = params.find(([k]) => k === "states")?.[1];
+      if (status === "released") throw new Error("invalid state");
+      return status === "scheduled" ? `<mailings>${mailing(9, "Kerst", "scheduled", "")}</mailings>` : "<mailings></mailings>";
+    }
+    if (pad === "/mailings/9/schedule") return "<schedule>\n  <date>2026-12-24</date><hours>9</hours><minutes>0</minutes>\n</schedule>";
+    if (pad === "/mailings/9/targetgroupid") throw new Error("404");
+    return "<subject>Fijne feestdagen</subject>";
+  };
+  const v = await verkenMaileon(get);
+  assert.equal(v.perStatus.scheduled.aantal, 1);
+  assert.equal(v.perStatus.queued.aantal, 0);
+  assert.equal(v.perStatus.released.fout, "invalid state");
+  assert.equal(v.voorbeeld?.id, 9);
+  assert.equal(v.voorbeeld?.schedule, "<schedule> <date>2026-12-24</date><hours>9</hours><minutes>0</minutes> </schedule>");
+  assert.equal(v.voorbeeld?.subject, "<subject>Fijne feestdagen</subject>");
+  assert.deepEqual(v.voorbeeld?.fouten, ["/mailings/9/targetgroupid: 404"]);
+  assert.ok(gevraagd.every((p) => !p.includes("contacts")));
 });

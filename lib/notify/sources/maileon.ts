@@ -110,6 +110,64 @@ export interface MaileonDiagnose {
   /** Alle mailings met een verzendmoment vanaf nu, ongefilterd: om te zien welke status "ingepland" is. */
   mailings: { id: number; naam: string; type: string; status: string; verzendmoment: string; ingepland: boolean }[];
   fout?: string;
+  /** Alleen bij een dry-run: andere vragen aan Maileon, met de ruwe antwoorden. */
+  verkenning?: Verkenning;
+}
+
+/** Statussen om in de dry-run na te vragen; een onbekende status geeft een foutmelding van Maileon, ook nuttig. */
+const VERKEN_STATUSSEN = ["scheduled", "queued", "released", "checks", "blacklist", "preparing", "paused", "sending"];
+
+export interface Verkenning {
+  perStatus: Record<string, { aantal?: number; eerste?: { id: number; naam: string; type: string; scheduleTime: string }[]; fout?: string }>;
+  /** De eerste mailing die per status gevonden is, met de ruwe antwoorden (ingekort). */
+  voorbeeld?: { id: number; schedule?: string; subject?: string; targetgroupid?: string; fouten: string[] };
+}
+
+const kort = (tekst: string) => tekst.replace(/\s+/g, " ").trim().slice(0, 600);
+const melding = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 300);
+
+/**
+ * Alleen lezen. Vraagt Maileon per status welke mailings er zijn, en van de
+ * eerste de planning, het onderwerp en de doelgroep, zoals Maileon ze geeft.
+ * Voor het vaststellen hoe ingeplande mailings eruitzien (docs/meldingen.md).
+ */
+export async function verkenMaileon(get: MaileonGet): Promise<Verkenning> {
+  const perStatus: Verkenning["perStatus"] = {};
+  let eersteId: number | null = null;
+  for (const status of VERKEN_STATUSSEN) {
+    try {
+      const lijst = leesMailings(
+        await get("/mailings/filter/states", [
+          ["states", status],
+          ["fields", "name"],
+          ["fields", "state"],
+          ["fields", "type"],
+          ["fields", "scheduleTime"],
+          ["page_size", "50"],
+          ["page_index", "1"],
+        ])
+      );
+      perStatus[status] = { aantal: lijst.length, eerste: lijst.slice(0, 3).map((m) => ({ id: m.id, naam: m.naam, type: m.type, scheduleTime: m.verzonden })) };
+      if (eersteId === null && lijst.length && status !== "sending") eersteId = lijst[0].id;
+    } catch (err) {
+      perStatus[status] = { fout: melding(err) };
+    }
+  }
+  if (eersteId === null) return { perStatus };
+
+  const voorbeeld: NonNullable<Verkenning["voorbeeld"]> = { id: eersteId, fouten: [] };
+  for (const [veld, pad] of [
+    ["schedule", `/mailings/${eersteId}/schedule`],
+    ["subject", `/mailings/${eersteId}/contents/subject`],
+    ["targetgroupid", `/mailings/${eersteId}/targetgroupid`],
+  ] as const) {
+    try {
+      voorbeeld[veld] = kort(await get(pad, []));
+    } catch (err) {
+      voorbeeld.fouten.push(`${pad}: ${melding(err)}`);
+    }
+  }
+  return { perStatus, voorbeeld };
 }
 
 export function maileonSource(deps: MaileonBronDeps): NotificationSource {
@@ -133,6 +191,12 @@ export function maileonSource(deps: MaileonBronDeps): NotificationSource {
           diagnose.push({ account: account.naam, mailings: [], fout: fouten.at(-1) });
           // Onthoud wat we van dit account wisten, zodat de volgende run het nog weet.
           for (const [k, v] of Object.entries(vorige)) if (k.startsWith(`${account.id}:`)) details[k] = v;
+        }
+      }
+      if (ctx?.dryRun) {
+        for (const account of deps.accounts) {
+          const d = diagnose.find((x) => x.account === account.naam);
+          if (d) d.verkenning = await verkenMaileon(account.get);
         }
       }
       if (fouten.length && fouten.length === deps.accounts.length) throw new Error(`Maileon: ${fouten.join("; ")}`);
