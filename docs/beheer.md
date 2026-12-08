@@ -5,6 +5,8 @@
 - **Gebruikers**: per collega welke pagina's zichtbaar zijn.
 - **MCP Servers** (`?tab=mcp`): welke MCP-servers de assistent mag gebruiken,
   en welke tools daarvan.
+- **Meldingen** (`?tab=meldingen`): naar welke Teams-kanalen meldingen gaan, welke
+  meldingen waarheen, het log en een testbericht per kanaal. Zie `docs/meldingen.md`.
 
 Het oude adres `/dashboard/gebruikersbeheer` stuurt door naar Beheer.
 

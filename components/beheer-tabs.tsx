@@ -2,25 +2,26 @@
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Bot, Plug, Sprout, Timer, Users } from "lucide-react";
+import { Bell, Bot, Plug, Sprout, Timer, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserManagement } from "@/components/user-management";
 import { McpBeheer } from "@/components/mcp-beheer";
 import { ModelGarden } from "@/components/model-garden";
 import { CronBeheer } from "@/components/cron-beheer";
 import { AssistentBeheer } from "@/components/assistent-beheer";
+import { MeldingenBeheer } from "@/components/meldingen-beheer";
 
-export type BeheerTab = "gebruikers" | "assistent" | "mcp" | "modellen" | "crons";
+export type BeheerTab = "gebruikers" | "assistent" | "mcp" | "modellen" | "crons" | "meldingen";
 
 function leesBeheerTab(tab?: string): BeheerTab {
   // De vaardigheden staan onder Assistent; een oude link naar ?tab=vaardigheden komt daar ook uit.
   if (tab === "vaardigheden") return "assistent";
-  return tab === "assistent" || tab === "mcp" || tab === "modellen" || tab === "crons" ? tab : "gebruikers";
+  return tab === "assistent" || tab === "mcp" || tab === "modellen" || tab === "crons" || tab === "meldingen" ? tab : "gebruikers";
 }
 
 /**
  * De tabbladen van Beheer. Het gekozen tabblad staat in de URL (`?tab=mcp`),
- * (of `?tab=assistent`, `?tab=modellen`, `?tab=crons`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
+ * (of `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
  */
 export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
   const [tab, setTab] = useState<BeheerTab>(initialTab);
@@ -56,6 +57,10 @@ export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
           <Timer className="h-4 w-4" />
           Crons
         </TabsTrigger>
+        <TabsTrigger value="meldingen" className="gap-2 font-heading uppercase tracking-wide">
+          <Bell className="h-4 w-4" />
+          Meldingen
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="gebruikers">
         <UserManagement />
@@ -71,6 +76,9 @@ export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
       </TabsContent>
       <TabsContent value="crons">
         <CronBeheer />
+      </TabsContent>
+      <TabsContent value="meldingen">
+        <MeldingenBeheer />
       </TabsContent>
     </Tabs>
   );
