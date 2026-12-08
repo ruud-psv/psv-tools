@@ -62,6 +62,15 @@ test("maileon: alleen ingeplande reguliere mailings in de toekomst, met feiten e
   ]);
   assert.deepEqual(m.actions, [{ label: "Bekijk voorbeeld", url: `https://tools.psv.nl/share/mail/${"a".repeat(32)}` }]);
   assert.deepEqual(meldingen[1].actions, []);
+
+  const diagnose = bron.diagnostics?.() as { mailings: { id: number; status: string; ingepland: boolean }[] }[];
+  assert.deepEqual(diagnose[0].mailings.map((x) => [x.id, x.status, x.ingepland]), [
+    [1, "scheduled", true],
+    [2, "draft", false],
+    [3, "done", false],
+    [4, "scheduled", false],
+    [5, "scheduled", true],
+  ]);
 });
 
 test("maileon: details uit het geheugen; verzetten noemt het oude moment; dry-run bewaart niets", async () => {

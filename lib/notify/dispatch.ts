@@ -148,6 +148,9 @@ export interface SourceRun {
   /** Routes die voor het eerst langs deze bron kwamen: wat er lag is vastgelegd, niet verstuurd. */
   seededRoutes: string[];
   results: DeliveryResult[];
+  /** Alleen bij een dry-run: elke melding van de bron met zijn kaart, ook zonder route. */
+  preview?: { dedupeKey: string; topic: string; version: string | null; card: AdaptiveCard }[];
+  diagnostics?: unknown;
 }
 
 /** Wat een bron onthoudt over vastleggen: welke routes zijn eerste run al hadden. */
@@ -197,7 +200,15 @@ export async function runSources(
       }
       for (const r of results) gedaan.add(`${r.dedupeKey}|${r.destination}`);
       gedraaid.add(bron.id);
-      runs.push({ source: bron.id, seededRoutes: [...nieuw], results });
+      runs.push({
+        source: bron.id,
+        seededRoutes: [...nieuw],
+        results,
+        ...(opties.dryRun && {
+          preview: meldingen.map((n) => ({ dedupeKey: n.dedupeKey, topic: n.topic, version: n.version ?? null, card: renderCard(n) })),
+          diagnostics: bron.diagnostics?.(),
+        }),
+      });
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       console.error(`[notify] bron ${bron.id} mislukt:`, error);

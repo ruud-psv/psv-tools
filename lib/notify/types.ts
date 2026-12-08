@@ -51,6 +51,8 @@ export interface NotificationSource {
    * Bij een dry-run bewaart een bron niets van wat hij onthoudt.
    */
   detect(ctx?: { dryRun?: boolean }): Promise<Notification[]>;
+  /** Optioneel: wat de laatste `detect` zag, voor de dry-run (zoals ruwe statussen). */
+  diagnostics?(): unknown;
 }
 
 /* ---------- Bestemmingen en routes ---------- */

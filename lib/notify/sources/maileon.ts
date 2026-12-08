@@ -105,21 +105,32 @@ async function haalDetails(get: MaileonGet, id: number): Promise<Omit<Details, "
   return uit;
 }
 
+export interface MaileonDiagnose {
+  account: string;
+  /** Alle mailings met een verzendmoment vanaf nu, ongefilterd: om te zien welke status "ingepland" is. */
+  mailings: { id: number; naam: string; type: string; status: string; verzendmoment: string; ingepland: boolean }[];
+  fout?: string;
+}
+
 export function maileonSource(deps: MaileonBronDeps): NotificationSource {
+  let diagnose: MaileonDiagnose[] = [];
   return {
     id: "maileon",
+    diagnostics: () => diagnose,
     async detect(ctx) {
       const nu = deps.now?.() ?? new Date();
       const vorige = (await deps.leesState())?.details ?? {};
       const details: Record<string, Details> = {};
       const meldingen: Notification[] = [];
       const fouten: string[] = [];
+      diagnose = [];
 
       for (const account of deps.accounts) {
         try {
           meldingen.push(...(await voorAccount(account)));
         } catch (err) {
           fouten.push(`${account.naam}: ${err instanceof Error ? err.message : String(err)}`);
+          diagnose.push({ account: account.naam, mailings: [], fout: fouten.at(-1) });
           // Onthoud wat we van dit account wisten, zodat de volgende run het nog weet.
           for (const [k, v] of Object.entries(vorige)) if (k.startsWith(`${account.id}:`)) details[k] = v;
         }
@@ -149,6 +160,10 @@ export function maileonSource(deps: MaileonBronDeps): NotificationSource {
           if (deel.length < PAGINA) break;
         }
 
+        diagnose.push({
+          account: account.naam,
+          mailings: mailings.map((x) => ({ id: x.id, naam: x.naam, type: x.type, status: x.status, verzendmoment: x.verzonden, ingepland: isIngepland(x, nu) })),
+        });
         for (const m of mailings.filter((x) => isIngepland(x, nu))) {
           const sleutel = `${account.id}:${m.id}`;
           const moment = vanAmsterdam(m.verzonden)!;

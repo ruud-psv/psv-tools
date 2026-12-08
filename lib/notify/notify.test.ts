@@ -289,6 +289,7 @@ test("runSources: een dry-run legt niets vast", async () => {
   const bron: NotificationSource = { id: "maileon", detect: async () => [melding()] };
   const droog = await runSources({ store, transportFor }, [bron], { dryRun: true });
   assert.deepEqual(droog.sources[0].results.map((r) => r.outcome), ["seeded"]);
+  assert.equal(droog.sources[0].preview?.[0].card.type, "AdaptiveCard");
   assert.equal(store.log.size, 0);
   assert.equal(await store.getSourceState("seeded-maileon"), null);
 });
