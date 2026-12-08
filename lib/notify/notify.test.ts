@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { dispatch, routeVoorBron, runSources } from "./dispatch";
-import { renderCard } from "./render/adaptive-card";
+import { afbeeldingenBasis, renderCard } from "./render/adaptive-card";
 import { destinationsFor, topicMatches } from "./router";
 import { destinationSchema, parseInbound } from "./schema";
 import { memoryNotifyStore } from "./store";
@@ -42,7 +42,9 @@ function nepTransport(faal = () => false) {
   return { verstuurd, transportFor: () => t };
 }
 
-const titel = (c: AdaptiveCard) => ((c.body as { items?: { text: string }[] }[])[0].items ?? [])[1].text;
+type Kop = { items: { columns: { items: { text?: string; url?: string }[] }[] }[]; backgroundImage: { url: string } };
+const kopTeksten = (c: AdaptiveCard) => (c.body as Kop[])[0].items[0].columns[1].items.map((i) => i.text);
+const titel = (c: AdaptiveCard) => kopTeksten(c)[1];
 
 /* ---------- Router ---------- */
 
@@ -98,19 +100,32 @@ test("destinationSchema: alleen TEAMS_WEBHOOK_* als env var", () => {
 
 /* ---------- Renderer ---------- */
 
-test("renderCard: Adaptive Card 1.5 met bron, titel, samenvatting, feiten en knoppen", () => {
-  const card = renderCard(melding());
+test("renderCard: Adaptive Card 1.5 met rode kop, embleem, bron, titel, feiten en knoppen", () => {
+  const card = renderCard(melding(), { basisUrl: "https://tools.psv.nl" });
   assert.equal(card.type, "AdaptiveCard");
   assert.equal(card.version, "1.5");
   const body = card.body as Record<string, unknown>[];
-  assert.equal((body[0].items as { text: string }[])[0].text, "Maileon");
-  assert.equal(titel(card), "Mailing ingepland: Kerst");
-  assert.equal(body[0].style, "emphasis");
+  const kop = body[0] as unknown as Kop;
+  assert.equal(kop.backgroundImage.url, "https://tools.psv.nl/images/teams/psv-rood.png");
+  assert.equal(kop.items[0].columns[0].items[0].url, "https://tools.psv.nl/images/teams/psv-embleem-160.png");
+  assert.deepEqual(kopTeksten(card), ["Maileon", "Mailing ingepland: Kerst"]);
+  assert.equal(body[1].text, "Deze mailing gaat uit op dinsdag 8 december, 21.00 uur.");
   assert.equal(body[2].type, "FactSet");
-  assert.deepEqual(card.actions, [{ type: "Action.OpenUrl", title: "Bekijk voorbeeld", url: "https://tools.psv.nl/share/mail/abc" }]);
-  assert.equal(renderCard(melding({ severity: "error" })).body && (renderCard(melding({ severity: "error" })).body as { style: string }[])[0].style, "attention");
+  assert.deepEqual(card.actions, [{ type: "Action.OpenUrl", title: "Bekijk voorbeeld", url: "https://tools.psv.nl/share/mail/abc", style: "positive" }]);
   assert.ok(!("actions" in renderCard(melding({ actions: [] }))));
   assert.ok(!JSON.stringify(card).includes("—"));
+});
+
+test("renderCard: ernst als gekleurd woord boven de tekst; info zonder", () => {
+  const fout = renderCard(melding({ severity: "error" })).body as Record<string, unknown>[];
+  assert.deepEqual([fout[1].text, fout[1].color], ["Fout", "Attention"]);
+  const info = renderCard(melding()).body as Record<string, unknown>[];
+  assert.notEqual(info[1].color, "Attention");
+});
+
+test("afbeeldingenBasis: PSV_TOOLS_URL of het productiedomein", () => {
+  assert.equal(afbeeldingenBasis({}), "https://tools.psv.nl");
+  assert.equal(afbeeldingenBasis({ PSV_TOOLS_URL: "https://x.psv.nl/" }), "https://x.psv.nl");
 });
 
 /* ---------- Transports ---------- */
