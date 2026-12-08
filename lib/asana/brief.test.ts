@@ -1,7 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { briefNaarMail, copyNaarBlokken, dmidVan, kiesTemplate, leesBrief, maakMailnaam, onderwerpUitTaaknaam } from "./brief";
+import {
+  briefNaarMail,
+  copyNaarBlokken,
+  dmidVan,
+  fotosVoorBd,
+  kiesTemplate,
+  leesBrief,
+  lijktEngels,
+  maakMailnaam,
+  onderwerpUitTaaknaam,
+} from "./brief";
 import {
   FANCLUB_MM,
   FLASH_SALE,
@@ -31,7 +41,8 @@ test("leesBrief: Real Madrid", () => {
   assert.equal(v.onderwerp, "🎟️ Belangrijke ticketinformatie Real Madrid - PSV");
   assert.equal(v.snippet, "Lees deze informatie goed door");
   assert.equal(v.footer, "Je ontvangt deze e-mail omdat je een ticket hebt gekocht voor Real Madrid - PSV");
-  assert.match(v.header, /get_asset/);
+  // Het ingevoegde beeld onder "Header" is een bijlage, geen tekst: dat zet `zetBeelden` in de mail.
+  assert.equal(v.header, "");
   assert.ok(v.copy.startsWith(" Hi (voornaam),"));
   assert.ok(v.copy.endsWith("PSV Kaartverkoop"));
 });
@@ -177,8 +188,10 @@ test("briefNaarMail: Real Madrid geeft een opzet, één ding nodig (tussenvoegse
   const letOp = soorten(u.punten, "let-op").join("\n");
   assert.match(letOp, /Opt-in is leeg/);
   assert.match(letOp, /Ja \/ Nee/);
-  assert.match(letOp, /header/);
+  assert.doesNotMatch(letOp, /link naar een header/);
   assert.match(letOp, /geboortedatum/);
+  // Het beeld onder "Header" is geen foto voor B&D: het mag de header worden.
+  assert.deepEqual(u.beeldenInBrief, []);
 });
 
 test("briefNaarMail: KNVB heeft de kortingscode nodig en waarschuwt voor SharePoint en de lengte", () => {
@@ -330,6 +343,10 @@ test("copyNaarBlokken: alle notaties voor een knop", () => {
   assert.deepEqual(knop("SHOP NU https://psv.nl/a"), { label: "SHOP NU", url: "https://psv.nl/a", zonder: [] });
   // "Bestel hier je tickets!:" zonder link: de link achter "Link / URL CTA".
   assert.deepEqual(knop("Bestel hier je tickets!: ", "https://psv.nl/tickets"), { label: "BESTEL HIER JE TICKETS!", url: "https://psv.nl/tickets", zonder: [] });
+  assert.deepEqual(knop("BUTTON: Scoor tickets!:", "https://psv.nl/tickets"), { label: "SCOOR TICKETS!", url: "https://psv.nl/tickets", zonder: [] });
+  // Een adres zonder http of www achter "Button: LABEL:", of een plek voor de link die nog moet komen.
+  assert.deepEqual(knop("Button: SHOP NU: psv.nl/sale"), { label: "SHOP NU", url: "https://psv.nl/sale", zonder: [] });
+  assert.deepEqual(knop("BUTTON: Laat je mening horen! : (link enquete)"), { label: "LAAT JE MENING HOREN!", url: "", zonder: ["LAAT JE MENING HOREN!"] });
   // Een plek voor een beeld of een veld tussen haken is geen knop, en een gewone zin met een link ook niet.
   assert.equal(copyNaarBlokken("Tekst.\n[foto]").blocks[0].heeftCta, false);
   assert.equal(copyNaarBlokken("Tekst.\nLees meer op https://psv.nl/a").blocks[0].heeftCta, false);
@@ -389,4 +406,132 @@ test("briefNaarMail (opmaak): de slotzin staat in elk template precies één kee
     const html = mailUitOpzet(u.opzet!).html;
     assert.equal((html.match(/Tot ziens bij PSV - Telstar!/g) ?? []).length, 1, template);
   }
+});
+
+/* ---------- Testrun 8 december: kopieën van het productiebord ---------- */
+
+const img = (gid: string, naam: string) =>
+  `<img src="https://asanausercontent.com/x" data-asana-gid="${gid}" data-asana-type="attachment" alt="${naam}" />`;
+
+/** "Zien we je morgen?": knop met dubbele punt en zonder link, "<naam>" in de aanhef, het ontwerp in de copy geplakt. */
+function zienWeJeMorgen(copy: string, cta = '<a href="https://ticketshop.psv.nl/nl-NL/categories/PSV-1">https://ticketshop.psv.nl/nl-NL/categories/PSV-1</a>') {
+  return {
+    naam: "Duplicaat van TEST | TICKETING | PSV - Vitesse | Zien we je morgen? | E-mail",
+    notes: "Template: PSV Kaartverkoop\nTEST-METADATA: DMID26-23688 | Exploitatie: MKT, TICKETING",
+    dueOn: "2026-12-15",
+    htmlNotes:
+      "<body>TEST-METADATA: DMID26-23688 | Exploitatie: MKT, TICKETING\n\n<h2>💻 CONTENT BRIEF </h2><hr/><table>" +
+      "<tr><td>Doelgroepen</td><td>Ticketing opt-ins zonder ticket</td></tr>" +
+      "<tr><td>Opt-in(s)</td><td>PSV Ticketing</td></tr>" +
+      `<tr><td>Link / URL CTA</td><td>${cta}</td></tr>` +
+      "<tr><td>Dynamic content?</td><td><s>Ja /</s> Nee </td></tr></table>" +
+      "<h2><strong>Copy (Briefing) </strong></h2>\n<hr/><strong>Onderwerp</strong>\nDe aftrap van ons bekeravontuur!\n\n" +
+      "<strong>Snippet </strong>\n<hr/>Ben jij bij ons eerste duel?\n\n<strong>Copy</strong>\n\n" +
+      copy +
+      "\n\n<strong>Footer</strong>\n<hr/>Je ontvangt deze e-mail omdat je hebt aangegeven dat je interesse hebt in PSV Kaartverkoop\n<hr/>" +
+      `<h2>🖼️ CREATIVE BRIEF</h2><hr/><table><tr><td>Beeld</td><td>Speler in actie\n\n${img("902", "speler-actie.jpg")}</td></tr>` +
+      `<tr><td>Copy</td><td>Zien we je morgen?</td></tr></table>\n${img("903", "Beker Ticketing - Figma 02.jpg")}</body>`,
+  };
+}
+
+test("briefNaarMail (testrun): ingeplakt ontwerp, knop zonder link en <naam> in de aanhef", () => {
+  const u = briefNaarMail(
+    zienWeJeMorgen(
+      "Hi &lt;naam&gt;,\n\nMorgen start ons bekeravontuur! Scoor jouw tickets al vanaf €15.\n\nBUTTON: Scoor tickets!:\n\nTot ziens bij PSV - Vitesse!\n\n" +
+        img("901", "Beker Ticketing - Figma 01.jpg")
+    ),
+    { test: true, vandaag: "2026-12-08" }
+  );
+  assert.deepEqual(nodig(u), []);
+  assert.equal(u.opzet!.aanhefText, "Hi {VOORNAAM}");
+  const knop = u.opzet!.blocks.find((b) => b.heeftCta)!;
+  assert.equal(knop.ctaLabel, "SCOOR TICKETS!");
+  assert.equal(knop.ctaUrl, "https://ticketshop.psv.nl/nl-NL/categories/PSV-1");
+  assert.equal(u.opzet!.afsluitRegel, "Tot ziens bij PSV - Vitesse!");
+  // Het ingeplakte ontwerp staat niet als link in de mail, en mag de header worden; de foto in "Beeld" niet.
+  const html = mailUitOpzet(u.opzet!).html;
+  assert.doesNotMatch(html, /app\.asana\.com|get_asset/);
+  assert.match(html, /Hi \[\[% contact 'FIRSTNAME' 'PSV-fan'\]\],/);
+  assert.deepEqual(u.beeldenInBrief, ["902"]);
+  assert.doesNotMatch(u.punten.map((p) => p.tekst).join("\n"), /Geen knop gevonden/);
+});
+
+test("briefNaarMail (testrun): een plek voor een zin of een link is nog in te vullen", () => {
+  const copy =
+    "Hi (voornaam),\n\nLeuk dat je erbij was! PSV <em>(.... zin over uitslag wedstrijd).</em>\n\n" +
+    "BUTTON: Laat je mening horen! : (link enquete)\n\nVul de enquête in via (link enquete).";
+  const zonderCta = briefNaarMail(zienWeJeMorgen(copy, "Link naar enquete"), { test: true, vandaag: "2026-12-08" });
+  const punten = nodig(zonderCta).join("\n");
+  assert.match(punten, /Nog in te vullen: \(\.\.\.\. zin over uitslag wedstrijd\), \(link enquete\)\./);
+  assert.match(punten, /Knop "LAAT JE MENING HOREN!" heeft geen link/);
+
+  // Met een link achter "Link / URL CTA" krijgt de knop die, met een "let op".
+  const metCta = briefNaarMail(zienWeJeMorgen(copy, "https://psv.nl/enquete"), { test: true, vandaag: "2026-12-08" });
+  assert.equal(metCta.opzet!.blocks.find((b) => b.heeftCta)!.ctaUrl, "https://psv.nl/enquete");
+  assert.match(metCta.punten.map((p) => p.tekst).join("\n"), /Knop "LAAT JE MENING HOREN!" had als link "\(link enquete\)"/);
+});
+
+test("briefNaarMail (testrun): een andere plek in de aanhef is nog in te vullen en blijft zichtbaar", () => {
+  const u = briefNaarMail(zienWeJeMorgen("Hoi &lt;naam kind&gt;,\n\nTot morgen!"), { test: true, vandaag: "2026-12-08" });
+  assert.equal(u.opzet!.aanhefText, "Hoi &lt;naam kind&gt;");
+  assert.match(nodig(u).join("\n"), /Nog in te vullen: <naam kind>/);
+});
+
+test("fotosVoorBd: alleen de beelden in de rij Beeld van de Creative Brief", () => {
+  const asset = (id: string) => `https://app.asana.com/app/asana/-/get_asset?asset_id=${id}`;
+  const tekst = [
+    "Copy",
+    "Tekst",
+    asset("1"),
+    "🖼️ CREATIVE BRIEF",
+    "Asset",
+    "Mailheader / Banmail",
+    "Beeld",
+    "Logo psv x vitesse",
+    "",
+    asset("2"),
+    "Copy",
+    "Thanks for your support!",
+    "",
+    asset("3"),
+    "BeeldJPG/PNG/WebP. Aspect ratio 2:1.",
+    asset("4"),
+  ].join("\n");
+  assert.deepEqual(fotosVoorBd(tekst), ["2", "4"]);
+});
+
+test("lijktEngels: Engelse copy, niet een Nederlandse met een Engels woord", () => {
+  assert.equal(
+    lijktEngels(
+      "We're curious to hear about your visit. Your feedback helps us improve the matchday experience. Please take a moment to complete our survey. As a thank you, enjoy 25% off and see you soon with your friends."
+    ),
+    true
+  );
+  assert.equal(lijktEngels("Wij zijn benieuwd hoe jij jouw bezoek hebt ervaren. Thanks voor je support en tot ziens bij de volgende wedstrijd!"), false);
+});
+
+test("briefNaarMail (testrun): Engelse copy krijgt een 'let op' over de vaste teksten van het template", () => {
+  const u = briefNaarMail(
+    zienWeJeMorgen(
+      "<strong><u>Share your matchday experience</u></strong>\nWe're curious to hear about your visit to the Philips Stadion. Your feedback helps us improve the matchday experience for supporters. Please take a moment to complete our short survey.\n\nBUTTON: Get your tickets: https://ticketshop.psv.nl/nl-NL/categories/PSV-1\n\nHopefully we'll see you again at PSV soon! Enjoy the match and thanks for your support."
+    ),
+    { test: true, vandaag: "2026-12-08" }
+  );
+  assert.match(u.punten.map((p) => p.tekst).join("\n"), /De copy is Engels/);
+});
+
+test("maakMailnaam: inkorten op een spatie, zodat PSV-Vitesse heel blijft", () => {
+  const naam = maakMailnaam({
+    label: "PSV Kaartverkoop",
+    taaknaam: "Duplicaat van TEST | TICKETING | KNVB Beker | PSV - Vitesse | E-mail | Opvolging codes gebruikt/nieuwe ticketkopers NL",
+    dmid: "DMID26-22104",
+    test: true,
+    uniek: "07067",
+  });
+  assert.equal(naam, "TEST 07067 PSV Kaartverkoop - KNVB Beker - DMID26-22104");
+  const zienWe = maakMailnaam({ label: "PSV Kaartverkoop", taaknaam: "TICKETING | PSV - Vitesse | Zien we je morgen? | E-mail", dmid: "DMID26-23688", test: true, uniek: "07071" });
+  assert.equal(zienWe, "TEST 07071 PSV Kaartverkoop - PSV-Vitesse Zien we - DMID26-23688");
+  // Zonder spatie in het stuk: op een streepje, en nooit langer dan het advies.
+  const lang = maakMailnaam({ label: "PSV Kaartverkoop", taaknaam: "TICKETING | Supercalifragilistisch-expialidocious-wedstrijd", dmid: "DMID26-1", test: true, uniek: "12345" });
+  assert.ok(lang.length <= 64, lang);
 });

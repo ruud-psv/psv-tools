@@ -193,12 +193,14 @@ telt niet mee.
 
 Een knop mag op al deze manieren:
 
-- `Button: TEKST: link` of `TEKST: link`;
+- `Button: TEKST: link` of `TEKST: link` (ook een adres zonder https of www);
+- `Button: TEKST: (link enquete)`: een plek voor de link. De knop krijgt de
+  link achter "Link / URL CTA", met een "let op"; is die er niet, dan "nodig";
 - `<TEKST>: link`, `<TEKST:> link` of `[TEKST]` (zonder link: die achter
   "Link / URL CTA");
 - `(Knop: TEKST)` met `Link: …` op de regel eronder;
 - `TEKST! link`, `TEKST → link` of `TEKST IN HOOFDLETTERS link`;
-- `TEKST!:` zonder link;
+- `TEKST!:` of `Button: TEKST:` zonder link;
 - een link als losse regel, met de knoptekst als tekst van de link.
 
 Knoppen zonder eigen link krijgen de links achter "Link / URL CTA" of "Links"
@@ -208,7 +210,10 @@ meer dan één link, dan noemt een "let op" welke knop welke link kreeg. Heeft
 een knop geen link en de brief geen "Link / URL CTA", dan is dat "nodig".
 
 Nog open in de brief ("XX maart", `<datum>`, `{NAAM}`, "(naam)" of
-"[voornaam]" buiten de aanhef) is ook "nodig". De voornaam in het onderwerp
+"[voornaam]" buiten de aanhef, "(.... zin over de uitslag)", "(link enquete)")
+is ook "nodig". In de aanhef wordt "<naam>", "(voornaam)" of "John" de voornaam
+uit Maileon. Is de copy Engels, dan zegt een "let op" dat de vaste teksten van
+het template Nederlands blijven. De voornaam in het onderwerp
 of de snippet ("<voornaam>, meld je aan…") zet PSV Tools niet om: dat is een
 "let op", want de aanvrager bedoelt een persoonlijk onderwerp, en dat maak je
 in Maileon. Een zin met `<lidnummer>` in de footer valt weg (met een "let
@@ -298,18 +303,21 @@ binnen (`doImageGrabbing=false`). Wat op Bunny staat, is openbaar via die link.
 - Ook de pagina en de knop "naar Maileon" gebruiken de bijlagen; openen van
   een taak op de pagina zet de beelden dus al op Bunny.
 - Is er geen `header.jpg`, dan wordt de **nieuwste andere afbeelding** de
-  header, met een "let op" die het bestand noemt. Nooit de header: het beeld
-  dat in de brief zelf staat (bij "Beeld", de foto voor B&D) en ruwe foto's
-  (`261128PZ33838.jpg`, `IMG_…`, `DSC_…`). Andere afbeeldingen zonder vaste
-  naam blijven zonder melding buiten de mail.
+  header, met een "let op" die het bestand noemt. Dat mag ook een ontwerp
+  zijn dat in de beschrijving is geplakt (in de copy, onder "Header" of
+  onderaan); de link naar dat beeld komt niet in de tekst van de mail. Nooit
+  de header: het beeld in de rij "Beeld" van de Creative Brief (de foto voor
+  B&D) en ruwe foto's (`261128PZ33838.jpg`, `IMG_…`, `DSC_…`). Andere
+  afbeeldingen zonder vaste naam blijven zonder melding buiten de mail.
 - Wat niet past of niet lukt, wordt een "let op" en het concept gaat door met
   het beeld van het template: een blok- of
   videobeeld bij een ander template, een blok dat de mail niet heeft, een
   bijlage uit Google Drive of Dropbox (alleen bestanden die in Asana zelf
   staan), een te groot bestand, of Bunny niet ingesteld.
 - Zonder header (geen `header.jpg` en geen ontwerp) blijft de standaardheader
-  van het template staan, met een "let op". Een link naar een header in de brief gebruikt PSV Tools niet;
-  daarvoor komt ook een "let op", die verdwijnt zodra `header.jpg` erbij zit.
+  van het template staan, met een "let op". Een link naar een header buiten
+  Asana (Google Drive, WeTransfer) gebruikt PSV Tools niet; daarvoor komt ook
+  een "let op", die verdwijnt zodra `header.jpg` erbij zit.
 - Alt-teksten komen niet uit de bijlage: de header krijgt het onderwerp van
   de mail, een pre-match-blok zijn titel.
 

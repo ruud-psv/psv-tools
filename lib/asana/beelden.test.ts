@@ -129,7 +129,8 @@ test("zetBeelden: zonder Bunny geen upload, wel een 'let op'", async () => {
 });
 
 test("zetBeelden: een header als bijlage haalt de melding over de header-link weg", async () => {
-  const u = briefNaarMail(REAL_MADRID, { test: true });
+  const metDriveLink = REAL_MADRID.notes.replace(/https:\/\/app\.asana\.com\/app\/asana\/-\/get_asset\?asset_id=\d+/, "https://drive.google.com/file/d/abc/view");
+  const u = briefNaarMail({ ...REAL_MADRID, notes: metDriveLink }, { test: true });
   assert.ok(u.punten.some((p) => p.tekst === HEADER_LINK_PUNT));
   const { asana, opslag } = nep();
   await zetBeelden({ asana, opslag, taakGid: "1", bijlagen: [beeld("1", "header.jpg")], opzet: u.opzet, punten: u.punten });
