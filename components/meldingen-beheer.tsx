@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /**
- * Beheer > Meldingen: naar welke Teams-kanalen meldingen gaan (bestemmingen),
+ * Beheer > Meldingen: naar welke Teams-kanalen en -chats meldingen gaan (bestemmingen),
  * welke meldingen waarheen (routes), en wat er de laatste tijd is verstuurd.
  * Zie `app/api/beheer/meldingen` en `docs/meldingen.md`.
  */
@@ -158,9 +158,9 @@ export function MeldingenBeheer() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-muted-foreground max-w-3xl">
-          PSV Tools stuurt meldingen naar Teams, zoals een mailing die in Maileon is ingepland. Een bestemming is een kanaal met een Workflow-webhook; de
-          link staat in een omgevingsvariabele in Vercel, niet hier. Een route bepaalt welke meldingen naar welk kanaal gaan. Een nieuwe route legt bij
-          de eerste run vast wat er al lag, zonder het te versturen.
+          PSV Tools stuurt meldingen naar Teams, zoals een mailing die in Maileon is ingepland. Een bestemming is een kanaal of chat met een
+          Workflow-webhook; de link staat in een omgevingsvariabele in Vercel, niet hier. Een route bepaalt welke meldingen waarheen gaan. Een nieuwe
+          route legt bij de eerste run vast wat er al lag, zonder het te versturen.
         </p>
         <Button size="sm" variant="outline" onClick={laad} className="gap-1.5">
           <RefreshCw className="h-3.5 w-3.5" />

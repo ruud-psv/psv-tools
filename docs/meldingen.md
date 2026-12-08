@@ -86,6 +86,13 @@ PSV Tools heeft geen database; de "tabellen" zijn JSON-bestanden:
 4. Klik **Testbericht sturen**. Komt de kaart binnen, voeg dan een route toe, zoals
    `maileon.*` naar die bestemming.
 
+Een chat of groepschat werkt ook: zet in de stap "Post card in a chat or channel" van de
+Workflow **Post in** op **Group chat** of **Chat with Flow bot**. Met **Post as** =
+**Microsoft Copilot Studio-agent** komt het bericht van een eigen agent (zoals "Maileon PSV")
+in plaats van "Werkstromen"; die agent moet in Copilot Studio naar Teams gepubliceerd zijn, met
+groepschats aan, en in de chat zijn toegevoegd. Bouw de Workflow zelf op (niet uit een sjabloon)
+met als kaart de expressie `triggerBody()?['attachments'][0]?['content']`.
+
 De URL is een geheim: wie hem heeft, kan in het kanaal posten. Zet hem nooit in code, Blob of
 een ticket. Lekt hij, maak dan een nieuwe Workflow en vervang de env var.
 

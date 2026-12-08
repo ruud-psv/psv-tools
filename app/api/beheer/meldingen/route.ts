@@ -9,7 +9,7 @@ import { formatMoment } from "@/lib/notify/tijd";
 import type { Notification } from "@/lib/notify/types";
 
 /**
- * Beheer > Meldingen: bestemmingen (Teams-kanalen), routes, het log en een
+ * Beheer > Meldingen: bestemmingen (Teams-kanalen en -chats), routes, het log en een
  * testbericht per bestemming. Alleen voor admins.
  *
  * Webhook-URL's staan in env vars (`TEAMS_WEBHOOK_*`); hier staat alleen de
