@@ -14,8 +14,9 @@ import type { AsanaApi, AsanaBijlage } from "./client";
  * Hoofdletters maken niet uit; na het nummer mag nog tekst staan
  * (`header - black friday.png`). Is er geen `header.jpg`, dan wordt de
  * nieuwste andere afbeelding de header: B&D zet het ontwerp als bijlage bij
- * de taak of bij de subtaak "Vormgeving Compleet". Niet als header: het beeld
- * dat in de brief zelf staat (de foto voor B&D) en ruwe foto's (camera,
+ * de taak of bij de subtaak "Vormgeving Compleet", of de aanvrager plakt het
+ * in de beschrijving. Niet als header: het beeld in de rij "Beeld" van de
+ * Creative Brief (de foto voor B&D, `fotosVoorBd`) en ruwe foto's (camera,
  * persbureau). Een beeld komt op Bunny onder
  * `mail-builder/asana/<taak>/<bijlage>-<naam>`: steeds hetzelfde pad voor
  * dezelfde bijlage. Wat niet lukt of niet past, wordt een "let op"; het
@@ -38,7 +39,7 @@ const RUWE_FOTO = /^(\d{6}PZ\d+|IMG[_-]?\d+|DSC[_-]?\d+|_MG_\d+)/i;
 
 /**
  * De header als er geen `header.jpg` is: de nieuwste afbeelding zonder vaste
- * naam die in Asana zelf staat, niet in de brief staat en geen ruwe foto is.
+ * naam die in Asana zelf staat, niet in de rij "Beeld" van de brief staat en geen ruwe foto is.
  */
 export function kiesHeader(bijlagen: AsanaBijlage[], beeldenInBrief: string[] = []): AsanaBijlage | null {
   const afbeeldingen = bijlagen.filter((b) => b.isAfbeelding);
@@ -106,7 +107,7 @@ export async function zetBeelden(o: {
   bijlagen: AsanaBijlage[];
   opzet: MailOpzet | null;
   punten: Punt[];
-  /** Bijlagen (ID) die als afbeelding in de brief staan, zoals "Beeld" voor B&D: nooit de header. */
+  /** Bijlagen (ID) in de rij "Beeld" van de Creative Brief (de foto voor B&D): nooit de header. */
   beeldenInBrief?: string[];
 }): Promise<void> {
   const letOp = (tekst: string) => o.punten.push({ soort: "let-op", tekst });
