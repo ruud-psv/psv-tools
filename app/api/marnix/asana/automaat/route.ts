@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getAccess } from "@/lib/access-store";
 import { verifySession } from "@/lib/auth";
+import { publiekeBasis as publiekeUrl } from "@/lib/public-url";
 import { draaiRonde } from "@/lib/asana/automaat";
 import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
 import { AsanaConfigError, asanaApi, asanaConfig, type AsanaApi } from "@/lib/asana/client";
@@ -33,16 +34,9 @@ async function magDraaien(req: NextRequest): Promise<boolean> {
   return Boolean(sessie && (await getAccess(sessie.email)).isAdmin);
 }
 
-/**
- * Het adres voor de voorbeeldlink in Asana. De cron roept de deployment aan,
- * niet per se tools.psv.nl; daarom in productie het vaste productiedomein.
- */
+/** Het adres voor de voorbeeldlink in Asana; zie `lib/public-url.ts`. */
 function publiekeBasis(req: NextRequest): string {
-  const vast = process.env.PSV_TOOLS_URL?.trim();
-  if (vast) return vast;
-  const productie = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  if (process.env.VERCEL_ENV === "production" && productie) return `https://${productie}`;
-  return req.nextUrl.origin;
+  return publiekeUrl(req.nextUrl.origin);
 }
 
 export async function GET(req: NextRequest) {

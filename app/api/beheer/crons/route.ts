@@ -55,6 +55,13 @@ const OTHER_JOBS = [
     schedule: "Elke 5 minuten",
     description: "Zet briefings uit het Asana-testproject om naar conceptmails in Maileon.",
   },
+  {
+    id: "meldingen",
+    name: "Meldingen naar Teams",
+    path: "/api/cron/notify",
+    schedule: "Elke 10 minuten",
+    description: "Gaat de bronnen na (nu Maileon: ingeplande mailings) en stuurt nieuwe meldingen naar Teams. Zie Beheer > Meldingen.",
+  },
 ];
 
 async function jobs() {

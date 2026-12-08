@@ -1,0 +1,87 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import type { MaileonGet } from "../../maileon/dm-performance";
+import { maileonSource, type MaileonBronState } from "./maileon";
+
+const mailing = (id: number, naam: string, state: string, tijd: string, type = "regular") =>
+  `<mailing><id>${id}</id><fields><field><name>name</name><value>${naam}</value></field><field><name>state</name><value>${state}</value></field><field><name>type</name><value>${type}</value></field><field><name>scheduleTime</name><value>${tijd}</value></field></fields></mailing>`;
+
+function nepMaileon(lijst: string[], gevraagd: string[] = []): MaileonGet {
+  return async (pad, params) => {
+    gevraagd.push(pad);
+    if (pad === "/mailings/filter/scheduletime") {
+      assert.equal(params.find(([k]) => k === "beforeSchedulingTime")?.[1], "false");
+      return `<mailings>${lijst.join("")}</mailings>`;
+    }
+    const id = pad.match(/\/mailings\/(\d+)\//)?.[1];
+    if (pad.endsWith("/contents/subject")) return `<subject><![CDATA[Onderwerp ${id} & meer]]></subject>`;
+    if (pad.endsWith("/targetgroupid")) return `<targetgroupid>77</targetgroupid>`;
+    if (pad === "/targetgroups/targetgroup/77") return `<targetgroup><id>77</id><name>Seizoenkaarthouders</name></targetgroup>`;
+    throw new Error(`onverwacht: ${pad}`);
+  };
+}
+
+function maak(lijst: string[], opties: { gevraagd?: string[]; state?: { v: MaileonBronState | null }; fout?: boolean } = {}) {
+  const state = opties.state ?? { v: null };
+  return maileonSource({
+    accounts: [
+      { id: "psv", naam: "PSV", get: nepMaileon(lijst, opties.gevraagd) },
+      ...(opties.fout ? [{ id: "business" as const, naam: "PSV Business", get: (async () => Promise.reject(new Error("401"))) as MaileonGet }] : []),
+    ],
+    voorbeeldIdVoor: async (_a, id) => (id === 1 ? "a".repeat(32) : null),
+    basisUrl: "https://tools.psv.nl",
+    leesState: async () => state.v,
+    bewaarState: async (s) => void (state.v = s),
+    now: () => new Date("2026-12-08T09:00:00Z"),
+  });
+}
+
+test("maileon: alleen ingeplande reguliere mailings in de toekomst, met feiten en voorbeeldlink", async () => {
+  const bron = maak([
+    mailing(1, "2026.12.08 PSV - Kerst - DMID26-1", "scheduled", "2026-12-08 21:00:00"),
+    mailing(2, "Concept", "draft", "2026-12-09 10:00:00"),
+    mailing(3, "Al weg", "done", "2026-12-08 08:00:00"),
+    mailing(4, "Trigger", "scheduled", "2026-12-09 10:00:00", "trigger"),
+    mailing(5, "Morgen", "scheduled", "2026-12-09 10:00:00"),
+  ]);
+  const meldingen = await bron.detect();
+  assert.deepEqual(meldingen.map((m) => m.dedupeKey), ["maileon:psv:1", "maileon:psv:5"]);
+
+  const [m] = meldingen;
+  assert.equal(m.topic, "maileon.mailing.scheduled");
+  assert.equal(m.version, "2026-12-08T20:00:00.000Z");
+  assert.equal(m.title, "Mailing ingepland: 2026.12.08 PSV - Kerst - DMID26-1");
+  assert.equal(m.summary, "Deze mailing gaat uit op dinsdag 8 december, 21.00 uur.");
+  assert.deepEqual(m.facts, [
+    { label: "Verzendmoment", value: "dinsdag 8 december, 21.00 uur" },
+    { label: "Onderwerp", value: "Onderwerp 1 & meer" },
+    { label: "Doelgroep", value: "Seizoenkaarthouders" },
+    { label: "Account", value: "PSV" },
+    { label: "Mailing-ID", value: "1" },
+  ]);
+  assert.deepEqual(m.actions, [{ label: "Bekijk voorbeeld", url: `https://tools.psv.nl/share/mail/${"a".repeat(32)}` }]);
+  assert.deepEqual(meldingen[1].actions, []);
+});
+
+test("maileon: details uit het geheugen; verzetten noemt het oude moment; dry-run bewaart niets", async () => {
+  const gevraagd: string[] = [];
+  const state = { v: null as MaileonBronState | null };
+  await maak([mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00")], { gevraagd, state }).detect();
+  const eerst = gevraagd.length;
+
+  await maak([mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00")], { gevraagd, state }).detect();
+  assert.equal(gevraagd.length - eerst, 1, "alleen de lijst, geen details opnieuw");
+
+  const droog = await maak([mailing(1, "Kerst", "scheduled", "2026-12-09 20:30:00")], { state }).detect({ dryRun: true });
+  assert.equal(droog[0].changed?.summary, "Deze mailing gaat nu uit op woensdag 9 december, 20.30 uur, in plaats van dinsdag 8 december, 21.00 uur.");
+  assert.equal(state.v?.details["psv:1"].version, "2026-12-08T20:00:00.000Z");
+
+  await maak([mailing(1, "Kerst", "scheduled", "2026-12-09 20:30:00")], { state }).detect();
+  assert.equal(state.v?.details["psv:1"].version, "2026-12-09T19:30:00.000Z");
+});
+
+test("maileon: één account stuk houdt de rest niet tegen", async () => {
+  const meldingen = await maak([mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00")], { fout: true }).detect();
+  assert.equal(meldingen.length, 1);
+});

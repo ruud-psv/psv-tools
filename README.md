@@ -22,6 +22,25 @@ Alles staat in [`docs/psv-play.md`](docs/psv-play.md); kort:
   06.00 uur), unieke kijkers zijn een benadering en niet optelbaar, percentage-completes alleen
   voor video's langer dan 30 seconden, en premium-onderdelen vragen mogelijk JW Enterprise.
 
+## Meldingen naar Teams
+
+Een generieke laag die meldingen naar Teams stuurt; de eerste bron is Maileon (een mailing is
+ingepland of verzet). Beheer op `/dashboard/beheer?tab=meldingen`. Alles staat in
+[`docs/meldingen.md`](docs/meldingen.md); kort:
+
+- **Een bron toevoegen**: (1) `lib/notify/sources/<bron>.ts` met een `NotificationSource`
+  (`id`, `detect()`); (2) topics `<bron>.<ding>.<gebeurtenis>`, een stabiele `dedupeKey` en een
+  `version` voor wijzigingen; (3) registreren in `lib/notify/sources/index.ts`; (4) een test
+  ernaast; (5) deployen, `/api/cron/notify?dryRun=1` bekijken en in Beheer een route toevoegen.
+- **Een Workflows-webhook als bestemming**: in Teams de Workflow "Post to a channel when a webhook
+  request is received" aanmaken, de URL in Vercel zetten als `TEAMS_WEBHOOK_<NAAM>`, in Beheer een
+  bestemming met die env var toevoegen, **Testbericht sturen**, en een route toevoegen.
+- **Bot-transport (later)**: een Azure Bot met Entra-app-registratie, een Teams-app-manifest met
+  die bot, en bij installatie de conversation reference opslaan; daarna `transports/bot.ts`
+  invullen. Bronnen en router veranderen niet.
+- **Env vars**: `NOTIFY_INBOUND_SECRET` (voor `/api/notify`, n8n), `TEAMS_WEBHOOK_*`, en de
+  bestaande `CRON_SECRET` en `MAILEON_API_KEY*`.
+
 ## Tests
 
 ```bash
