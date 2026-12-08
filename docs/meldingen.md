@@ -110,17 +110,23 @@ curl -X POST "https://tools.psv.nl/api/notify?dryRun=1" \
 
 ## De Maileon-bron
 
-- Per account met een sleutel: `GET /mailings/filter/scheduletime` met `scheduleTime` = nu
-  (Nederlandse tijd) en `beforeSchedulingTime=false`; daarvan de mailings van type `regular`
-  met een status uit `INGEPLANDE_STATUSSEN` en een verzendmoment in de toekomst.
+- Per account met een sleutel op twee manieren: `GET /mailings/filter/scheduletime` met
+  `scheduleTime` = nu (Nederlandse tijd) en `beforeSchedulingTime=false`, en
+  `GET /mailings/filter/states` met `scheduled` en `queued`. Staat bij die laatste geen
+  verzendmoment in de toekomst, dan uit `GET /mailings/{id}/schedule`. Daarvan de mailings van
+  type `regular` met een status uit `INGEPLANDE_STATUSSEN` en een moment in de toekomst.
 - Per nieuwe of verzette mailing: `GET /mailings/{id}/contents/subject` en
   `GET /mailings/{id}/targetgroupid` + `GET /targetgroups/targetgroup/{id}`. Lukt dat niet, dan
   staat het veld niet op de kaart.
 - Maileon heeft geen webhook voor inplannen (webhooks zijn er voor contactgebeurtenissen,
   zoals afmelden of bevestigen), dus de cron vraagt het na.
-- **Nog te verifiëren** met echte calls (de dry-run op een preview-deployment): welke `state`
-  ingepland betekent, de vorm van de antwoorden voor onderwerp en doelgroep, en of
-  `scheduleTime` Nederlandse tijd is.
+- **Gezien in de dry-run van 8 december 2026:** Maileon kent de statussen `scheduled`, `queued`
+  en `released`; `released` is de status van actieve triggermails (die vallen af op type).
+  Het onderwerp komt als `<subject>…</subject>`. Er stond toen geen reguliere mailing
+  ingepland, dus **nog niet gezien**: hoe een ingeplande reguliere mailing terugkomt, het
+  antwoord van `/schedule` en `/targetgroupid`, en of `scheduleTime` Nederlandse tijd is. Kijk
+  bij de eerste ingeplande mailing in Beheer > Meldingen of hij in het log staat, en anders in
+  `?dryRun=1` onder `diagnostics` (met een `verkenning` per account).
 - De voorbeeldlink bestaat alleen voor concepten die PSV Tools zelf in Maileon zette (Mail
   Builder, Maileon-concept, de Asana-automaat), vanaf deze versie, en werkt 60 dagen.
 

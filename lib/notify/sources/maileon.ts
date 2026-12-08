@@ -20,8 +20,15 @@ import type { Notification, NotificationSource } from "../types";
 
 export const TOPIC_INGEPLAND = "maileon.mailing.scheduled";
 
-/** Statussen die "ingepland, nog niet verstuurd" betekenen. TODO: verifiëren in de dry-run. */
+/**
+ * Statussen die "ingepland, nog niet verstuurd" betekenen. Gezien in de
+ * dry-run van 8 december 2026: Maileon kent ze alle drie; `released` gebruiken
+ * actieve triggermails (die vallen af op type). Hoe een ingeplande reguliere
+ * mailing eruitziet, is nog niet gezien: er stond er toen geen.
+ */
 export const INGEPLANDE_STATUSSEN = new Set(["scheduled", "queued", "released"]);
+/** Hierop zoekt de bron ook, naast het verzendmoment. */
+const ZOEK_STATUSSEN = ["scheduled", "queued"];
 
 export interface MaileonAccountBron {
   id: MaileonAccountId;
@@ -69,6 +76,20 @@ function maileonTijd(d: Date): string {
       .map((x) => [x.type, x.value])
   );
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+/**
+ * Het moment uit `GET /mailings/{id}/schedule`: volgens de documentatie een
+ * dag (JJJJ-MM-DD) met uren en minuten; anders een datum met tijd ergens in
+ * het antwoord. Als "JJJJ-MM-DD UU:MM:00", zoals `scheduleTime`.
+ */
+export function leesPlanning(xml: string): string | null {
+  const dag = xml.match(/<date>\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+  const uur = xml.match(/<hours>\s*(\d{1,2})\s*</)?.[1];
+  const minuut = xml.match(/<minutes>\s*(\d{1,2})\s*</)?.[1];
+  if (dag && uur !== undefined) return `${dag} ${uur.padStart(2, "0")}:${(minuut ?? "0").padStart(2, "0")}:00`;
+  const los = xml.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/);
+  return los ? `${los[1]} ${los[2]}:${los[3]}:00` : null;
 }
 
 export function isIngepland(m: Mailing, nu: Date): boolean {
@@ -222,6 +243,33 @@ export function maileonSource(deps: MaileonBronDeps): NotificationSource {
           const deel = leesMailings(xml);
           mailings.push(...deel);
           if (deel.length < PAGINA) break;
+        }
+
+        // Ook op status: een ingeplande mailing heeft zijn moment misschien niet in scheduleTime.
+        const bekend = new Set(mailings.map((m) => m.id));
+        for (const status of ZOEK_STATUSSEN) {
+          const xml = await account.get("/mailings/filter/states", [
+            ["states", status],
+            ["fields", "name"],
+            ["fields", "state"],
+            ["fields", "type"],
+            ["fields", "scheduleTime"],
+            ["page_size", "100"],
+            ["page_index", "1"],
+          ]);
+          for (const m of leesMailings(xml)) {
+            if (bekend.has(m.id) || m.type !== "regular") continue;
+            bekend.add(m.id);
+            const moment = vanAmsterdam(m.verzonden);
+            if (!moment || moment.getTime() <= nu.getTime()) {
+              try {
+                m.verzonden = leesPlanning(await account.get(`/mailings/${m.id}/schedule`, [])) ?? m.verzonden;
+              } catch (err) {
+                console.warn(`[notify/maileon] planning van ${m.id}:`, err instanceof Error ? err.message : err);
+              }
+            }
+            mailings.push(m);
+          }
         }
 
         diagnose.push({

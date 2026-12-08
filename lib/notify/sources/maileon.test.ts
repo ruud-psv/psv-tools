@@ -2,14 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { MaileonGet } from "../../maileon/dm-performance";
-import { maileonSource, verkenMaileon, type MaileonBronState } from "./maileon";
+import { leesPlanning, maileonSource, verkenMaileon, type MaileonBronState } from "./maileon";
 
 const mailing = (id: number, naam: string, state: string, tijd: string, type = "regular") =>
   `<mailing><id>${id}</id><fields><field><name>name</name><value>${naam}</value></field><field><name>state</name><value>${state}</value></field><field><name>type</name><value>${type}</value></field><field><name>scheduleTime</name><value>${tijd}</value></field></fields></mailing>`;
 
-function nepMaileon(lijst: string[], gevraagd: string[] = []): MaileonGet {
+function nepMaileon(lijst: string[], gevraagd: string[] = [], perStatus: Record<string, string[]> = {}): MaileonGet {
   return async (pad, params) => {
     gevraagd.push(pad);
+    if (pad === "/mailings/filter/states") return `<mailings>${(perStatus[params.find(([k]) => k === "states")![1]] ?? []).join("")}</mailings>`;
+    if (pad === "/mailings/7/schedule") return "<schedule><date>2026-12-10</date><hours>9</hours><minutes>5</minutes></schedule>";
     if (pad === "/mailings/filter/scheduletime") {
       assert.equal(params.find(([k]) => k === "beforeSchedulingTime")?.[1], "false");
       return `<mailings>${lijst.join("")}</mailings>`;
@@ -80,7 +82,7 @@ test("maileon: details uit het geheugen; verzetten noemt het oude moment; dry-ru
   const eerst = gevraagd.length;
 
   await maak([mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00")], { gevraagd, state }).detect();
-  assert.equal(gevraagd.length - eerst, 1, "alleen de lijst, geen details opnieuw");
+  assert.equal(gevraagd.length - eerst, 3, "alleen de lijsten, geen details opnieuw");
 
   const droog = await maak([mailing(1, "Kerst", "scheduled", "2026-12-09 20:30:00")], { state }).detect({ dryRun: true });
   assert.equal(droog[0].changed?.summary, "Deze mailing gaat nu uit op woensdag 9 december, 20.30 uur, in plaats van dinsdag 8 december, 21.00 uur.");
@@ -117,4 +119,34 @@ test("verkenMaileon: per status, en van de eerste de ruwe planning, onderwerp en
   assert.equal(v.voorbeeld?.subject, "<subject>Fijne feestdagen</subject>");
   assert.deepEqual(v.voorbeeld?.fouten, ["/mailings/9/targetgroupid: 404"]);
   assert.ok(gevraagd.every((p) => !p.includes("contacts")));
+});
+
+test("maileon: ook op status, met het moment uit de planning", async () => {
+  const bron = maileonSource({
+    accounts: [
+      {
+        id: "psv",
+        naam: "PSV",
+        get: nepMaileon([mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00")], [], {
+          scheduled: [mailing(1, "Kerst", "scheduled", "2026-12-08 21:00:00"), mailing(7, "Zonder tijd", "scheduled", ""), mailing(8, "Trigger", "scheduled", "", "trigger")],
+        }),
+      },
+    ],
+    voorbeeldIdVoor: async () => null,
+    basisUrl: "https://tools.psv.nl",
+    leesState: async () => null,
+    bewaarState: async () => undefined,
+    now: () => new Date("2026-12-08T09:00:00Z"),
+  });
+  const meldingen = await bron.detect();
+  assert.deepEqual(meldingen.map((m) => [m.dedupeKey, m.version]), [
+    ["maileon:psv:1", "2026-12-08T20:00:00.000Z"],
+    ["maileon:psv:7", "2026-12-10T08:05:00.000Z"],
+  ]);
+});
+
+test("leesPlanning: dag met uren en minuten, of een datum met tijd", () => {
+  assert.equal(leesPlanning("<schedule><date>2026-12-10</date><hours>9</hours><minutes>5</minutes></schedule>"), "2026-12-10 09:05:00");
+  assert.equal(leesPlanning("<schedule><datetime>2026-12-10 21:30:00</datetime></schedule>"), "2026-12-10 21:30:00");
+  assert.equal(leesPlanning("<schedule/>"), null);
 });
