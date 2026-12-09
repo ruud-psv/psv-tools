@@ -21,6 +21,10 @@ test("naam: TEMPLATE - … in Maileon hoort bij PSV … in de Mail Builder", () 
   assert.equal(templateKern("TEMPLATE - FANstore"), templateKern("PSV FANstore"));
   assert.equal(templateKern("TEMPLATE - Soccer School"), templateKern("PSV Soccer School"));
   assert.notEqual(templateKern("TEMPLATE - Kaartverkoop"), templateKern("PSV 1 Pre-match"));
+  assert.equal(templateKern("TEMPLATE - Pre-match - PSV 1"), templateKern("PSV 1 Pre-match"));
+  assert.equal(templateKern("TEMPLATE - PSV Vrouwen - Pre-match"), templateKern("PSV Vrouwen Pre-match"));
+  assert.notEqual(templateKern("TEMPLATE - Kaartverkoop Vrouwen"), templateKern("PSV Kaartverkoop"));
+  assert.notEqual(templateKern("TEMPLATE - PSV Vrouwen - Pre-match"), templateKern("PSV 1 Pre-match"));
 });
 
 test("naam: alleen een template uit de nieuwe editor, met id", () => {
@@ -48,16 +52,19 @@ test("naam: een variant uit de brief gaat voor, anders het template zelf", () =>
   });
 });
 
-test("naam: een template dat PSV Tools niet kan vullen (Pre-match) nooit, ook niet bij dezelfde naam", () => {
+test("naam: Pre-match met de namen uit Maileon", () => {
   const lijst = [
-    { naam: "TEMPLATE - PSV Vrouwen - Pre-match", editor: "cms2", id: "1" },
-    { naam: "TEMPLATE - Pre-match - PSV 1", editor: "cms2", id: "2" },
+    { naam: "TEMPLATE - PSV Vrouwen - Pre-match", editor: "cms2", id: "vr" },
+    { naam: "TEMPLATE - Pre-match - PSV 1", editor: "cms2", id: "p1" },
   ];
-  // De naam zou passen…
-  assert.equal(zoekTemplate(lijst, "PSV Vrouwen Pre-match")?.id, "1");
-  // …maar het blijft de Mail Builder.
-  assert.deepEqual(kiesMaileonTemplate(lijst, { template: "prematchvrouwen", label: "PSV Vrouwen Pre-match" }), {});
-  assert.deepEqual(kiesMaileonTemplate(lijst, { template: "prematch", label: "PSV 1 Pre-match" }), {});
+  assert.equal(kiesMaileonTemplate(lijst, { template: "prematch", label: "PSV 1 Pre-match" }).template?.id, "p1");
+  assert.equal(kiesMaileonTemplate(lijst, { template: "prematchvrouwen", label: "PSV Vrouwen Pre-match" }).template?.id, "vr");
+});
+
+test("naam: een template dat PSV Tools niet kan vullen (PSV Play) nooit, ook niet bij dezelfde naam", () => {
+  const lijst = [{ naam: "TEMPLATE - PSV Play", editor: "cms2", id: "1" }];
+  assert.equal(zoekTemplate(lijst, "PSV Play")?.id, "1");
+  assert.deepEqual(kiesMaileonTemplate(lijst, { template: "psvplay", label: "PSV Play" }), {});
 });
 
 test("naam: de map Templates - Mail Builder", () => {
@@ -166,9 +173,9 @@ test("concept: de variant uit de brief, of het template zelf met een let op", as
   assert.match(zonder?.letOp.join("\n") ?? "", /Geen template "Kaartverkoop Vrouwen" in Maileon/);
 });
 
-test("concept: Pre-match blijft de Mail Builder, zonder Maileon te vragen", async () => {
-  const { api, log } = nepTemplates([{ ...TEMPLATE, naam: "TEMPLATE - PSV Vrouwen - Pre-match" }]);
-  assert.equal(await templateConcept(api, basis, { ...OPZET, template: "prematchvrouwen" } as MailOpzet, GEGEVENS), null);
+test("concept: PSV Play blijft de Mail Builder, zonder Maileon te vragen", async () => {
+  const { api, log } = nepTemplates([{ ...TEMPLATE, naam: "TEMPLATE - PSV Play" }]);
+  assert.equal(await templateConcept(api, basis, { ...OPZET, template: "psvplay" } as MailOpzet, GEGEVENS), null);
   assert.deepEqual(log, []);
 });
 

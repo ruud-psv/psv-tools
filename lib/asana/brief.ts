@@ -3,6 +3,7 @@ import type { Template } from "@/lib/mail-builder/html";
 import { metSlotteken, verbeterTekens, type Wijziging } from "@/lib/taal/verbeter";
 
 import { HEADER_LINK_PUNT } from "./beelden";
+import { mislukteFeedbackPunt, pasAanpassingenToe, type Aanpassing, type BronTekst, type Mislukt } from "./feedback-tekst";
 import { LINK, SCHUIN_AAN, SCHUIN_UIT, VET_AAN, VET_UIT, htmlNaarBrief, isAdres, leesbareTekst, zonderOpmaak } from "./rijke-tekst";
 
 /**
@@ -155,6 +156,14 @@ export interface BriefUitkomst {
   beeldenInBrief: string[];
   /** De link achter "Link / URL CTA", voor knoppen zonder eigen link. */
   ctaLink: string;
+  /**
+   * De tekst die feedback mag aanpassen, zoals hij in de brief staat (met
+   * eerdere feedback erin, vóór de taalregels): wat Claude bij nieuwe
+   * feedback leest (`lib/asana/feedback.ts`).
+   */
+  bron: BronTekst;
+  /** Feedback van eerder (`opties.aanpassingen`) die niet meer op de brief past. */
+  feedbackMislukt: Mislukt[];
 }
 
 export interface TaakInvoer {
@@ -1121,10 +1130,45 @@ export function lijktEngels(tekst: string): boolean {
  * punten die opvallen. `uniek` (in het testproject: een stuk van het ID van de
  * taak) maakt de naam van de mailing uniek.
  */
-export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag?: string; uniek?: string }): BriefUitkomst {
+/** De tekst uit de brief die feedback mag aanpassen. */
+function bronVan(velden: BriefVelden): BronTekst {
+  return {
+    onderwerp: velden.onderwerp,
+    snippet: velden.snippet,
+    copy: velden.copy,
+    footer: velden.footer,
+    links: velden.ctaLinks.join("\n"),
+  };
+}
+
+/** De velden met de aangepaste tekst; zijn de links aangepast, dan opnieuw gelezen. */
+function metBron(velden: BriefVelden, bron: BronTekst): BriefVelden {
+  const links = bron.links === velden.ctaLinks.join("\n") ? velden.ctaLinks : alleLinks(bron.links);
+  return {
+    ...velden,
+    onderwerp: bron.onderwerp.replace(/\s*\n\s*/g, " ").trim(),
+    snippet: bron.snippet.replace(/\s*\n\s*/g, " ").trim(),
+    copy: bron.copy,
+    footer: bron.footer.replace(/\s*\n\s*/g, " ").trim(),
+    ctaLinks: links,
+    ctaLink: links[0] ?? "",
+  };
+}
+
+/**
+ * `opties.aanpassingen`: feedback die al verwerkt is (`lib/asana/feedback-tekst.ts`).
+ * Die gaat over de tekst van de brief, vóór de taalregels, zodat de nieuwe
+ * tekst dezelfde controles krijgt als de rest.
+ */
+export function briefNaarMail(
+  taak: TaakInvoer,
+  opties: { test: boolean; vandaag?: string; uniek?: string; aanpassingen?: readonly Aanpassing[] }
+): BriefUitkomst {
   // De opgemaakte beschrijving als die er is: daarin staan de tekst op knoppen, doorgestreepte keuzes en vet.
   const bron = taak.htmlNotes?.trim() ? htmlNaarBrief(taak.htmlNotes) : { tekst: taak.notes, beeldenInTekst: [] };
-  const gelezen = leesBrief(bron.tekst);
+  const uitBrief = leesBrief(bron.tekst);
+  const feedback = opties.aanpassingen?.length ? pasAanpassingenToe(bronVan(uitBrief), opties.aanpassingen) : null;
+  const gelezen = feedback ? metBron(uitBrief, feedback.bron) : uitBrief;
   // Taal, stap 1: echte fouten en huisstijl binnen de regels (`lib/taal/`). De opbouw blijft gelijk.
   const taal: TaalWijziging[] = [];
   const verbeter = (veld: TaalVeld, tekst: string) => {
@@ -1144,6 +1188,7 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
   const letOp = (tekst: string) => punten.push({ soort: "let-op", tekst });
 
   if (!velden.gevonden) nodig("Geen content brief gevonden in de beschrijving van de taak.");
+  for (const m of feedback?.mislukt ?? []) letOp(mislukteFeedbackPunt(m));
 
   const keuze = kiesTemplate(taak);
   if (!keuze) {
@@ -1258,5 +1303,14 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
     opzet = bouwOpzet(keuze.template, basis, copy, velden.ctaLink, heroAlt, letOp, nodig);
   }
 
-  return { velden, opzet, onderwerp: velden.onderwerp, punten, beeldenInBrief: fotosVoorBd(bron.tekst), ctaLink: velden.ctaLink };
+  return {
+    velden,
+    opzet,
+    onderwerp: velden.onderwerp,
+    punten,
+    beeldenInBrief: fotosVoorBd(bron.tekst),
+    ctaLink: velden.ctaLink,
+    bron: bronVan(gelezen),
+    feedbackMislukt: feedback?.mislukt ?? [],
+  };
 }

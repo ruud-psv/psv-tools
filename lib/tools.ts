@@ -49,6 +49,11 @@ export interface ToolEntry {
   href: string;
   icon: LucideIcon;
   badge?: string;
+  /**
+   * Niet in het menu en niet op het dashboard. De pagina blijft bestaan, met
+   * hetzelfde toegangsrecht, voor wie de link heeft.
+   */
+  uitMenu?: boolean;
 }
 
 /** Navigatie-items die geen ingang zijn maar wel in de sidebar staan. */
@@ -85,6 +90,8 @@ export const makeTools: ToolEntry[] = [
       "Zet een Maileon-mail in elkaar met kant-en-klare templates en huisstijlblokken.",
     href: "/dashboard/mail-builder",
     icon: MailPlus,
+    // Mails komen nu uit Asana via de templates in Maileon (`docs/maileon-concept.md`).
+    uitMenu: true,
   },
   {
     name: "Huisstijl Checker",

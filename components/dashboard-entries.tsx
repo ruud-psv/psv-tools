@@ -47,7 +47,7 @@ function ToolCard({ entry }: { entry: ToolEntry }) {
  * volledige inhoudsopgave.
  */
 export function DashboardEntries({ allowedPages }: { allowedPages: string[] }) {
-  const entries = makeTools.filter((entry) => allowedPages.includes(entry.href));
+  const entries = makeTools.filter((entry) => !entry.uitMenu && allowedPages.includes(entry.href));
   if (entries.length === 0) return null;
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

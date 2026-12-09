@@ -22,12 +22,19 @@ export function inMailBuilderMap(template: { map: string }): boolean {
 }
 
 /**
- * De naam zonder "TEMPLATE -" of "PSV" vooraan, als letters: zo hoort
+ * De woorden van een naam, zonder "TEMPLATE" en "PSV", gesorteerd: zo hoort
  * "TEMPLATE - Kaartverkoop" in Maileon bij "PSV Kaartverkoop" in de Mail
- * Builder, en "TEMPLATE - FANstore" bij "PSV FANstore".
+ * Builder, en "TEMPLATE - Pre-match - PSV 1" bij "PSV 1 Pre-match". Een woord
+ * meer telt wel: "Kaartverkoop Vrouwen" is een ander template.
  */
 export function templateKern(naam: string): string {
-  return letters(naam.replace(/^\s*template\b\s*[-–:]?\s*/i, "").replace(/^\s*psv\s+/i, ""));
+  const woorden = naam
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && w !== "template" && w !== "psv");
+  return [...new Set(woorden)].sort().join(" ");
 }
 
 /** Het template in Maileon (nieuwe editor) dat hoort bij een template van de Mail Builder, op naam. */
@@ -38,13 +45,15 @@ export function zoekTemplate<T extends { naam: string; editor: string; id?: stri
 
 /**
  * De templates van de Mail Builder waarvan PSV Tools een template uit Maileon
- * kan vullen: aanhef, tekst, knoppen, titels en afsluiting. Pre-match (blokken
- * met beeld), PSV Play (video's), Enquête en Phoxy (knopafbeelding) hebben een
- * eigen opbouw; die blijven uit de Mail Builder komen, ook als er een template
- * met die naam in de map staat.
+ * kan vullen: aanhef, tekst, knoppen, titels en afsluiting, en bij Pre-match
+ * blokken met beeld (`template-vullen.ts`). PSV Play (video's), Enquête en
+ * Phoxy (knopafbeelding) hebben een eigen opbouw; die blijven uit de Mail
+ * Builder komen, ook als er een template met die naam in de map staat.
  */
 export const TE_VULLEN: ReadonlySet<Template> = new Set<Template>([
   "kaartverkoop",
+  "prematch",
+  "prematchvrouwen",
   "fanstore",
   "business",
   "partnerships",

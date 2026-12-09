@@ -1,5 +1,6 @@
 import { escapeAsana } from "./client";
 import type { Punt } from "./brief";
+import { kortCitaat, VELD_NAAM, type Aanpassing } from "./feedback-tekst";
 
 /**
  * De reactie die PSV Tools in Asana zet nadat het concept in Maileon staat.
@@ -57,4 +58,65 @@ export function foutReactie(melding: string): string {
   return `<body><strong>🤖 PSV Tools · Concept niet gezet</strong>
 ${escapeAsana(melding)}
 Pas de brief aan om het opnieuw te proberen, of zet de mail met de hand via de testpagina Maileon-concept.</body>`;
+}
+
+/** Eén wijziging uit feedback, leesbaar: wat er veranderde, met de oude en de nieuwe tekst. */
+export function aanpassingRegel(a: Aanpassing): string {
+  const uitleg = (a.uitleg ?? "aangepast").replace(/[.\s]+$/, "");
+  const oud = kortCitaat(a.zoek, 120);
+  const nieuw = kortCitaat(a.vervang, 120);
+  const wat = !oud ? `nieuw: "${nieuw}"` : !nieuw ? `"${oud}" weggehaald` : `"${oud}" → "${nieuw}"`;
+  // "Onderwerp korter gemaakt" noemt het veld al; anders komt de naam ervoor.
+  const naam = VELD_NAAM[a.veld];
+  return `${uitleg.toLowerCase().includes(naam.toLowerCase()) ? uitleg : `${naam}: ${uitleg}`} (${wat})`;
+}
+
+/**
+ * De reactie in de subtaak "Feedback verwerken" nadat PSV Tools de feedback
+ * uit "Feedback geven" las. `bijgewerkt`: het concept is bijgewerkt; `geen`:
+ * er hoefde niets aan de tekst te veranderen; `niet`: de wijzigingen zijn
+ * niet doorgevoerd (`melding` zegt waarom).
+ */
+export function feedbackReactie(opties: {
+  uitkomst: "bijgewerkt" | "geen" | "niet";
+  aanpassingen: Aanpassing[];
+  nietVerwerkt: string[];
+  punten: Punt[];
+  concept?: { mailingId: number; naam: string; voorbeeldUrl: string };
+  melding?: string;
+}): string {
+  const lijst = (regels: string[]) => `<ul>${regels.map((r) => `<li>${escapeAsana(r)}</li>`).join("")}</ul>`;
+  const nodig = opties.punten.filter((p) => p.soort === "nodig").map((p) => p.tekst);
+  const letOp = opties.punten.filter((p) => p.soort !== "nodig").map((p) => p.tekst);
+  const aangepast = opties.aanpassingen.map(aanpassingRegel);
+  const delen: string[] = [];
+
+  if (opties.uitkomst === "bijgewerkt" && opties.concept) {
+    const url = escapeAsana(opties.concept.voorbeeldUrl);
+    delen.push(
+      "<strong>🤖 PSV Tools · Feedback verwerkt</strong>",
+      `Het concept in Maileon is bijgewerkt: mailing ${opties.concept.mailingId}, <code>${escapeAsana(opties.concept.naam)}</code>.`,
+      `Voorbeeld (dezelfde link als eerst): <a href="${url}">${url}</a>`,
+      `\n<strong>Aangepast</strong>${lijst(aangepast)}`
+    );
+  } else if (opties.uitkomst === "geen") {
+    delen.push(
+      "<strong>🤖 PSV Tools · Feedback gelezen</strong>",
+      "Er hoefde niets aan de tekst te veranderen; het concept in Maileon is niet aangepast."
+    );
+  } else {
+    delen.push(
+      "<strong>🤖 PSV Tools · Feedback niet verwerkt</strong>",
+      `${escapeAsana(opties.melding ?? "De feedback kon niet worden verwerkt.")} Het concept in Maileon is niet aangepast.`
+    );
+    if (nodig.length) delen.push(`\n<strong>Nog nodig</strong>${lijst(nodig)}`);
+    if (aangepast.length) delen.push(`<strong>Wat PSV Tools wilde aanpassen</strong>${lijst(aangepast)}`);
+  }
+
+  if (opties.nietVerwerkt.length) delen.push(`<strong>Niet verwerkt</strong> (dit pakt een collega op)${lijst(opties.nietVerwerkt)}`);
+  if (opties.uitkomst === "bijgewerkt" && letOp.length) delen.push(`<strong>Let op</strong>${lijst(letOp)}`);
+  if (opties.uitkomst === "bijgewerkt") {
+    delen.push("De brief in Asana is niet aangepast. PSV Tools onthoudt deze feedback en past hem opnieuw toe als de brief verandert.");
+  }
+  return `<body>${delen.join("\n")}</body>`;
 }

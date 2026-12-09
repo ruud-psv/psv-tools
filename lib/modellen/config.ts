@@ -107,6 +107,17 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     json: true,
   },
   {
+    id: "mail-feedback",
+    naam: "Feedback in mails",
+    groep: "Bouwen",
+    beschrijving:
+      "Verwerkt de feedback uit de Asana-subtaak Feedback geven in de tekst van een mail-concept in Maileon.",
+    href: "/marnix/maileon-concept",
+    standaard: "claude-opus-5-5",
+    inspanning: "medium",
+    json: true,
+  },
+  {
     id: "inzichten-dm",
     naam: "DM-analyse",
     groep: "AI-analyses",
@@ -219,6 +230,7 @@ export type PlekId =
   | "dm-vraag"
   | "playable-vraag"
   | "playable-loader"
+  | "mail-feedback"
   | "inzichten-dm"
   | "inzichten-playable"
   | "inzichten-analytics"
