@@ -56,6 +56,14 @@ const OTHER_JOBS = [
     description: "Zet briefings uit het Asana-testproject om naar conceptmails in Maileon.",
   },
   {
+    id: "paid-ads-analyse",
+    name: "Paid Ads-analyse",
+    path: "/api/yves/paid-ads/dagelijks",
+    schedule: "Elke dag om 05:35 (UTC)",
+    description:
+      "Maakt de analyse voor de werklijst op /yves/paid-ads: aanbevelingen per advertentieset en adviezen voor opdrachtgevers. Slaat over als er vandaag al een is.",
+  },
+  {
     id: "meldingen",
     name: "Meldingen naar Teams",
     path: "/api/cron/notify",

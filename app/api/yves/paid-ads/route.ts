@@ -53,6 +53,11 @@ function voorstelTool(schema: Record<string, unknown>): Anthropic.Beta.BetaTool 
       type: "object",
       properties: {
         naam: { type: "string", description: "De naam van het item dat verandert." },
+        niveau: {
+          type: "string",
+          enum: ["campagne", "advertentieset", "advertentie"],
+          description: "Wat voor item het is; voor de link naar Ads Manager.",
+        },
         titel: { type: "string", description: "Het voorstel in één korte zin." },
         wijziging: {
           type: "string",

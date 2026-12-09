@@ -1,4 +1,5 @@
 import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
+import type { AanbevelingCijfers } from "./analyse";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
@@ -174,6 +175,20 @@ export function selecteer(input: SelectieInvoer): Selectie {
   regels.sort((a, b) => b.nu.spend - a.nu.spend);
   inLeerfase.sort((a, b) => b.dagenOnline - a.dagenOnline);
   return { regels, inLeerfase };
+}
+
+/** De cijfers van een advertentieset voor bij een aanbeveling. */
+export function cijfersVoor(r: AdvertentiesetRegel): AanbevelingCijfers {
+  return {
+    besteed: r.nu.spend,
+    cpa: r.nu.costPerResult,
+    cpaVorige: r.vorige?.costPerResult ?? null,
+    cpaDoel: r.cpaDoel,
+    ctr: r.nu.ctr,
+    frequentie: r.nu.frequency,
+    budget: r.budget,
+    campagneId: r.campagneId,
+  };
 }
 
 /* ---------------------------------------------------------- tekst -- */

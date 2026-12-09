@@ -21,8 +21,7 @@ export const META_MCP_URL = "https://mcp.facebook.com/ads";
 export const META_MCP_SERVER_NAME = "meta-ads";
 /** Het token van system user `psv-ads-mcp`; staat in Vercel. */
 export const META_MCP_TOKEN_ENV = "META_MCP_TOKEN";
-/** Advertentieaccount PSV. Het enige account dat de system user mag zien. */
-export const AD_ACCOUNT_ID = "act_1062594023819316";
+export { AD_ACCOUNT_ID } from "./account";
 
 /**
  * De tools die het model mag gebruiken. Alles wat hier niet staat, staat uit.

@@ -137,6 +137,17 @@ curl -X POST "https://tools.psv.nl/api/notify?dryRun=1" \
 - De voorbeeldlink bestaat alleen voor concepten die PSV Tools zelf in Maileon zette (Mail
   Builder, Maileon-concept, de Asana-automaat), vanaf deze versie, en werkt 60 dagen.
 
+## De Paid Ads-bron
+
+- Topic `paid-ads.analyse.klaar`, bron `paid-ads` (`lib/notify/sources/paid-ads.ts`, met tests).
+- Eén melding per analyse van de ochtend op `/yves/paid-ads` (de cron
+  `/api/yves/paid-ads/dagelijks`): hoeveel aanbevelingen er openstaan, hoeveel er met één klik
+  kunnen worden doorgevoerd, hoeveel adviezen voor opdrachtgevers, en een knop naar de
+  werklijst. Een analyse met de knop op de pagina meldt niets, en een analyse ouder dan 20 uur
+  ook niet.
+- Alleen geregistreerd als `META_MCP_TOKEN` gezet is. Welk kanaal hem krijgt: een route voor
+  `paid-ads.*` in Beheer > Meldingen. Zie `docs/ads-mcp-assistent.md`.
+
 ## Het bot-transport (nog niet gebouwd)
 
 Een eigen bot is nodig voor dingen die een Workflow niet kan, zoals een kaart later bijwerken,

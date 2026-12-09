@@ -3,14 +3,14 @@
 Testpagina op `/yves/paid-ads` voor advertentieaccount **PSV**
 (`act_1062594023819316`), met vijf tabbladen:
 
+- **Vandaag** (hier opent de pagina): de werklijst van de dag. Elke ochtend
+  maakt een vaste taak de analyse; per regel beslis je: doorvoeren, zelf
+  gedaan of afwijzen. Zie "Vandaag en de werklijst" hieronder.
 - **Assistent**: een chat die rapporteert, aanbevelingen geeft en
   **concepten** klaarzet (campagnes, advertentiesets en advertenties die uit
   staan). Een wijziging aan iets wat al bestaat zet hij klaar als
   **voorstel**: een kaartje met Doorvoeren en Afwijzen. Zelf wijzigt hij
   niets; daar heeft hij geen tool voor.
-- **Aanbevelingen**: de voorstellen uit de chat, en een analyse van de
-  advertentiesets die langer dan 10 dagen lopen. Per stuk beslis je zelf:
-  doorvoeren, zelf gedaan of afwijzen.
 - **Advies opdrachtgever**: uit dezelfde analyse, per campagne adviezen voor
   de collega die de campagne aanvroeg (nieuwe creatives, budget, extra copy),
   met een kopieerknop.
@@ -71,8 +71,8 @@ De afspraken staan in de instructie van de route (`INSTRUCTIES` in
   het dat je het zelf in Ads Manager doet. Het invoerschema van
   `ads_update_entity` haalt de route bij Meta op (een uur bewaard); is Meta
   even niet bereikbaar, dan werkt de chat zonder voorstellen.
-  Voorstellen staan ook op het tabblad Aanbevelingen, onder "Voorstellen uit
-  de chat", zodat je ze niet kwijtraakt als je de chat sluit.
+  Voorstellen staan ook in de werklijst op het tabblad Vandaag, zodat je ze
+  niet kwijtraakt als je de chat sluit.
 - **Aanbevelingen** gaan over advertentiesets die nu lopen en langer dan
   `LEERFASE_DAGEN` (10) dagen online staan, de leerfase uit de afgesproken
   aanpak (`lib/paid-ads/methode.ts`). Per advertentieset: wat hij ziet, wat
@@ -84,9 +84,11 @@ heeft de tool er niet voor. Alleen de knop Doorvoeren wijzigt iets.
 
 ## Analyse: aanbevelingen en advies voor de opdrachtgever
 
-Op het tabblad **Aanbevelingen** (of **Advies opdrachtgever**) start je een
-analyse, eventueel alleen voor campagnes met een bepaalde tekst in de naam.
-De route `app/api/yves/paid-ads/analyse/route.ts` werkt in drie stappen:
+Elke ochtend maakt een vaste taak de analyse (zie "De analyse van elke
+ochtend"). Op het tabblad **Vandaag** (of **Advies opdrachtgever**) start je
+er ook zelf een, eventueel alleen voor campagnes met een bepaalde tekst in de
+naam. Beide gebruiken `maakAnalyse` in `lib/yves/analyse-maken.ts`, in drie
+stappen:
 
 1. **De cijfers, zoals het Paid Ads-dashboard** (`lib/yves/advertentiesets-ophalen.ts`).
    Met dezelfde koppeling (`META_ADS_ACCESS_TOKEN`, de functies
@@ -117,7 +119,8 @@ De route `app/api/yves/paid-ads/analyse/route.ts` werkt in drie stappen:
    exacte argumenten kan geven.
 3. **Omzetten naar JSON**: een tweede aanroep zonder tools
    (`ANALYSE_SCHEMA` in `lib/yves/analyse.ts`). `leesAnalyse` controleert het
-   resultaat.
+   resultaat. De cijfers uit stap 1 komen bij elke aanbeveling
+   (`cijfersVoor`), voor de werklijst.
 
 De analyse wordt bewaard; je ziet steeds de laatste.
 
@@ -154,6 +157,44 @@ moet beslissen of aanleveren: nieuwe creatives (bij advertentiemoeheid),
 meer of minder budget, extra copy (met voorstellen), doelgroep of planning.
 In gewone taal, zonder interne ID's. **Kopieer voor opdrachtgever** zet de
 tekst klaar om in een mail of Asana-taak te plakken (`adviesTekst`).
+
+## De analyse van elke ochtend
+
+De cron `/api/yves/paid-ads/dagelijks` (`vercel.json`, om 05:35 UTC: 06:35
+in de winter, 07:35 in de zomer) maakt de analyse van het hele account. Zo
+staat de werklijst klaar als het paid-team begint. Staat er die dag al een
+analyse van het hele account, bijvoorbeeld met de knop, dan slaat hij over
+(`alVanVandaag` in `lib/yves/dagelijks.ts`), zodat de besluiten daarop
+blijven staan. Alleen met `CRON_SECRET` of als ingelogde admin; hij staat
+ook in Beheer > Crons.
+
+Is de analyse klaar, dan gaat er een melding naar Teams: de bron `paid-ads`
+(`lib/notify/sources/paid-ads.ts`), topic `paid-ads.analyse.klaar`, met
+hoeveel aanbevelingen er openstaan en een knop naar de werklijst. Welk
+kanaal hem krijgt, stel je in bij Beheer > Meldingen met een route voor
+`paid-ads.*`; zie `docs/meldingen.md`.
+
+## Vandaag en de werklijst
+
+Het tabblad **Vandaag** (`components/yves/vandaag.tsx`) is het startpunt:
+
+- de analyse van vanochtend (of een waarschuwing als die er nog niet is) en
+  de samenvatting;
+- de **werklijst** (`components/yves/werklijst.tsx`): de open voorstellen uit
+  de chat en de open aanbevelingen. Per regel: de advertentieset, de
+  besteding, de CPA tegenover het doel, de trend tegenover de 10 dagen
+  daarvoor, de actie in een paar woorden ("Dagbudget € 50 → € 60",
+  "Pauzeren"), en de knoppen Doorvoeren, Zelf gedaan, Afwijzen en een link die
+  het item direct opent in Ads Manager. Uitklappen toont de onderbouwing en
+  wat er precies naar Meta gaat;
+- **meerdere tegelijk doorvoeren**: vink regels aan en klik op "… doorvoeren".
+  Eén bevestiging met alle wijzigingen; daarna gaan ze één voor één naar
+  Meta, elk met een eigen regel in het logboek;
+- **afgehandeld** (ingeklapt): wat al een besluit heeft;
+- **doorgevoerd in de afgelopen 24 uur**, uit het logboek.
+
+De regels voor de werklijst (de actie, CPA tegenover doel, trend, links naar
+Ads Manager) staan in `lib/yves/werklijst.ts` (met tests).
 
 ## Logboek
 
@@ -270,7 +311,9 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 
 ## Testen
 
-- Een analyse maken op **Aanbevelingen**. Controleer dat er alleen
+- De ochtend na de livegang: staat de werklijst op **Vandaag** klaar, en kwam
+  de melding in Teams (als er een route voor `paid-ads.*` is)?
+- Een analyse maken op **Vandaag**. Controleer dat er alleen
   advertentiesets van meer dan 10 dagen in staan, en dat er niets is
   gewijzigd (het logboek blijft leeg).
 - Een aanbeveling met "Doorvoeren kan" doorvoeren, en in Ads Manager en het
@@ -315,7 +358,10 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Tabbladen | `components/yves/paid-ads-test.tsx` |
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
-| Aanbevelingen en besluiten | `components/yves/aanbevelingen.tsx`, `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
+| Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
+| Analyse maken (knop en ochtend) | `lib/yves/analyse-maken.ts`, `app/api/yves/paid-ads/analyse/route.ts`, `app/api/yves/paid-ads/dagelijks/route.ts`, `lib/yves/dagelijks.ts` (met tests) |
+| Melding in Teams | `lib/notify/sources/paid-ads.ts` (met tests), `lib/notify/sources/index.ts` |
+| Besluiten | `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
 | Voorstellen uit de chat | `wijziging_voorstellen` in `app/api/yves/paid-ads/route.ts`, `maakVoorstel` in `lib/yves/analyse.ts`, `app/api/yves/paid-ads/voorstellen/route.ts` |
 | Doorvoeren bij Meta | `lib/yves/meta-mcp-lijst.ts` (`voerDoor`, `doorvoerSchema`) |
 | Advies voor de opdrachtgever | `components/yves/adviezen.tsx` |

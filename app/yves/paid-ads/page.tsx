@@ -16,10 +16,10 @@ export default function PaidAdsAssistentPage() {
           <span className="tag tag--gold">Meta MCP</span>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Stel vragen over advertentieaccount PSV, laat concepten klaarzetten, en krijg aanbevelingen voor
-          advertentiesets die langer dan {LEERFASE_DAGEN} dagen lopen. Een wijziging komt als aanbeveling of voorstel,
-          en jij bepaalt of hij wordt doorgevoerd; adviezen voor de opdrachtgever kopieer je met één klik. Alles wat via deze pagina wordt gewijzigd,
-          staat in het logboek.
+          Elke ochtend staat er een werklijst klaar met aanbevelingen voor de advertentiesets die langer dan{" "}
+          {LEERFASE_DAGEN} dagen lopen, met de cijfers en CPA-doelen van het Paid Ads-dashboard. Jij bepaalt per regel of
+          hij wordt doorgevoerd. Vragen stel je aan de assistent; adviezen voor de opdrachtgever kopieer je met één klik.
+          Alles wat via deze pagina wordt gewijzigd, staat in het logboek.
         </p>
       </div>
       <PaidAdsTest />

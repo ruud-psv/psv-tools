@@ -11,6 +11,9 @@
  * wordt "zelf".
  */
 
+/** Wie de analyse maakte, als het de vaste taak van de ochtend was. */
+export const AUTOMATISCH = "automatisch";
+
 export type Uitvoering = "doorvoeren" | "zelf";
 export type AanbevelingStatus = "open" | "doorgevoerd" | "mislukt" | "zelf_gedaan" | "afgewezen";
 export type Besluit = "doorvoeren" | "gedaan" | "afwijzen";
@@ -26,6 +29,22 @@ export const ONDERWERP_LABEL: Record<Onderwerp, string> = {
   planning: "Planning",
   overig: "Overig",
 };
+
+export type Niveau = "campagne" | "advertentieset" | "advertentie";
+
+/** De cijfers van de advertentieset bij een aanbeveling, zoals de analyse ze had. Voor de werklijst. */
+export interface AanbevelingCijfers {
+  /** Besteding over de laatste dagen van de analyse. */
+  besteed: number;
+  cpa: number | null;
+  /** De CPA over de dagen daarvoor; `null` als hij toen niet liep. */
+  cpaVorige: number | null;
+  cpaDoel: number | null;
+  ctr: number | null;
+  frequentie: number | null;
+  budget: { euro: number; soort: "dag" | "looptijd"; niveau: "advertentieset" | "campagne"; entityId: string } | null;
+  campagneId: string;
+}
 
 export interface Aanbeveling {
   id: string;
@@ -45,6 +64,10 @@ export interface Aanbeveling {
   besluitOp?: string;
   /** Bij doorvoeren: wat Meta teruggaf. */
   melding?: string;
+  /** Bij een aanbeveling uit de analyse. */
+  cijfers?: AanbevelingCijfers;
+  /** Wat er verandert, als het bekend is (voorstellen uit de chat). */
+  niveau?: Niveau;
 }
 
 export interface Advies {
@@ -136,7 +159,7 @@ function tekst(v: unknown, max = MAX_TEKST): string {
 }
 
 /** Alle sleutel-waardeparen, ook genest en in JSON-tekst. */
-function paren(v: unknown): [string, unknown][] {
+export function paren(v: unknown): [string, unknown][] {
   if (Array.isArray(v)) return v.flatMap(paren);
   if (v && typeof v === "object") {
     return Object.entries(v).flatMap(([k, w]) => {
@@ -277,10 +300,12 @@ export function maakVoorstel(
   const controle = controleerToolArgumenten(raw);
   if (!controle.ok) return controle;
   const id = controle.argumenten.entity_id;
+  const niveau = (["campagne", "advertentieset", "advertentie"] as const).find((n) => n === r.niveau);
   return {
     ok: true,
     voorstel: {
       ...meta,
+      ...(niveau ? { niveau } : {}),
       campagne: "",
       advertentieset: tekst(r.naam, 300),
       advertentiesetId: String(id),

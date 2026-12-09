@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { alleenAdmins } from "@/lib/marnix/toegang";
 import { leesVoorstellen } from "@/lib/yves/opslag";
 
-/** De laatste voorstellen uit de chat, nieuwste eerst; voor het tabblad Aanbevelingen. */
+/** De laatste voorstellen uit de chat, nieuwste eerst; voor de werklijst op het tabblad Vandaag. */
 
 export const dynamic = "force-dynamic";
 

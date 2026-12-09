@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { AlertTriangle, Check, Loader2, Play } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { Aanbeveling, Analyse, Besluit } from "@/lib/yves/analyse";
+import { AUTOMATISCH, type Aanbeveling, type Analyse, type Besluit } from "@/lib/yves/analyse";
 import type { ToolStap } from "@/lib/yves/meta-mcp";
 import { LEERFASE_DAGEN } from "@/lib/paid-ads/methode";
 
@@ -175,7 +175,8 @@ export function AnalyseBalk({ stand }: { stand: AnalyseStand }) {
         {stand.analyse && !stand.bezig && (
           <>
             {" "}
-            Laatste analyse: {datumTijd(stand.analyse.gemaakt)}, door {stand.analyse.door}
+            Laatste analyse: {datumTijd(stand.analyse.gemaakt)},{" "}
+            {stand.analyse.door === AUTOMATISCH ? "automatisch (elke ochtend)" : `door ${stand.analyse.door}`}
             {stand.analyse.focus ? `, alleen "${stand.analyse.focus}"` : ""}.
           </>
         )}
