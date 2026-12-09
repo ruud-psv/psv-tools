@@ -13,6 +13,7 @@ import {
   onderwerpUitTaaknaam,
 } from "./brief";
 import {
+  BEKER_MORGEN,
   FANCLUB_MM,
   FLASH_SALE,
   KNVB_VITESSE,
@@ -178,7 +179,8 @@ test("briefNaarMail: Real Madrid geeft een opzet, één ding nodig (tussenvoegse
   assert.equal(u.opzet.heroLink, "https://www.psv.nl/ticketinfo/persoonsgegevens-real-madrid");
   assert.equal(u.opzet.preheaderTekst, "Lees deze informatie goed door");
   assert.equal(u.opzet.heroAlt, "Belangrijke ticketinformatie Real Madrid - PSV");
-  assert.equal(u.opzet.disclaimerTekst, "Je ontvangt deze e-mail omdat je een ticket hebt gekocht voor Real Madrid - PSV");
+  // De footer eindigde zonder punt: die zet PSV Tools erachter.
+  assert.equal(u.opzet.disclaimerTekst, "Je ontvangt deze e-mail omdat je een ticket hebt gekocht voor Real Madrid - PSV.");
   assert.equal(u.opzet.heeftAfsluitRegel, true);
   assert.equal(u.onderwerp, "🎟️ Belangrijke ticketinformatie Real Madrid - PSV");
 
@@ -192,6 +194,16 @@ test("briefNaarMail: Real Madrid geeft een opzet, één ding nodig (tussenvoegse
   assert.match(letOp, /geboortedatum/);
   // Het beeld onder "Header" is geen foto voor B&D: het mag de header worden.
   assert.deepEqual(u.beeldenInBrief, []);
+
+  // Taal: een punt achter de footer en een alinea, een dubbele punt vóór de dynamische velden.
+  const verbeterd = soorten(u.punten, "verbeterd");
+  assert.deepEqual(verbeterd, [
+    'Punt aan het eind (footer, copy): "…Real Madrid - PSV." en "…te vullen waar nodig."',
+    'Dubbele punt vóór een lijst (copy): "…geregistreerd als jouw persoonsgegevens:"',
+  ]);
+  const tekst = u.opzet.blocks.map((b) => b.content).join("\n");
+  assert.match(tekst, /als jouw persoonsgegevens:<br><br><b>Relatienummer:<\/b>/);
+  assert.match(tekst, /aan te vullen waar nodig\.$/m);
 });
 
 test("briefNaarMail: KNVB heeft de kortingscode nodig en waarschuwt voor SharePoint en de lengte", () => {
@@ -534,4 +546,68 @@ test("maakMailnaam: inkorten op een spatie, zodat PSV-Vitesse heel blijft", () =
   // Zonder spatie in het stuk: op een streepje, en nooit langer dan het advies.
   const lang = maakMailnaam({ label: "PSV Kaartverkoop", taaknaam: "TICKETING | Supercalifragilistisch-expialidocious-wedstrijd", dmid: "DMID26-1", test: true, uniek: "12345" });
   assert.ok(lang.length <= 64, lang);
+});
+
+/* ---------- Taal ---------- */
+
+test("briefNaarMail: taalfouten uit de brief verbeterd in de mail, en gemeld", () => {
+  const u = briefNaarMail(BEKER_MORGEN, { test: true, vandaag: VANDAAG });
+  assert.ok(u.opzet);
+  assert.equal(u.onderwerp, "De aftrap van ons avontuur in de Eurojackpot KNVB Beker! 🏆");
+  assert.equal(u.opzet.heroAlt, "De aftrap van ons avontuur in de Eurojackpot KNVB Beker!");
+  assert.equal(
+    u.opzet.blocks[0].content,
+    "Morgen start ons bekeravontuur! 🏆 We nemen het om 21.00 uur in ons eigen stadion op tegen Vitesse voor een plek in de volgende ronde van de Eurojackpot KNVB Beker. De winnaar treft daarin FC Eindhoven.<br><br>Samen op jacht naar de beker. Ben jij erbij? Scoor jouw tickets al vanaf € 15."
+  );
+  assert.equal(u.opzet.blocks[0].ctaLabel, "SCOOR TICKETS!");
+  assert.equal(u.opzet.afsluitRegel, "Tot ziens bij PSV - Vitesse!");
+  assert.equal(u.opzet.disclaimerTekst, "Je ontvangt deze e-mail omdat je hebt aangegeven dat je interesse hebt in PSV Kaartverkoop.");
+
+  assert.deepEqual(soorten(u.punten, "verbeterd"), [
+    'Spatie rond een emoji (onderwerp, copy): "…de Eurojackpot KNVB Beker! 🏆" en "Morgen start ons bekeravontuur! 🏆 We nemen het om…"',
+    'Bedrag zoals in het Rood-Witte Boekje (copy): "…jouw tickets al vanaf € 15."',
+    'Punt aan het eind (footer): "…hebt in PSV Kaartverkoop."',
+  ]);
+  // Een verbetering houdt het concept niet tegen.
+  assert.deepEqual(soorten(u.punten, "nodig"), []);
+});
+
+test("copyNaarBlokken: een punt achter een gewone alinea, niet achter titel, knop of opsomming", () => {
+  const copy = [
+    "Hoi John,",
+    "",
+    "Dit wordt een avond om nooit te vergeten",
+    "",
+    "Wat je krijgt",
+    "Een plek op de tribune en een drankje vooraf",
+    "",
+    "Dit zit er allemaal bij",
+    "",
+    "- een ticket",
+    "- een sjaal",
+    "",
+    "Bestel je tickets op tijd, want de vorige keer was het stadion snel uitverkocht",
+    "Button: BESTEL TICKETS: https://www.psv.nl/tickets",
+    "",
+    "Tot ziens",
+    "",
+    "Tot ziens in het Philips Stadion",
+  ].join("\n");
+  const u = copyNaarBlokken(copy, []);
+  assert.deepEqual(
+    u.blocks.map((b) => [b.titel ?? "", b.content, b.ctaLabel]),
+    [
+      ["", "Dit wordt een avond om nooit te vergeten.", ""],
+      // De titel blijft zonder punt, de opsomming ook; de alinea vóór de opsomming krijgt een dubbele punt.
+      [
+        "Wat je krijgt",
+        "Een plek op de tribune en een drankje vooraf.<br><br>Dit zit er allemaal bij:<br><br>• een ticket<br>• een sjaal<br><br>Bestel je tickets op tijd, want de vorige keer was het stadion snel uitverkocht.",
+        "BESTEL TICKETS",
+      ],
+      // Twee woorden is te kort voor een punt: dat is eerder een kopje.
+      ["", "Tot ziens", ""],
+    ]
+  );
+  assert.equal(u.afsluiting, "Tot ziens in het Philips Stadion");
+  assert.equal(u.verbeteringen.length, 4);
 });

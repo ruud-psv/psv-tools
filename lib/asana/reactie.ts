@@ -16,6 +16,7 @@ export function conceptReactie(opties: {
   const lijst = (punten: Punt[]) => `<ul>${punten.map((p) => `<li>${escapeAsana(p.tekst)}</li>`).join("")}</ul>`;
   const nodig = opties.punten.filter((p) => p.soort === "nodig");
   const letOp = opties.punten.filter((p) => p.soort === "let-op");
+  const verbeterd = opties.punten.filter((p) => p.soort === "verbeterd");
   const url = escapeAsana(opties.voorbeeldUrl);
 
   const delen = [
@@ -25,6 +26,9 @@ export function conceptReactie(opties: {
   ];
   if (nodig.length) delen.push(`\n<strong>Nog nodig</strong>${lijst(nodig)}`);
   if (letOp.length) delen.push(`${nodig.length ? "" : "\n"}<strong>Let op</strong>${lijst(letOp)}`);
+  if (verbeterd.length) {
+    delen.push(`${nodig.length || letOp.length ? "" : "\n"}<strong>Verbeterd in de mail</strong> (de brief in Asana is niet aangepast)${lijst(verbeterd)}`);
+  }
   delen.push("Daarna in Maileon: doelgroep (met de preference-regel), testmail en inplannen. PSV Tools verstuurt niets.");
   return `<body>${delen.join("\n")}</body>`;
 }
