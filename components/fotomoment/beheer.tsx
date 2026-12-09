@@ -285,6 +285,14 @@ function CodesImporteren({ event, onBijgewerkt }: { event: FotomomentEvent; onBi
               {uitslag.codes[0].nummer !== null ? ` (met nummers, de eerste is ${uitslag.codes[0].nummer})` : ""}
             </p>
           )}
+          {uitslag.botsing.length > 0 && (
+            <div className="alert alert--error">
+              {uitslag.botsing.length} code(s) verschillen alleen in hoofdletters van een andere code, bijvoorbeeld{" "}
+              {uitslag.botsing.slice(0, 3).map((b) => `${b.a} en ${b.b}`).join("; ")}. Tools ziet dat als dezelfde code,
+              dus twee gezinnen zouden elkaars foto&apos;s zien. Haal een van beide uit het bestand en geef dat gezin
+              een ander kaartje.
+            </div>
+          )}
           {uitslag.dubbel.length > 0 && (
             <div className="alert alert--info">{uitslag.dubbel.length} code(s) staan dubbel in het bestand; die tellen één keer.</div>
           )}
@@ -307,7 +315,7 @@ function CodesImporteren({ event, onBijgewerkt }: { event: FotomomentEvent; onBi
               )}
             </div>
           )}
-          <Button onClick={importeer} disabled={bezig || nieuw === 0 || (!!oordeel?.fout && !ondanks)}>
+          <Button onClick={importeer} disabled={bezig || nieuw === 0 || uitslag.botsing.length > 0 || (!!oordeel?.fout && !ondanks)}>
             {bezig ? <Loader2 className="animate-spin" /> : <FileUp />} Importeer {nieuw} codes
           </Button>
         </div>
@@ -397,8 +405,9 @@ function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerk
         <ol className="list-decimal space-y-1 pl-5">
           <li>Geef elk gezin bij de ingang een kaartje.</li>
           <li>
-            Eerste foto: het kaartje, groot, recht en scherp in beeld, zodat de code goed te lezen is. Laat iemand het
-            voor de borst houden, of leg het op een vaste plek op een standaard.
+            Eerste foto: het kaartje, scherp en zo groot mogelijk in beeld, met de QR-code en het codevak er helemaal op.
+            Tools herkent het kaartje aan de QR-code en leest dan de code. Leg het op een vaste plek op een standaard, of
+            laat iemand het voor de borst houden.
           </li>
           <li>Daarna de foto&apos;s van het gezin. Bij het volgende gezin weer eerst het kaartje.</li>
           <li>Klok van de camera goed zetten. Werk met één camera per map.</li>

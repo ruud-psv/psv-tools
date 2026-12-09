@@ -47,15 +47,28 @@ De browser van de fan praat alleen met het script op Bunny, nooit met
    Of laat Tools zelf codes maken (8 tekens, zonder lookalikes) en download die als
    CSV of print een proefvel. Een eventuele QR-code linkt naar
    `<pagina>#code=…`: met `#` komt de code niet in serverlogs of Google Analytics.
-3. **Op de dag**: kaartje eerst, groot en recht in beeld, dan het gezin. Eén
-   camera per map, klok goed.
+   Codes zijn niet hoofdlettergevoelig (`XCMy7d` = `XCMY7D`); twee codes in het
+   bestand die alleen in hoofdletters verschillen, houdt de import tegen.
+3. **Op de dag**: kaartje eerst, scherp en zo groot mogelijk, met de QR-code en
+   het codevak er helemaal op; dan het gezin. Eén camera per map, klok goed.
 4. **Foto's koppelen**: kies de map. Tools zet de foto's op volgorde van
-   opnametijd (EXIF). **Foto voor foto**: links alle foto's met een codeveld,
-   rechts groot de foto waar je bent. Staat er een kaartje, typ de code over en
-   druk op Enter; een gezinsfoto: alleen Enter. Een foto met een code is een
-   kaartje; elke foto erna hoort bij die code tot het volgende kaartje. Staat er
-   toch een QR-code op een kaartje, dan vult Tools die zelf in.
-   **Per gezin bekijken** toont het resultaat per kaartje. Wat aandacht vraagt is rood (geen of onbekende code) of oranje (meer dan
+   opnametijd (EXIF) en zoekt op elke foto een QR-code. Een QR-code met een code
+   uit de lijst geeft die code. Een andere QR-code (zoals de algemene link op het
+   kerstkaartje) betekent: dit is een kaartje. Dan knipt Tools met de hoeken van
+   de QR-code het witte codevak recht uit (`CODEVAK` in `lib/fotomoment/ocr.ts`,
+   gemeten op het kerstkaartje 2026) en leest de code met tekstherkenning
+   (Tesseract, in de browser; de foto's gaan nergens heen). Wat de OCR leest,
+   vergelijkt Tools met de codelijst; O/0, Z/2 en dergelijke tellen half, en
+   alleen een duidelijke beste kandidaat telt.
+   **Controleren per gezin**: per kaartje het uitgeknipte codevak, de gelezen
+   code en de gezinsfoto's erna. Klopt de code, druk op Enter of *Klopt*; je gaat
+   vanzelf naar het volgende kaartje. Een gelezen code moet bevestigd zijn voordat
+   iets online kan. Kon Tools de code niet lezen, typ hem dan over.
+   **Foto voor foto** is voor kaartjes zonder QR-code: links alle foto's met een
+   codeveld, rechts groot de foto. Bij een kaartje de code overtypen en Enter,
+   bij een gezinsfoto alleen Enter.
+   Ander kaartje? Pas `CODEVAK` aan (plek van het codevak in QR-breedtes).
+   Wat aandacht vraagt is rood (geen of onbekende code) of oranje (meer dan
    8 foto's, of meer dan 3 minuten tussen twee foto's: misschien een gemist
    kaartje). Corrigeren met *Is een kaartje* + code overtypen, *Is geen kaartje*
    of *Overslaan*. Daarna **Zet online**: elke foto wordt in de browser verkleind
@@ -66,7 +79,11 @@ De browser van de fan praat alleen met het script op Bunny, nooit met
    en het volledige logboek (voor legal). *Offline halen* ontkoppelt één code.
 6. **Na de einddatum**: *Ongebruikte foto's verwijderen*.
 
-Getest: codes invullen met het toetsenbord en CSV importeren in het beheerscherm
+Getest: codes lezen van nagemaakte kerstkaartjes (klein, scheef tot 10°, donker
+of licht) in Chromium: 8 van 8 goed, ±0,4 s per kaartje; gezinsfoto's zonder
+QR-code gaan niet door de OCR. Met 4000 nepcodes in de lijst geen enkele
+verkeerde match. Nog niet getest op echte foto's van de fotograaf.
+Codes invullen met het toetsenbord en CSV importeren in het beheerscherm
 (met nagebootste API's); QR-herkenning en koppelen op 12-megapixelfoto's in Chromium (ook een klein
 kaartje, ook bestanden in verkeerde volgorde), ±0,2 s per foto; het beheerscherm
 met nagebootste API's; de Playable-pagina tegen het echte script met nagebootste
@@ -79,6 +96,11 @@ opslag (desktop en iPhone). Niet getest tegen een echte Bunny-zone.
 | `FOTOMOMENT_BUNNY_STORAGE_ZONE` | naam van een storage zone **zonder pull zone**. Tools weigert de openbare zone van de Playable loader |
 | `FOTOMOMENT_BUNNY_STORAGE_KEY` | het password van die zone |
 | `FOTOMOMENT_BUNNY_STORAGE_HOST` | optioneel, bij een andere regio |
+
+De OCR-bestanden (Tesseract-worker, WebAssembly en de Engelse taaldata, samen
+±15 MB) zet `scripts/kopieer-ocr.mjs` bij `npm run dev` en `npm run build` uit
+`node_modules` in `public/ocr`. Die map staat niet in git. De browser laadt ze
+één keer, alleen als er een kaartje te lezen is.
 
 ## Open punten (vóór 20 december)
 

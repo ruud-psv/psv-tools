@@ -1,20 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FolderOpen, Loader2, QrCode, RotateCcw, SkipForward, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, FolderOpen, Loader2, RotateCcw, ScanText, SkipForward, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { toonCode, type CodeFoto } from "@/lib/fotomoment/code";
 import type { FotomomentEvent, Koppeling } from "@/lib/fotomoment/event";
-import { deelIn, koppelingen, rolVan, sorteer, type Groep, type Opname } from "@/lib/fotomoment/koppelen";
+import { deelIn, koppelingen, rolVan, sorteer, teBevestigen, type Groep, type Opname } from "@/lib/fotomoment/koppelen";
 import { leesFoto, maakUpload, tegelijk } from "./beeld";
 import { CodesInvullen } from "./invullen";
+import { stopOcr } from "./ocr";
 
 interface Bestand {
   file: File;
   thumb: string;
+  /** Uitsnede van het codevak, als Tools de code probeerde te lezen. */
+  vak: string | null;
   breedte: number;
   hoogte: number;
 }
@@ -22,6 +25,13 @@ interface Bestand {
 type UploadStatus = "wacht" | "bezig" | "klaar" | "fout" | "overgeslagen";
 
 const tijdFormaat = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" });
+
+function ruimOp(kaart: Map<string, Bestand>) {
+  kaart.forEach((b) => {
+    URL.revokeObjectURL(b.thumb);
+    if (b.vak) URL.revokeObjectURL(b.vak);
+  });
+}
 
 function isFoto(f: File) {
   return /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
@@ -38,8 +48,9 @@ export function FotosKoppelen({
   const bestanden = useRef(new Map<string, Bestand>());
   const [lezen, setLezen] = useState<{ klaar: number; totaal: number } | null>(null);
   const [nietGelezen, setNietGelezen] = useState<string[]>([]);
+  const [ocrMislukt, setOcrMislukt] = useState(false);
   const [alleenAandacht, setAlleenAandacht] = useState(false);
-  const [weergave, setWeergave] = useState<"invullen" | "gezinnen">("invullen");
+  const [weergave, setWeergave] = useState<"invullen" | "gezinnen">("gezinnen");
   const [vervang, setVervang] = useState(false);
   const [status, setStatus] = useState<Record<string, { status: UploadStatus; fout?: string }>>({});
   const [bezig, setBezig] = useState(false);
@@ -59,13 +70,16 @@ export function FotosKoppelen({
     mapInput.current?.setAttribute("webkitdirectory", "");
   }, []);
 
-  // Thumbnails opruimen als het onderdeel verdwijnt.
+  // Thumbnails en de OCR opruimen als het onderdeel verdwijnt.
   useEffect(() => {
-    const kaart = bestanden.current;
-    return () => kaart.forEach((b) => URL.revokeObjectURL(b.thumb));
+    return () => {
+      ruimOp(bestanden.current);
+      void stopOcr();
+    };
   }, []);
 
-  const geldig = useMemo(() => new Set(event.codes.map((c) => c.code)), [event.codes]);
+  const codeLijst = useMemo(() => event.codes.map((c) => c.code), [event.codes]);
+  const geldig = useMemo(() => new Set(codeLijst), [codeLijst]);
   const nummerVan = useMemo(() => new Map(event.codes.map((c) => [c.code, c.nummer])), [event.codes]);
   const gesorteerd = useMemo(() => sorteer(opnames), [opnames]);
   const indeling = useMemo(() => deelIn(gesorteerd, geldig), [gesorteerd, geldig]);
@@ -74,13 +88,16 @@ export function FotosKoppelen({
   const al = [...teKoppelen.keys()].filter((c) => event.koppelingen[c]);
   const fouten = indeling.groepen.filter((g) => g.fotos.length > 0 && g.meldingen.some((m) => m.soort === "fout"));
   const controleer = indeling.groepen.filter((g) => g.meldingen.some((m) => m.soort === "controleer"));
+  const nogBevestigen = useMemo(() => teBevestigen(indeling), [indeling]);
+  const groepVelden = useRef(new Map<string, HTMLInputElement>());
 
   const kies = useCallback(async (lijst: FileList | File[] | null) => {
     const alle = Array.from(lijst ?? []);
     const fotos = alle.filter(isFoto);
     if (fotos.length === 0) return;
-    bestanden.current.forEach((b) => URL.revokeObjectURL(b.thumb));
+    ruimOp(bestanden.current);
     bestanden.current = new Map();
+    setOcrMislukt(false);
     setOpnames([]);
     setStatus({});
     setNietGelezen(alle.filter((f) => !isFoto(f) && !f.name.startsWith(".")).map((f) => f.name));
@@ -91,10 +108,11 @@ export function FotosKoppelen({
     let klaar = 0;
     await tegelijk(fotos, 3, async (file, i) => {
       try {
-        const g = await leesFoto(file);
+        const g = await leesFoto(file, codeLijst, geldig);
         const id = `f${i}`;
-        bestanden.current.set(id, { file, thumb: g.thumb, breedte: g.breedte, hoogte: g.hoogte });
-        nieuw.push({ id, naam: file.webkitRelativePath || file.name, tijd: g.tijd, qr: g.qr });
+        bestanden.current.set(id, { file, thumb: g.thumb, vak: g.vak, breedte: g.breedte, hoogte: g.hoogte });
+        if (g.ocrMislukt) setOcrMislukt(true);
+        nieuw.push({ id, naam: file.webkitRelativePath || file.name, tijd: g.tijd, qr: g.qr, kaartjeQr: g.kaartjeQr, ocr: g.ocr });
       } catch {
         mislukt.push(file.name);
       }
@@ -104,7 +122,9 @@ export function FotosKoppelen({
     setNietGelezen((oud) => [...oud, ...mislukt]);
     setOpnames(nieuw);
     setLezen(null);
-  }, []);
+    // Herkende Tools kaartjes, dan begin je met controleren; anders met overtypen.
+    setWeergave(nieuw.some((o) => o.qr || o.kaartjeQr) ? "gezinnen" : "invullen");
+  }, [codeLijst, geldig]);
 
   function pas(id: string, wijziging: Partial<Opname>) {
     setOpnames((lijst) => lijst.map((o) => (o.id === id ? { ...o, ...wijziging } : o)));
@@ -115,12 +135,24 @@ export function FotosKoppelen({
     setOpnames((lijst) =>
       lijst.map((o) => {
         if (o.id !== id) return o;
-        if (waarde.trim() === "") return { ...o, code: o.qr ? "" : undefined, rol: o.qr ? "foto" : undefined };
+        const vanzelf = !!(o.qr || o.kaartjeQr || o.ocr);
+        if (waarde.trim() === "") return { ...o, code: vanzelf ? "" : undefined, rol: vanzelf ? "foto" : undefined };
         return { ...o, code: waarde, rol: "kaartje" };
       })
     );
   }, []);
   const thumbVan = useCallback((id: string) => bestanden.current.get(id)?.thumb, []);
+
+  /** Gelezen code klopt: bevestigen en door naar het volgende kaartje dat nog moet. */
+  function bevestig(id: string) {
+    pas(id, { bevestigd: true });
+    const volgende = nogBevestigen.find((g) => g.kaartje !== id);
+    if (volgende) {
+      const veld = groepVelden.current.get(volgende.kaartje);
+      veld?.focus();
+      veld?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
   const bestandVan = useCallback((id: string) => bestanden.current.get(id)?.file, []);
 
   async function upload() {
@@ -182,7 +214,12 @@ export function FotosKoppelen({
   const uploadTotaal = Object.keys(status).length;
 
   const zichtbaar = alleenAandacht
-    ? indeling.groepen.filter((g) => g.meldingen.some((m) => m.soort !== "info") || (g.code && status[g.code]?.status === "fout"))
+    ? indeling.groepen.filter(
+        (g) =>
+          g.meldingen.some((m) => m.soort !== "info") ||
+          (g.bron === "ocr" && !g.bevestigd) ||
+          (g.code && status[g.code]?.status === "fout")
+      )
     : indeling.groepen;
 
   function Thumb({ id, groep }: { id: string; groep?: Groep }) {
@@ -228,9 +265,10 @@ export function FotosKoppelen({
       <section className="rounded-lg border border-border bg-card p-4 shadow-card">
         <h2 className="font-heading text-xl uppercase">1. Kies de map met foto&apos;s</h2>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Kies de hele map van de fotograaf. Tools zet de foto&apos;s op volgorde van opname en zoekt op elke foto naar
-          een QR-code. Een foto met een kaartje begint een nieuw gezin; de foto&apos;s erna horen bij dat kaartje. De
-          originele foto&apos;s blijven op je computer: online komt een verkleinde kopie zonder metadata.
+          Kies de hele map van de fotograaf. Tools zet de foto&apos;s op volgorde van opname, herkent de kaartjes aan
+          de QR-code en leest de code in het witte vak. Een foto met een kaartje begint een nieuw gezin; de foto&apos;s
+          erna horen bij dat kaartje. Alles gebeurt op je eigen computer: online komt alleen een verkleinde kopie van de
+          gezinsfoto&apos;s, zonder metadata.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Button onClick={() => mapInput.current?.click()} disabled={!!lezen || bezig}>
@@ -246,8 +284,13 @@ export function FotosKoppelen({
           <div className="mt-4 max-w-md space-y-1">
             <Progress value={(lezen.klaar / lezen.totaal) * 100} />
             <p className="text-sm text-muted-foreground">
-              Foto&apos;s lezen en QR-codes zoeken: {lezen.klaar} van {lezen.totaal}
+              Foto&apos;s lezen en codes zoeken: {lezen.klaar} van {lezen.totaal}
             </p>
+          </div>
+        )}
+        {ocrMislukt && (
+          <div className="alert alert--warning mt-4 text-sm">
+            De tekstherkenning kon niet starten. Tools herkent de kaartjes nog wel, maar je moet de codes zelf overtypen.
           </div>
         )}
         {nietGelezen.length > 0 && (
@@ -268,6 +311,7 @@ export function FotosKoppelen({
               <span><strong>{indeling.groepen.length}</strong> kaartjes</span>
               <span><strong>{teKoppelen.size}</strong> gezinnen klaar om online te zetten</span>
               {fouten.length > 0 && <span className="text-destructive"><strong>{fouten.length}</strong> met een fout</span>}
+              {nogBevestigen.length > 0 && <span className="text-warning"><strong>{nogBevestigen.length}</strong> codes nog bevestigen</span>}
               {controleer.length > 0 && <span className="text-warning"><strong>{controleer.length}</strong> om na te kijken</span>}
             </div>
             {indeling.zonderTijd > 0 && (
@@ -278,8 +322,8 @@ export function FotosKoppelen({
             )}
             <div className="mt-4 flex flex-wrap gap-2">
               {([
+                ["gezinnen", "Controleren per gezin"],
                 ["invullen", "Foto voor foto"],
-                ["gezinnen", "Per gezin bekijken"],
               ] as const).map(([id, label]) => (
                 <button
                   key={id}
@@ -301,17 +345,21 @@ export function FotosKoppelen({
                   Zie je rechts een kaartje? Typ de code over en druk op Enter. Een gezinsfoto: alleen Enter. Elke foto
                   na een kaartje hoort bij die code, tot het volgende kaartje.
                 </li>
-                <li>Kaartjes met een QR-code die Tools kon lezen, zijn al ingevuld.</li>
-                <li>Klaar? Kijk bij <em>Per gezin bekijken</em> of alles klopt, en haal mislukte foto&apos;s eruit met <em>Overslaan</em>.</li>
+                <li>Codes die Tools al las, zijn ingevuld.</li>
+                <li>Klaar? Bevestig de gelezen codes bij <em>Controleren per gezin</em>.</li>
               </ul>
             ) : (
               <>
                 <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                  <li>Klik op een foto om hem groot te zien.</li>
                   <li>
-                    Staat er een kaartje tussen de foto&apos;s? Klik eronder op <em>Is een kaartje</em> en typ de code over.
+                    Per kaartje zie je het codevak en de code die Tools las. Klopt hij? Druk op Enter of op{" "}
+                    <em>Klopt</em>; je gaat vanzelf naar het volgende kaartje. Klopt hij niet, typ dan de goede code.
                   </li>
-                  <li>Mislukte of dubbele foto&apos;s haal je eruit met <em>Overslaan</em>.</li>
+                  <li>
+                    Kijk ook even naar de foto&apos;s ernaast: staat er een kaartje tussen? Klik eronder op{" "}
+                    <em>Is een kaartje</em> en typ de code over.
+                  </li>
+                  <li>Mislukte of dubbele foto&apos;s haal je eruit met <em>Overslaan</em>. Klik op een foto om hem groot te zien.</li>
                 </ul>
                 <label className="mt-3 flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={alleenAandacht} onChange={(e) => setAlleenAandacht(e.target.checked)} className="h-4 w-4 accent-primary" />
@@ -350,27 +398,73 @@ export function FotosKoppelen({
               const kaartje = opId.get(g.kaartje);
               const s = g.code ? status[g.code] : undefined;
               const fout = g.meldingen.some((m) => m.soort === "fout") && g.fotos.length > 0;
+              const vak = bestanden.current.get(g.kaartje)?.vak;
+              const moetBevestigen = g.bron === "ocr" && !g.bevestigd;
               return (
                 <section
                   key={g.kaartje}
                   className={cn(
                     "rounded-lg border bg-card p-4 shadow-card",
-                    fout ? "border-destructive" : g.meldingen.some((m) => m.soort === "controleer") ? "border-warning" : "border-border"
+                    fout
+                      ? "border-destructive"
+                      : moetBevestigen || g.meldingen.some((m) => m.soort === "controleer")
+                        ? "border-warning"
+                        : "border-border"
                   )}
                 >
                   <div className="flex flex-col gap-4 lg:flex-row">
-                    <div className="w-full shrink-0 space-y-2 lg:w-64">
-                      <Thumb id={g.kaartje} groep={g} />
+                    <div className="w-full shrink-0 space-y-2 lg:w-80">
+                      {vak ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={vak} alt="Codevak van het kaartje" className="w-full rounded border border-border" />
+                      ) : (
+                        <Thumb id={g.kaartje} groep={g} />
+                      )}
                       <div className="flex items-center gap-2">
-                        <QrCode className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <ScanText className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <Input
+                          ref={(el) => {
+                            if (el) groepVelden.current.set(g.kaartje, el);
+                            else groepVelden.current.delete(g.kaartje);
+                          }}
                           aria-label="Code van het kaartje"
-                          className="h-9 font-mono"
-                          placeholder="ABCD-EFGH"
-                          value={kaartje?.code ?? (kaartje?.qr ? toonCode(kaartje.qr) : "")}
+                          className="h-10 font-mono text-lg"
+                          value={kaartje?.code ?? (kaartje?.qr ? toonCode(kaartje.qr) : (kaartje?.ocr?.code ?? ""))}
                           onChange={(e) => pas(g.kaartje, { code: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && moetBevestigen) {
+                              e.preventDefault();
+                              bevestig(g.kaartje);
+                            }
+                          }}
                         />
+                        {moetBevestigen && (
+                          <Button size="sm" onClick={() => bevestig(g.kaartje)} disabled={!g.code || !geldig.has(g.code)}>
+                            <Check /> Klopt
+                          </Button>
+                        )}
                       </div>
+                      {g.bron === "ocr" && (
+                        <p className={cn("flex items-center gap-1 text-xs", g.bevestigd ? "text-success" : "text-warning")}>
+                          {g.bevestigd ? (
+                            <>
+                              <CheckCircle2 className="h-3 w-3" /> Gelezen door Tools, gecontroleerd
+                              <button type="button" className="ml-1 text-muted-foreground underline" onClick={() => pas(g.kaartje, { bevestigd: false })}>
+                                ongedaan maken
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <AlertTriangle className="h-3 w-3" /> Gelezen door Tools. Klopt de code met het vak hierboven?
+                            </>
+                          )}
+                        </p>
+                      )}
+                      {vak && (
+                        <button type="button" className="text-xs text-primary underline" onClick={() => setGroot(g.kaartje)}>
+                          Hele foto van het kaartje bekijken
+                        </button>
+                      )}
                       {g.code && geldig.has(g.code) && (
                         <p className="text-xs text-muted-foreground">
                           Kaartje {nummerVan.get(g.code)}
@@ -425,6 +519,10 @@ export function FotosKoppelen({
               <p className="mt-1 text-sm text-destructive">
                 Los eerst de {fouten.length} kaartje(s) met een fout op: typ de code over, of zet het kaartje op &quot;Is geen kaartje&quot;.
               </p>
+            ) : nogBevestigen.length > 0 ? (
+              <p className="mt-1 text-sm text-warning">
+                Bevestig eerst nog {nogBevestigen.length} code(s) die Tools las. Pas daarna kan alles tegelijk online.
+              </p>
             ) : (
               <p className="mt-1 text-sm text-muted-foreground">
                 {teKoppelen.size} gezinnen, {[...teKoppelen.values()].reduce((n, l) => n + l.length, 0)} foto&apos;s.
@@ -438,7 +536,7 @@ export function FotosKoppelen({
               </label>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button onClick={upload} disabled={bezig || fouten.length > 0 || teKoppelen.size === 0}>
+              <Button onClick={upload} disabled={bezig || fouten.length > 0 || nogBevestigen.length > 0 || teKoppelen.size === 0}>
                 {bezig ? <Loader2 className="animate-spin" /> : <Upload />} Zet online
               </Button>
               {!bezig && (uploadAantallen.fout ?? 0) > 0 && (

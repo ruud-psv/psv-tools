@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, CornerDownRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { normaliseerCode, toonCode } from "@/lib/fotomoment/code";
-import { rolVan, type Indeling, type Opname } from "@/lib/fotomoment/koppelen";
+import { toonCode } from "@/lib/fotomoment/code";
+import { codeVan, rolVan, type Indeling, type Opname } from "@/lib/fotomoment/koppelen";
 
 const tijdFormaat = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC" });
 
@@ -73,8 +73,8 @@ export function CodesInvullen({
       <ol className="max-h-[80vh] space-y-1 overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-card">
         {opnames.map((o) => {
           const rol = rolVan(o);
-          const waarde = o.code ?? (o.qr ? toonCode(o.qr) : "");
-          const code = rol === "kaartje" ? (o.code !== undefined ? normaliseerCode(o.code) : o.qr) : null;
+          const waarde = o.code ?? (o.qr ? toonCode(o.qr) : (o.ocr?.code ?? ""));
+          const code = rol === "kaartje" ? codeVan(o) : null;
           const bekend = code ? geldig.has(code) : false;
           const bij = hoortBij.get(o.id);
           return (

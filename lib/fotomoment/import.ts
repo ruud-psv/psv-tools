@@ -3,6 +3,10 @@
  * puntkomma, komma of tab, met of zonder kopregel. Een kolom met "code" in de
  * naam wint; anders de eerste kolom. Een kolom "nummer" of "nr" wordt het
  * volgnummer; anders de volgorde in het bestand.
+ *
+ * Codes zijn niet hoofdlettergevoelig: "XCMy7d" en "XCMY7D" zijn dezelfde
+ * code. Staan er in het bestand twee codes die alleen zo verschillen, dan
+ * zouden twee gezinnen dezelfde code krijgen; dat melden we als `botsing`.
  */
 
 import { normaliseerCode } from "./code";
@@ -16,8 +20,10 @@ export interface CsvUitslag {
   codes: GelezenCode[];
   /** Regels met een waarde die geen code kan zijn (regelnummer is 1-based). */
   ongeldig: { regel: number; waarde: string }[];
-  /** Codes die vaker in het bestand staan; alleen de eerste telt. */
+  /** Codes die precies zo vaker in het bestand staan; alleen de eerste telt. */
   dubbel: string[];
+  /** Verschillende codes die alleen in hoofdletters verschillen ("XCMy7d" en "XCMY7D"). */
+  botsing: { a: string; b: string }[];
   kolom: string;
 }
 
@@ -50,8 +56,9 @@ export function leesCodesCsv(tekst: string): CsvUitslag {
   if (codeKolom < 0) codeKolom = 0;
   const nummerKolom = heeftKop ? kop.findIndex((k) => /^(nummer|nr\.?|volgnummer)$/.test(k)) : -1;
 
-  const uit: CsvUitslag = { codes: [], ongeldig: [], dubbel: [], kolom: heeftKop ? kop[codeKolom] || "kolom 1" : "kolom 1" };
-  const gezien = new Set<string>();
+  const uit: CsvUitslag = { codes: [], ongeldig: [], dubbel: [], botsing: [], kolom: heeftKop ? kop[codeKolom] || "kolom 1" : "kolom 1" };
+  /** Per genormaliseerde code hoe hij in het bestand stond. */
+  const gezien = new Map<string, string>();
   let begonnen = false;
   regels.forEach((regel, i) => {
     if (!regel.trim()) return;
@@ -66,11 +73,15 @@ export function leesCodesCsv(tekst: string): CsvUitslag {
       uit.ongeldig.push({ regel: i + 1, waarde: ruw.slice(0, 40) });
       return;
     }
-    if (gezien.has(code)) {
-      uit.dubbel.push(code);
+    // Spaties, streepjes en punten zijn opmaak; hoofdletters niet.
+    const vorm = ruw.replace(/[\s.-]+/g, "");
+    const vorige = gezien.get(code);
+    if (vorige !== undefined) {
+      if (vorige.replace(/[\s.-]+/g, "") === vorm) uit.dubbel.push(code);
+      else uit.botsing.push({ a: vorige, b: ruw });
       return;
     }
-    gezien.add(code);
+    gezien.set(code, ruw);
     const nummer = nummerKolom >= 0 ? Number.parseInt(velden[nummerKolom] ?? "", 10) : NaN;
     uit.codes.push({ code, nummer: Number.isFinite(nummer) ? nummer : null });
   });

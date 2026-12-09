@@ -240,3 +240,10 @@ test("opvolgende codes houden de import tegen, korte codes geven een waarschuwin
   assert.deepEqual(beoordeelCodes(maakCodes(100)), {});
   assert.ok(beoordeelCodes([]).fout);
 });
+
+test("leesCodesCsv: codes die alleen in hoofdletters verschillen botsen, precies dubbel niet", () => {
+  const u = leesCodesCsv("code\nXCMy7d\nXCMy7d\nXCMY7D\npQ4kRw\n");
+  assert.deepEqual(u.codes.map((c) => c.code), ["XCMY7D", "PQ4KRW"]);
+  assert.deepEqual(u.dubbel, ["XCMY7D"]);
+  assert.deepEqual(u.botsing, [{ a: "XCMy7d", b: "XCMY7D" }]);
+});

@@ -53,6 +53,6 @@ export const config = {
   // toegangslijst komt uit Vercel Blob.
   runtime: "nodejs",
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|fonts|images).*)",
+    "/((?!_next/static|_next/image|favicon.ico|fonts|images|ocr/).*)",
   ],
 };
