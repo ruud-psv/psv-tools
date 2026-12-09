@@ -23,6 +23,11 @@
 #psvk-app .psvk-btn-primary:hover {
   background: var(--psvk-black); color: var(--psvk-white); border-color: var(--psvk-black);
 }
+#psvk-app .psvk-dark .psvk-btn-primary:hover,
+#psvk-app .psvk-red .psvk-btn-primary:hover,
+#psvk-app .psvk-hero .psvk-btn-primary:hover {
+  background: var(--psvk-white); color: var(--psvk-black); border-color: var(--psvk-white);
+}
 #psvk-app .psvk-btn[disabled] { opacity: 0.5; cursor: wait; }
 
 
@@ -31,6 +36,8 @@
   --psvk-bg-red: url('https://psveindhoven.b-cdn.net/kerst26/psv-kerst-header.jpg');
   background-position: center 30%;
 }
+/* Iets meer lucht onderin, want er staat geen cijferbalk */
+#psvk-app .psvk-kerst-hero .psvk-hero-inner { padding-bottom: 110px; }
 #psvk-app .psvk-kerst-hero::before {
   background:
     linear-gradient(to right,
@@ -162,6 +169,7 @@
 
 /* ---------- Responsive ---------- */
 @media (max-width: 820px) {
+  #psvk-app .psvk-kerst-hero .psvk-hero-inner { padding-bottom: 80px; }
   #psvk-app .psvk-kerst-hero::before {
     background: linear-gradient(to bottom,
       rgba(0, 0, 0, 0.55) 0%,

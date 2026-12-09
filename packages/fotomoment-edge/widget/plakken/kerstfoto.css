@@ -1,0 +1,946 @@
+/* ============================================================
+   PSV CAMPAIGN KIT — v1.0
+   Basis-CSS voor campagnepagina's in Playable.
+
+   Plak dit ONGEWIJZIGD bovenaan het CSS-veld.
+   Pagina-specifieke CSS zet je eronder, met een eigen prefix.
+
+   Alles staat achter #psvk-app, dus niets lekt naar Playable.
+   Prefix: psvk-  |  Root-id: psvk-app
+   ============================================================ */
+
+
+/* ============================================================
+   1. TOKENS
+   Pas hier aan per campagne, niet verderop in het bestand.
+   ============================================================ */
+
+#psvk-app {
+  /* --- Kleur --- */
+  --psvk-red: #EE2523;
+  --psvk-red-dark: #C41A18;
+  --psvk-black: #0D0D0D;
+  --psvk-ink: #1A1A1A;
+  --psvk-grey: #F4F4F4;
+  --psvk-grey-mid: #6B6B6B;
+  --psvk-white: #FFFFFF;
+
+  --psvk-hair: rgba(0, 0, 0, 0.10);          /* lijn op licht */
+  --psvk-hair-light: rgba(255, 255, 255, 0.16); /* lijn op donker */
+  --psvk-veil: rgba(0, 0, 0, 0.40);          /* vlak op donkere foto */
+
+  /* --- Achtergrondafbeeldingen per sectiekleur --- */
+  --psvk-bg-red: url('https://psv-eindhoven.campaign.playable.com/files/4075/uploads/81295b51-ab53-4961-a4fb-a26a77423e16.jpg');
+  --psvk-bg-light: url('https://psv-eindhoven.campaign.playable.com/files/4075/uploads/064f0a5e-ebab-44e6-aa1f-e4d310e390fe.jpg');
+  --psvk-bg-dark: url('https://psv-eindhoven.campaign.playable.com/files/4075/uploads/9416b73b-8608-4074-b678-06a37a2c7a52.jpg');
+  /* hoeveel wit er over de lichte achtergrond ligt: 0.75 = beeld op 25% */
+  --psvk-bg-light-veil: 0.75;
+
+  /* --- Typografie --- */
+  --psvk-display: 'PSV Condensed', 'Arial Narrow', sans-serif;
+  --psvk-body: 'PSV Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+
+  --psvk-size-hero: clamp(60px, 13vw, 148px);
+  --psvk-size-title: clamp(34px, 5.2vw, 60px);
+  --psvk-size-sub: clamp(26px, 3.4vw, 38px);
+  --psvk-size-lead: 17px;
+  --psvk-size-body: 16px;
+  --psvk-size-small: 14px;
+  --psvk-size-meta: 12.5px;
+
+  /* --- Ritme --- */
+  --psvk-max: 1240px;         /* contentbreedte */
+  --psvk-gutter: 24px;        /* marge links en rechts */
+  --psvk-section: 78px;       /* verticale ruimte per sectie */
+  --psvk-section-sm: 58px;    /* idem op mobiel */
+  --psvk-head-gap: 44px;      /* onder een sectiekop */
+  --psvk-gap: 18px;           /* tussen kaarten */
+
+  /* --- Vorm --- */
+  --psvk-radius: 0;           /* PSV is hoekig; zet hier 4px voor zachter */
+  --psvk-rule: 3px;           /* dikte van een rood accentlijntje */
+
+  /* --- Basis --- */
+  font-family: var(--psvk-body);
+  font-size: var(--psvk-size-body);
+  line-height: 1.55;
+  color: var(--psvk-ink);
+  background: var(--psvk-white);
+  -webkit-font-smoothing: antialiased;
+}
+
+
+/* ============================================================
+   2. RESET BINNEN SCOPE
+   De !important-regels op lijsten zijn nodig: Playable zet
+   list-style en padding op li-niveau terug.
+   ============================================================ */
+
+#psvk-app *,
+#psvk-app *::before,
+#psvk-app *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+#psvk-app a { color: inherit; text-decoration: none; }
+#psvk-app ul, #psvk-app ol { list-style: none !important; padding-left: 0 !important; }
+#psvk-app li { list-style: none !important; list-style-type: none !important; }
+#psvk-app li::marker { content: '' !important; font-size: 0 !important; }
+#psvk-app li::before { content: none !important; }
+#psvk-app img, #psvk-app svg { display: block; max-width: 100%; }
+#psvk-app button,
+#psvk-app input,
+#psvk-app select,
+#psvk-app textarea { font: inherit; color: inherit; }
+#psvk-app button { background: none; border: none; cursor: pointer; }
+#psvk-app :focus-visible { outline: 3px solid var(--psvk-red); outline-offset: 3px; }
+
+/* Let op: een <ul> die zelf de gutter draagt, verliest die door de
+   reset hierboven. Gebruik dan .psvk-list-wrap of zet de padding
+   met !important terug. */
+
+
+/* ============================================================
+   3. LAYOUT
+   ============================================================ */
+
+#psvk-app .psvk-wrap {
+  max-width: var(--psvk-max);
+  margin: 0 auto;
+  padding: 0 var(--psvk-gutter);
+}
+#psvk-app .psvk-wrap-narrow { max-width: 820px; }
+
+/* Elke sectie is een .psvk-section met één kleurvariant */
+#psvk-app .psvk-section { padding: var(--psvk-section) 0; }
+#psvk-app .psvk-section-tight { padding: calc(var(--psvk-section) * 0.6) 0; }
+#psvk-app .psvk-section-flush { padding: 0; }
+
+#psvk-app .psvk-light,
+#psvk-app .psvk-grey {
+  background-color: var(--psvk-white);
+  background-image:
+    linear-gradient(
+      rgba(255, 255, 255, var(--psvk-bg-light-veil)),
+      rgba(255, 255, 255, var(--psvk-bg-light-veil))
+    ),
+    var(--psvk-bg-light);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+}
+#psvk-app .psvk-grey { background-color: var(--psvk-grey); }
+
+#psvk-app .psvk-dark {
+  background-color: var(--psvk-black);
+  background-image: var(--psvk-bg-dark);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  color: var(--psvk-white);
+}
+
+#psvk-app .psvk-red {
+  background-color: var(--psvk-red);
+  background-image: var(--psvk-bg-red);
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  color: var(--psvk-white);
+}
+
+#psvk-app .psvk-plain { background: var(--psvk-white); background-image: none; }
+#psvk-app .psvk-plain-dark { background: var(--psvk-black); background-image: none; color: var(--psvk-white); }
+
+/* Tekst op donkere en rode secties */
+#psvk-app .psvk-dark .psvk-lead,
+#psvk-app .psvk-red .psvk-lead,
+#psvk-app .psvk-plain-dark .psvk-lead { color: rgba(255, 255, 255, 0.72); }
+
+/* Kolommen. Zakken vanzelf terug op smallere schermen. */
+#psvk-app .psvk-grid { display: grid; gap: var(--psvk-gap); }
+#psvk-app .psvk-grid-2 { grid-template-columns: repeat(2, 1fr); }
+#psvk-app .psvk-grid-3 { grid-template-columns: repeat(3, 1fr); }
+#psvk-app .psvk-grid-4 { grid-template-columns: repeat(4, 1fr); }
+#psvk-app .psvk-grid-auto { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
+#psvk-app .psvk-split {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 48px; align-items: center;
+}
+#psvk-app .psvk-split-wide { grid-template-columns: 1.4fr 1fr; }
+
+
+/* ============================================================
+   4. TYPOGRAFIE
+   ============================================================ */
+
+#psvk-app .psvk-hero-title,
+#psvk-app .psvk-title,
+#psvk-app .psvk-subtitle {
+  font-family: var(--psvk-display);
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+}
+
+#psvk-app .psvk-hero-title {
+  font-size: var(--psvk-size-hero);
+  line-height: 0.84;
+  margin-bottom: 24px;
+}
+#psvk-app .psvk-title {
+  font-size: var(--psvk-size-title);
+  line-height: 0.94;
+  margin-bottom: 14px;
+}
+#psvk-app .psvk-subtitle {
+  font-size: var(--psvk-size-sub);
+  line-height: 1;
+  margin-bottom: 10px;
+}
+
+/* Wit blok achter een woord in een titel, de PSV-manier om te accentueren */
+#psvk-app .psvk-mark {
+  display: inline-block;
+  background: var(--psvk-white); color: var(--psvk-red);
+  padding: 0 18px 6px;
+}
+#psvk-app .psvk-mark-red { background: var(--psvk-red); color: var(--psvk-white); }
+
+#psvk-app .psvk-lead {
+  max-width: 620px;
+  font-size: var(--psvk-size-lead);
+  color: var(--psvk-grey-mid);
+}
+#psvk-app .psvk-prose { max-width: 66ch; }
+#psvk-app .psvk-prose p + p { margin-top: 1em; }
+
+#psvk-app .psvk-meta {
+  font-size: var(--psvk-size-meta);
+  letter-spacing: 0.05em;
+  color: var(--psvk-grey-mid);
+}
+#psvk-app .psvk-dark .psvk-meta,
+#psvk-app .psvk-red .psvk-meta { color: rgba(255, 255, 255, 0.7); }
+
+/* Kop van een sectie: titel plus optionele lead */
+#psvk-app .psvk-head { margin-bottom: var(--psvk-head-gap); }
+
+
+/* ============================================================
+   5. HEADER
+   ============================================================ */
+
+#psvk-app .psvk-header {
+  position: sticky; top: 0; z-index: 100;
+  background-color: var(--psvk-red);
+  background-image: none;
+}
+#psvk-app .psvk-header-inner {
+  display: flex; align-items: center; justify-content: center;
+  padding-top: 14px; padding-bottom: 14px;
+}
+#psvk-app .psvk-logo { display: block; }
+#psvk-app .psvk-logo img { height: 54px; width: auto; }
+
+
+/* ============================================================
+   6. HERO
+   Donkere gradient bovenin houdt witte tekst leesbaar op beeld.
+   ============================================================ */
+
+#psvk-app .psvk-hero { position: relative; }
+#psvk-app .psvk-hero::before {
+  content: '';
+  position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.60) 0%,
+    rgba(0, 0, 0, 0.35) 40%,
+    rgba(0, 0, 0, 0) 80%
+  );
+  pointer-events: none;
+}
+#psvk-app .psvk-hero-inner {
+  position: relative; z-index: 2;
+  max-width: var(--psvk-max); margin: 0 auto;
+  padding: 96px var(--psvk-gutter) 76px;
+}
+#psvk-app .psvk-hero-lead {
+  max-width: 560px; font-size: 18px;
+  color: rgba(255, 255, 255, 0.94);
+  margin-bottom: 34px;
+}
+#psvk-app .psvk-hero-cta { display: flex; flex-wrap: wrap; gap: 14px; }
+
+
+/* ============================================================
+   7. CIJFERBALK
+   Hoort onderaan een hero. Gebruik data-psvk-count voor de teller.
+   ============================================================ */
+
+#psvk-app .psvk-stats {
+  position: relative; z-index: 2;
+  max-width: var(--psvk-max); margin: 0 auto;
+  padding: 0 var(--psvk-gutter) !important; /* wint van de ul-reset */
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+}
+#psvk-app .psvk-stats-4 { grid-template-columns: repeat(4, 1fr); }
+#psvk-app .psvk-stats li {
+  padding: 24px 20px 30px 0;
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 0;
+}
+#psvk-app .psvk-stat-num {
+  font-family: var(--psvk-display);
+  font-size: 46px; line-height: 1;
+}
+#psvk-app .psvk-stat-label {
+  font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+
+/* ============================================================
+   8. KNOPPEN
+   ============================================================ */
+
+#psvk-app .psvk-btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 15px 30px;
+  font-family: var(--psvk-display);
+  font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase;
+  border: 2px solid transparent;
+  border-radius: var(--psvk-radius);
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+#psvk-app .psvk-btn::after {
+  content: ''; width: 8px; height: 8px;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+#psvk-app .psvk-btn-flat::after { display: none; }
+
+#psvk-app .psvk-btn-primary { background: var(--psvk-red); color: var(--psvk-white); }
+#psvk-app .psvk-btn-primary:hover { background: var(--psvk-white); color: var(--psvk-red); }
+
+#psvk-app .psvk-btn-light { background: var(--psvk-white); color: var(--psvk-red); border-color: var(--psvk-white); }
+#psvk-app .psvk-btn-light:hover { background: var(--psvk-black); color: var(--psvk-white); border-color: var(--psvk-black); }
+
+#psvk-app .psvk-btn-outline { border-color: var(--psvk-white); color: var(--psvk-white); }
+#psvk-app .psvk-btn-outline:hover { background: var(--psvk-white); color: var(--psvk-red); }
+
+#psvk-app .psvk-btn-dark { background: var(--psvk-black); color: var(--psvk-white); }
+#psvk-app .psvk-btn-dark:hover { background: var(--psvk-red); color: var(--psvk-white); }
+
+/* Op een rode achtergrond wisselt de hoofdknop automatisch naar wit */
+#psvk-app .psvk-red .psvk-btn-primary,
+#psvk-app .psvk-hero .psvk-btn-primary {
+  background: var(--psvk-white); color: var(--psvk-red); border-color: var(--psvk-white);
+}
+#psvk-app .psvk-red .psvk-btn-primary:hover,
+#psvk-app .psvk-hero .psvk-btn-primary:hover {
+  background: var(--psvk-black); color: var(--psvk-white); border-color: var(--psvk-black);
+}
+
+/* Tekstlink met pijl. Font staat vast omdat Playable links opblaast. */
+#psvk-app a.psvk-link {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: var(--psvk-body) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--psvk-ink);
+  text-decoration: none !important;
+  transition: color 0.16s ease;
+}
+#psvk-app a.psvk-link::after {
+  content: ''; flex: none; width: 7px; height: 7px;
+  border-top: 2px solid var(--psvk-red); border-right: 2px solid var(--psvk-red);
+  transform: rotate(45deg);
+  transition: transform 0.16s ease;
+}
+#psvk-app a.psvk-link:hover { color: var(--psvk-red); }
+#psvk-app a.psvk-link:hover::after { transform: rotate(45deg) translate(2px, -2px); }
+#psvk-app .psvk-dark a.psvk-link { color: var(--psvk-white); }
+
+/* Variant die onderaan een kaart plakt, met rode scheidingslijn */
+#psvk-app a.psvk-link-footer {
+  width: 100%; justify-content: space-between;
+  margin-top: auto; padding-top: 12px;
+  border-top: var(--psvk-rule) solid var(--psvk-red);
+}
+
+
+/* ============================================================
+   9. KAARTEN
+   ============================================================ */
+
+#psvk-app .psvk-card {
+  display: block;
+  background: var(--psvk-white);
+  border: 1px solid var(--psvk-hair);
+  border-radius: var(--psvk-radius);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+#psvk-app .psvk-card-hover:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.12); }
+#psvk-app .psvk-card[hidden] { display: none; }
+
+#psvk-app .psvk-card-media {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  background: linear-gradient(168deg, var(--psvk-red) 0%, var(--psvk-red-dark) 70%, var(--psvk-black) 100%);
+  overflow: hidden;
+}
+#psvk-app .psvk-card-media-square { aspect-ratio: 1 / 1; }
+#psvk-app .psvk-card-media-wide { aspect-ratio: 16 / 9; }
+#psvk-app .psvk-card-media img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+
+#psvk-app .psvk-card-body {
+  position: relative;
+  padding: 16px 18px 20px;
+  display: flex; flex-direction: column; flex: 1;
+}
+#psvk-app .psvk-card-title {
+  font-family: var(--psvk-display);
+  font-size: 25px; line-height: 0.98; text-transform: uppercase;
+}
+#psvk-app .psvk-card-text { font-size: var(--psvk-size-small); color: var(--psvk-grey-mid); margin-top: 8px; }
+#psvk-app .psvk-card-meta {
+  margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid var(--psvk-hair);
+  font-size: var(--psvk-size-meta); letter-spacing: 0.05em; color: var(--psvk-grey-mid);
+}
+
+/* Labels op beeld */
+#psvk-app .psvk-badge {
+  position: absolute; top: 12px; left: 12px;
+  background: var(--psvk-white); color: var(--psvk-red);
+  font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 5px 10px;
+}
+#psvk-app .psvk-strip {
+  position: absolute; left: 0; bottom: 0;
+  background: var(--psvk-black); color: var(--psvk-white);
+  font-size: 11.5px; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 6px 12px;
+}
+/* Groot cijfer dat over de onderrand van het beeld hangt */
+#psvk-app .psvk-overhang {
+  position: absolute; bottom: 100%; right: 14px; margin-bottom: 10px;
+  font-family: var(--psvk-display);
+  font-size: 46px; line-height: 1;
+  color: var(--psvk-white);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Kort oplichten wanneer je ergens naartoe springt */
+#psvk-app .psvk-flash {
+  border-color: var(--psvk-red);
+  animation: psvkPulse 1.3s ease-out 2;
+}
+@keyframes psvkPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(238, 37, 35, 0.75); }
+  70%  { box-shadow: 0 0 0 16px rgba(238, 37, 35, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(238, 37, 35, 0); }
+}
+
+
+/* ============================================================
+   10. TEGELS
+   Vierkante blokjes op een donkere sectie: nummers, datums, iconen.
+   ============================================================ */
+
+#psvk-app .psvk-tiles {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px;
+}
+#psvk-app .psvk-tile {
+  width: 100%; aspect-ratio: 1 / 1;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--psvk-display);
+  font-size: 34px; line-height: 1;
+  color: var(--psvk-white);
+  background: var(--psvk-veil);
+  border: 1px solid var(--psvk-hair-light);
+  border-radius: var(--psvk-radius);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+#psvk-app .psvk-tile:hover { background: var(--psvk-white); color: var(--psvk-black); transform: translateY(-2px); }
+#psvk-app .psvk-tile-accent { border-color: var(--psvk-red); background: rgba(238, 37, 35, 0.55); }
+#psvk-app .psvk-tile.psvk-tile-on { background: var(--psvk-red); color: var(--psvk-white); border-color: var(--psvk-red); }
+
+#psvk-app .psvk-legend {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 18px;
+  font-size: var(--psvk-size-meta); letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+#psvk-app .psvk-legend-dot {
+  width: 13px; height: 13px; display: inline-block;
+  background: rgba(238, 37, 35, 0.55); border: 1px solid var(--psvk-red);
+}
+
+
+/* ============================================================
+   11. TOOLBAR: filters en zoeken
+   ============================================================ */
+
+#psvk-app .psvk-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 30px; padding-bottom: 22px;
+  border-bottom: 1px solid var(--psvk-hair);
+}
+#psvk-app .psvk-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+#psvk-app .psvk-filter {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 18px;
+  font-family: var(--psvk-display);
+  font-size: 17px; letter-spacing: 0.06em; text-transform: uppercase;
+  border: 1px solid var(--psvk-hair);
+  border-radius: var(--psvk-radius);
+  background: var(--psvk-white);
+  color: var(--psvk-ink);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+#psvk-app .psvk-filter span {
+  font-family: var(--psvk-body); font-size: 11.5px;
+  color: var(--psvk-grey-mid); transition: color 0.16s ease;
+}
+#psvk-app .psvk-filter:hover { border-color: var(--psvk-ink); }
+#psvk-app .psvk-filter-accent { border-color: var(--psvk-red); color: var(--psvk-red); }
+#psvk-app .psvk-filter-accent span { color: var(--psvk-red); opacity: 0.7; }
+#psvk-app .psvk-filter.psvk-filter-on {
+  background: var(--psvk-red); color: var(--psvk-white); border-color: var(--psvk-red);
+}
+#psvk-app .psvk-filter.psvk-filter-on span { color: rgba(255, 255, 255, 0.75); }
+
+#psvk-app .psvk-search { position: relative; flex: 0 1 260px; min-width: 200px; }
+#psvk-app .psvk-search input {
+  width: 100%;
+  padding: 11px 40px 11px 14px;
+  font-family: var(--psvk-body); font-size: 14.5px;
+  color: var(--psvk-ink); background: var(--psvk-white);
+  border: 1px solid var(--psvk-hair);
+  border-radius: var(--psvk-radius);
+  -webkit-appearance: none; appearance: none;
+  transition: border-color 0.16s ease;
+}
+#psvk-app .psvk-search input::placeholder { color: var(--psvk-grey-mid); }
+#psvk-app .psvk-search input:focus { border-color: var(--psvk-red); outline: none; }
+#psvk-app .psvk-search-clear {
+  position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; line-height: 1; color: var(--psvk-grey-mid);
+  transition: color 0.16s ease;
+}
+#psvk-app .psvk-search-clear:hover { color: var(--psvk-red); }
+#psvk-app .psvk-search-clear[hidden] { display: none; }
+
+#psvk-app .psvk-empty { margin-top: 24px; color: var(--psvk-grey-mid); }
+
+
+/* ============================================================
+   12. RIJENLIJST
+   Label links, waarde rechts. Voor staf, feiten, programma, prijzen.
+   ============================================================ */
+
+#psvk-app .psvk-rows { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 44px; }
+#psvk-app .psvk-rows-single { grid-template-columns: 1fr; }
+#psvk-app .psvk-rows li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 20px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--psvk-hair);
+}
+#psvk-app .psvk-dark .psvk-rows li { border-bottom-color: var(--psvk-hair-light); }
+#psvk-app .psvk-row-label {
+  font-size: var(--psvk-size-meta); letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--psvk-grey-mid);
+}
+#psvk-app .psvk-row-value {
+  font-family: var(--psvk-display);
+  font-size: 23px; text-transform: uppercase; text-align: right;
+}
+
+
+/* ============================================================
+   13. UITKLAPPER
+   Voor vragen en antwoorden of lange toelichtingen.
+   ============================================================ */
+
+#psvk-app .psvk-accordion { border-top: 1px solid var(--psvk-hair); }
+#psvk-app .psvk-accordion-item { border-bottom: 1px solid var(--psvk-hair); }
+#psvk-app .psvk-accordion-head {
+  width: 100%;
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: 18px 0; text-align: left;
+  font-family: var(--psvk-display);
+  font-size: 21px; text-transform: uppercase;
+}
+#psvk-app .psvk-accordion-icon {
+  flex: none; width: 10px; height: 10px;
+  border-right: 2px solid var(--psvk-red); border-bottom: 2px solid var(--psvk-red);
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform 0.2s ease;
+}
+#psvk-app .psvk-accordion-head[aria-expanded="true"] .psvk-accordion-icon {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+#psvk-app .psvk-accordion-body { padding: 0 0 20px; max-width: 66ch; color: var(--psvk-grey-mid); }
+#psvk-app .psvk-accordion-body[hidden] { display: none; }
+
+
+/* ============================================================
+   14. FOOTER
+   ============================================================ */
+
+#psvk-app .psvk-footer { background: var(--psvk-black); }
+#psvk-app .psvk-footer-note {
+  padding: 26px 0 30px;
+  text-align: center;
+  font-family: var(--psvk-display);
+  font-size: 20px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--psvk-white);
+}
+
+
+/* ============================================================
+   15. STICKY ACTIEBALK
+   ============================================================ */
+
+#psvk-app .psvk-promobar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+  background: var(--psvk-black);
+  border-top: var(--psvk-rule) solid var(--psvk-red);
+  transform: translateY(100%);
+  transition: transform 0.3s ease;
+}
+#psvk-app .psvk-promobar.psvk-promobar-in { transform: translateY(0); }
+
+#psvk-app .psvk-promobar-inner {
+  position: relative;
+  display: flex; align-items: center; gap: 20px;
+  padding-top: 14px; padding-bottom: 14px;
+}
+#psvk-app .psvk-promobar-copy { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+#psvk-app .psvk-promobar-badge {
+  flex: none;
+  display: inline-flex; align-items: center;
+  background: var(--psvk-red); color: var(--psvk-white);
+  font-family: var(--psvk-display);
+  font-size: 17px; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 9px 12px 7px;
+}
+#psvk-app .psvk-promobar-text { font-size: 14.5px; color: rgba(255, 255, 255, 0.82); margin: 0; }
+#psvk-app .psvk-promobar-cta {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 13px 26px;
+  background: var(--psvk-red); color: var(--psvk-white);
+  font-family: var(--psvk-display);
+  font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase;
+  text-decoration: none;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+#psvk-app .psvk-promobar-cta::after {
+  content: ''; width: 8px; height: 8px;
+  border-top: 2px solid currentColor; border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+#psvk-app .psvk-promobar-cta:hover { background: var(--psvk-white); color: var(--psvk-red); }
+#psvk-app .psvk-promobar-close {
+  flex: none;
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px; line-height: 1;
+  color: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+#psvk-app .psvk-promobar-close:hover { color: var(--psvk-white); border-color: var(--psvk-white); }
+
+#psvk-app.psvk-has-promobar .psvk-footer { padding-bottom: 84px; }
+
+
+/* ============================================================
+   16. HULPKLASSEN
+   ============================================================ */
+
+#psvk-app .psvk-visually-hidden {
+  position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+#psvk-app .psvk-skiplink {
+  position: absolute; left: -9999px; top: 0; z-index: 200;
+  background: var(--psvk-red); color: var(--psvk-white); padding: 10px 18px;
+}
+#psvk-app .psvk-skiplink:focus { left: 16px; top: 16px; }
+
+#psvk-app .psvk-rule { border: 0; border-top: var(--psvk-rule) solid var(--psvk-red); width: 64px; margin: 0 0 20px; }
+#psvk-app .psvk-center { text-align: center; }
+#psvk-app .psvk-center .psvk-lead { margin-left: auto; margin-right: auto; }
+#psvk-app .psvk-stack { display: flex; flex-wrap: wrap; gap: 14px; }
+#psvk-app .psvk-stack-tight { gap: 8px; }
+
+
+/* ============================================================
+   17. MOTION
+   ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  #psvk-app .psvk-card-hover:hover,
+  #psvk-app .psvk-tile:hover { transform: none; }
+  #psvk-app .psvk-promobar { transition: none; }
+  #psvk-app .psvk-flash { animation: none; box-shadow: 0 0 0 3px var(--psvk-red); }
+}
+
+
+/* ============================================================
+   18. RESPONSIVE
+   Breekpunten: 1080 / 820 / 720 / 520.
+   ============================================================ */
+
+@media (max-width: 1080px) {
+  #psvk-app .psvk-grid-4 { grid-template-columns: repeat(3, 1fr); }
+  #psvk-app .psvk-grid-3 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 820px) {
+  #psvk-app { --psvk-section: var(--psvk-section-sm); }
+  #psvk-app .psvk-hero-inner { padding: 68px var(--psvk-gutter) 56px; }
+  #psvk-app .psvk-grid-4,
+  #psvk-app .psvk-grid-3,
+  #psvk-app .psvk-grid-2 { grid-template-columns: repeat(2, 1fr); }
+  #psvk-app .psvk-split,
+  #psvk-app .psvk-split-wide { grid-template-columns: 1fr; gap: 32px; }
+  #psvk-app .psvk-rows { grid-template-columns: 1fr; }
+  #psvk-app .psvk-search { flex: 1 1 100%; }
+}
+
+@media (max-width: 720px) {
+  #psvk-app .psvk-promobar-inner {
+    flex-direction: column; align-items: stretch; gap: 14px;
+    padding-top: 16px; padding-bottom: 18px;
+  }
+  #psvk-app .psvk-promobar-close {
+    position: absolute; top: 14px; right: var(--psvk-gutter);
+    width: 30px; height: 30px; font-size: 22px;
+  }
+  #psvk-app .psvk-promobar-copy {
+    flex-direction: column; align-items: flex-start; gap: 10px;
+    padding-right: 42px;
+  }
+  #psvk-app .psvk-promobar-badge { font-size: 16px; padding: 8px 11px 6px; }
+  #psvk-app .psvk-promobar-text { font-size: 13.5px; max-width: 34ch; }
+  #psvk-app .psvk-promobar-cta { justify-content: center; width: 100%; padding: 13px 20px; font-size: 16px; }
+  #psvk-app.psvk-has-promobar .psvk-footer { padding-bottom: 170px; }
+}
+
+@media (max-width: 520px) {
+  #psvk-app .psvk-grid-4,
+  #psvk-app .psvk-grid-3,
+  #psvk-app .psvk-grid-2 { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  #psvk-app .psvk-grid-auto { grid-template-columns: 1fr; }
+
+  #psvk-app .psvk-stats,
+  #psvk-app .psvk-stats-4 { grid-template-columns: 1fr; }
+  #psvk-app .psvk-stats li {
+    flex-direction: row; align-items: baseline; gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  #psvk-app .psvk-stats li:last-child { border-bottom: none; padding-bottom: 26px; }
+  #psvk-app .psvk-stat-num { font-size: 38px; }
+  #psvk-app .psvk-stat-label { font-size: 12px; }
+
+  #psvk-app .psvk-card-title { font-size: 20px; }
+  #psvk-app .psvk-overhang { font-size: 34px; margin-bottom: 8px; }
+  #psvk-app .psvk-tiles { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+  #psvk-app .psvk-tile { font-size: 25px; }
+  #psvk-app .psvk-filter { padding: 9px 14px; font-size: 16px; }
+  #psvk-app .psvk-btn { width: 100%; justify-content: center; }
+  #psvk-app .psvk-logo img { height: 38px; }
+}
+
+
+/* ============================================================
+   PAGINA: KERSTFOTO 2026
+   Zet dit ONDER de PSV Campaign Kit (de Playable loader doet dat zelf).
+   Prefix psvk-kerst- voor wat gelijk is aan de kerstpagina,
+   psvk-kf- voor wat alleen hier staat. Geen nieuwe kleuren.
+   ============================================================ */
+
+/* ---------- Pagina-tokens (gelijk aan de kerstpagina) ---------- */
+#psvk-app {
+  --psvk-kerst-gold: #BB9753;
+  --psvk-bg-light: url('https://psveindhoven.b-cdn.net/kerst26/5518%20Decembermaand%202026%20-%20kerstvakantie%20-%20landingspagina%20-%20achtergrond%20WIT.jpg');
+  --psvk-bg-light-veil: 0;
+  --psvk-bg-dark: url('https://psveindhoven.b-cdn.net/kerst26/5518%20Decembermaand%202026%20-%20kerstvakantie%20-%20landingspagina%20-%20achtergrond%20ZWART.jpg');
+}
+
+
+/* ---------- Gouden knoppen ---------- */
+#psvk-app .psvk-btn-primary,
+#psvk-app .psvk-red .psvk-btn-primary,
+#psvk-app .psvk-hero .psvk-btn-primary {
+  background: var(--psvk-kerst-gold); color: var(--psvk-black); border-color: var(--psvk-kerst-gold);
+}
+#psvk-app .psvk-btn-primary:hover {
+  background: var(--psvk-black); color: var(--psvk-white); border-color: var(--psvk-black);
+}
+#psvk-app .psvk-dark .psvk-btn-primary:hover,
+#psvk-app .psvk-red .psvk-btn-primary:hover,
+#psvk-app .psvk-hero .psvk-btn-primary:hover {
+  background: var(--psvk-white); color: var(--psvk-black); border-color: var(--psvk-white);
+}
+#psvk-app .psvk-btn[disabled] { opacity: 0.5; cursor: wait; }
+
+
+/* ---------- Hero ---------- */
+#psvk-app .psvk-kerst-hero {
+  --psvk-bg-red: url('https://psveindhoven.b-cdn.net/kerst26/psv-kerst-header.jpg');
+  background-position: center 30%;
+}
+/* Iets meer lucht onderin, want er staat geen cijferbalk */
+#psvk-app .psvk-kerst-hero .psvk-hero-inner { padding-bottom: 110px; }
+#psvk-app .psvk-kerst-hero::before {
+  background:
+    linear-gradient(to right,
+      rgba(0, 0, 0, 0.80) 0%,
+      rgba(0, 0, 0, 0.66) 45%,
+      rgba(0, 0, 0, 0.25) 75%,
+      rgba(0, 0, 0, 0) 100%),
+    linear-gradient(to bottom,
+      rgba(0, 0, 0, 0.35) 0%,
+      rgba(0, 0, 0, 0) 35%);
+}
+#psvk-app .psvk-kerst-hero .psvk-hero-title,
+#psvk-app .psvk-kerst-hero .psvk-hero-lead { text-shadow: 0 1px 18px rgba(0, 0, 0, 0.35); }
+#psvk-app .psvk-kerst-hero .psvk-mark { text-shadow: none; }
+
+
+/* ---------- Donkere sectie: zelfde patroon als de ticketing ---------- */
+#psvk-app #psvk-kf-vragen {
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6)),
+    var(--psvk-bg-dark);
+}
+#psvk-app #psvk-kf-vragen .psvk-accordion,
+#psvk-app #psvk-kf-vragen .psvk-accordion-item { border-color: var(--psvk-hair-light); }
+#psvk-app #psvk-kf-vragen .psvk-accordion-body { color: rgba(255, 255, 255, 0.72); }
+
+
+/* ---------- Kaart: wit vlak op het kerstpatroon ---------- */
+#psvk-app .psvk-kf-kaart {
+  background: var(--psvk-white);
+  border: 1px solid var(--psvk-hair);
+  border-radius: var(--psvk-radius);
+  padding: 36px;
+}
+
+
+/* ---------- Formulier ---------- */
+#psvk-app .psvk-kf-veld { margin-top: 28px; }
+#psvk-app .psvk-kf-label {
+  display: block; margin-bottom: 8px;
+  font-family: var(--psvk-display);
+  font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase;
+}
+#psvk-app .psvk-kf-input {
+  width: 100%; max-width: 420px;
+  padding: 14px 16px;
+  font-family: var(--psvk-display);
+  font-size: 30px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--psvk-ink); background: var(--psvk-white);
+  border: 2px solid var(--psvk-ink);
+  border-radius: var(--psvk-radius);
+  -webkit-appearance: none; appearance: none;
+}
+#psvk-app .psvk-kf-input::placeholder { color: rgba(0, 0, 0, 0.25); }
+#psvk-app .psvk-kf-input:focus { border-color: var(--psvk-red); outline: none; }
+#psvk-app .psvk-kf-input[aria-invalid="true"] { border-color: var(--psvk-red); }
+#psvk-app .psvk-kf-hint,
+#psvk-app .psvk-kf-klein { margin-top: 8px; font-size: var(--psvk-size-small); color: var(--psvk-grey-mid); }
+#psvk-app .psvk-kf-klein { margin-top: 20px; max-width: 60ch; }
+#psvk-app .psvk-kf-klein a { text-decoration: underline; }
+
+/* Vinkje: groot genoeg om op een telefoon te raken */
+#psvk-app .psvk-kf-check {
+  display: flex; align-items: flex-start; gap: 12px;
+  margin-top: 22px; max-width: 62ch;
+  cursor: pointer;
+}
+#psvk-app .psvk-kf-check input {
+  flex: none;
+  width: 24px; height: 24px; margin-top: 1px;
+  accent-color: var(--psvk-red);
+  cursor: pointer;
+}
+
+#psvk-app .psvk-kf-fout {
+  margin-top: 18px; padding: 12px 16px;
+  border-left: var(--psvk-rule) solid var(--psvk-red);
+  background: var(--psvk-grey);
+}
+#psvk-app .psvk-kf-fout[hidden] { display: none; }
+
+
+/* ---------- Foto's ---------- */
+/* Onder de sticky header uit blijven bij scrollen naar de foto */
+#psvk-app #psvk-kf-titel { scroll-margin-top: 110px; }
+#psvk-app #psvk-kf-titel:focus { outline: none; }
+
+#psvk-app .psvk-kf-fotos { display: grid; gap: 28px; }
+#psvk-app .psvk-kf-foto { background: var(--psvk-white); border: 1px solid var(--psvk-hair); }
+#psvk-app .psvk-kf-beeld {
+  position: relative;
+  background: linear-gradient(168deg, var(--psvk-red) 0%, var(--psvk-red-dark) 70%, var(--psvk-black) 100%);
+}
+#psvk-app .psvk-kf-beeld img { width: 100%; height: auto; }
+#psvk-app .psvk-kf-laden {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--psvk-white);
+  font-family: var(--psvk-display); font-size: 22px; text-transform: uppercase; letter-spacing: 0.06em;
+}
+#psvk-app .psvk-kf-onder {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px;
+}
+
+#psvk-app .psvk-kf-promo { margin-top: 36px; }
+#psvk-app .psvk-kf-tekst { color: var(--psvk-grey-mid); max-width: 62ch; }
+#psvk-app .psvk-kf-status { margin-top: 12px; min-height: 1.4em; font-size: var(--psvk-size-small); color: var(--psvk-grey-mid); }
+
+#psvk-app .psvk-kf-weg { margin-top: 36px; }
+#psvk-app .psvk-kf-tekstknop {
+  font-size: var(--psvk-size-small);
+  color: var(--psvk-ink);
+  text-decoration: underline;
+}
+#psvk-app .psvk-kf-tekstknop:hover { color: var(--psvk-red); }
+
+
+/* ---------- Bevestigen ---------- */
+#psvk-app .psvk-kf-dialog {
+  width: min(520px, calc(100vw - 32px));
+  margin: auto; padding: 32px;
+  border: 0; border-radius: var(--psvk-radius);
+  background: var(--psvk-white); color: var(--psvk-ink);
+}
+#psvk-app .psvk-kf-dialog:not([open]) { display: none; }
+#psvk-app .psvk-kf-dialog::backdrop { background: rgba(0, 0, 0, 0.75); }
+
+
+/* ---------- Responsive ---------- */
+@media (max-width: 820px) {
+  #psvk-app .psvk-kerst-hero .psvk-hero-inner { padding-bottom: 80px; }
+  #psvk-app .psvk-kerst-hero::before {
+    background: linear-gradient(to bottom,
+      rgba(0, 0, 0, 0.55) 0%,
+      rgba(0, 0, 0, 0.62) 60%,
+      rgba(0, 0, 0, 0.75) 100%);
+  }
+}
+
+@media (max-width: 520px) {
+  #psvk-app .psvk-kf-kaart { padding: 24px 18px; }
+  #psvk-app .psvk-kf-input { max-width: none; font-size: 26px; }
+  #psvk-app .psvk-kf-onder .psvk-btn { width: 100%; justify-content: center; }
+  #psvk-app .psvk-kf-dialog { padding: 24px 18px; }
+}
