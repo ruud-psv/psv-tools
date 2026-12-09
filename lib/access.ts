@@ -70,6 +70,7 @@ const API_PAGES: Record<string, string[]> = {
   "/api/dm-insights": ["/dashboard/dm-performance"],
   "/api/fandesk": ["/dashboard/fandesk"],
   "/api/fans": ["/dashboard/fans"],
+  "/api/fotomoment": ["/dashboard/fotomoment"],
   "/api/groepsfoto": ["/dashboard/groepsfoto"],
   "/api/kennisbank": ["/dashboard/kennisbank"],
   "/api/kleurplaat": ["/dashboard/kleurplaat"],
