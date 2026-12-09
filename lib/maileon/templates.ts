@@ -1,5 +1,8 @@
-import { cdataXml, controleerGegevens, leesId, type Gegevens, type MaileonVraag } from "./concept";
+import { cdataXml, controleerGegevens, leesId, type Gegevens, type MaileonBytes, type MaileonVraag } from "./concept";
 import { MaileonFout, blokken, inhoud } from "./rapport";
+import { inMailBuilderMap } from "./template-naam";
+
+export { MAIL_BUILDER_MAP, inMailBuilderMap, templateKern, zoekTemplate } from "./template-naam";
 
 /**
  * Templates uit de mediatheek van Maileon: de lijst ophalen en een nieuw
@@ -33,6 +36,8 @@ export const EDITOR_NAAM: Record<Editor, string> = {
 };
 
 export interface MaileonTemplate {
+  /** Het ID in de mediatheek (alleen de nieuwe editor), voor het ophalen van de inhoud. */
+  id?: string;
   naam: string;
   /** Het pad zoals Maileon het geeft, met map en naam. Hiermee zet je het template. */
   pad: string;
@@ -63,6 +68,7 @@ export function mapVan(pad: string): string {
 }
 
 interface RuweRij {
+  id?: unknown;
   name?: unknown;
   path?: unknown;
   created?: unknown;
@@ -107,7 +113,9 @@ export function leesTemplates(tekst: string, editor: Editor): MaileonTemplate[] 
     const naam = (typeof rij.name === "string" && rij.name.trim()) || pad.split("/").filter(Boolean).pop() || pad;
     const aangemaakt = isoDatum(rij.created);
     const tags = Array.isArray(rij.tags) ? rij.tags.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
+    const id = typeof rij.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(rij.id) ? rij.id : undefined;
     templates.push({
+      ...(id && { id }),
       naam,
       pad,
       map: mapVan(pad),
@@ -120,22 +128,6 @@ export function leesTemplates(tekst: string, editor: Editor): MaileonTemplate[] 
 }
 
 /* ---------- De map voor PSV Tools ---------- */
-
-/**
- * PSV Tools gebruikt alleen de templates uit deze map in Maileon. De map
- * wordt herkend aan de letters en cijfers, zonder hoofdletters, spaties,
- * streepjes of schuine strepen: "Templates - Mail Builder" en
- * "Templates/Mail Builder" tellen allebei.
- */
-export const MAIL_BUILDER_MAP = "Templates - Mail Builder";
-
-function letters(tekst: string): string {
-  return tekst.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-export function inMailBuilderMap(template: Pick<MaileonTemplate, "map">): boolean {
-  return letters(template.map) === letters(MAIL_BUILDER_MAP);
-}
 
 /**
  * Alleen de templates uit de map voor PSV Tools. Staat daar niets, dan ook
@@ -157,6 +149,12 @@ export interface MaileonTemplatesApi {
   zetTemplate(id: number, template: Pick<MaileonTemplate, "pad" | "editor">): Promise<void>;
   zetOnderwerp(id: number, onderwerp: string): Promise<void>;
   zetPreviewTekst(id: number, tekst: string): Promise<void>;
+  /** De inhoud van een template (nieuwe editor) als zip, met Maileon-markup. */
+  templateZip(templateId: string): Promise<Uint8Array>;
+  /** De inhoud van een mailing (nieuwe editor) vervangen door een zip: `index.html` en `resources/`. */
+  zetInhoud(id: number, zip: Uint8Array): Promise<void>;
+  /** De inhoud van een mailing (nieuwe editor) als zip, met Maileon-markup. */
+  leesInhoud(id: number): Promise<Uint8Array>;
 }
 
 const LIJST_PAD: Record<Editor, string> = {
@@ -166,7 +164,11 @@ const LIJST_PAD: Record<Editor, string> = {
 
 const JSON_ACCEPT = "application/vnd.maileon.api+json, application/json";
 
-export function maileonTemplatesApi(vraag: MaileonVraag): MaileonTemplatesApi {
+export function maileonTemplatesApi(vraag: MaileonVraag, bytes?: MaileonBytes): MaileonTemplatesApi {
+  const haal = (pad: string, params: Record<string, string>) => {
+    if (!bytes) throw new Error("Geen client voor bestanden van Maileon.");
+    return bytes(pad, params);
+  };
   return {
     async lijst(editor) {
       return leesTemplates(await vraag("GET", LIJST_PAD[editor], { accept: JSON_ACCEPT }), editor);
@@ -192,6 +194,19 @@ export function maileonTemplatesApi(vraag: MaileonVraag): MaileonTemplatesApi {
     },
     async zetPreviewTekst(id, tekst) {
       await vraag("POST", `/mailings/${id}/contents/previewtext`, { body: cdataXml("previewtext", tekst) });
+    },
+    async templateZip(templateId) {
+      return haal(`/media/templates/${encodeURIComponent(templateId)}/content`, { removeTemplateLanguageMarkup: "false" });
+    },
+    async zetInhoud(id, zip) {
+      await vraag("PUT", `/mailings/${id}/cms2/contents`, {
+        body: JSON.stringify({ content: Buffer.from(zip).toString("base64") }),
+        type: "application/json; charset=utf-8",
+        accept: "application/json, */*",
+      });
+    },
+    async leesInhoud(id) {
+      return haal(`/mailings/${id}/cms2/contents`, { removeTemplateLanguageMarkup: "false" });
     },
   };
 }

@@ -203,6 +203,9 @@ function nepApi(opties: { cms2?: MaileonTemplate[] | Error; cms1?: MaileonTempla
     },
     async zetOnderwerp(id) { log.push(`zetOnderwerp ${id}`); },
     async zetPreviewTekst(id) { log.push(`zetPreviewTekst ${id}`); },
+    async templateZip() { throw new Error("niet in deze test"); },
+    async zetInhoud() { throw new Error("niet in deze test"); },
+    async leesInhoud() { throw new Error("niet in deze test"); },
   };
   return { api, log };
 }
@@ -276,9 +279,11 @@ test("concept: lukt het template niet, dan een fout met het mailing-ID", async (
 });
 
 test("de templates-client kan niet versturen, inplannen of een doelgroep kiezen", () => {
-  const bron = readFileSync(new URL("./templates.ts", import.meta.url), "utf8");
-  const code = bron.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-  for (const verboden of ["sendnow", "schedule", "targetgroupid", "checks/testsendout"]) {
-    assert.ok(!code.toLowerCase().includes(verboden), `templates.ts noemt ${verboden}`);
+  for (const bestand of ["./templates.ts", "./template-concept.ts", "./template-vullen.ts"]) {
+    const bron = readFileSync(new URL(bestand, import.meta.url), "utf8");
+    const code = bron.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    for (const verboden of ["sendnow", "schedule", "targetgroupid", "checks/testsendout"]) {
+      assert.ok(!code.toLowerCase().includes(verboden), `${bestand} noemt ${verboden}`);
+    }
   }
 });

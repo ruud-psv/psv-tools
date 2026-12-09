@@ -109,6 +109,12 @@ export interface MailOpzet {
   heeftAfsluitRegel: boolean;
   afsluitRegel: string;
   disclaimerTekst?: string;
+  /**
+   * De blokken uit de copy met de titel apart, voor elk template. Een template
+   * uit Maileon gebruikt deze (`lib/maileon/template-vullen.ts`); de Mail
+   * Builder niet.
+   */
+  copyBlokken?: BlokOpzet[];
   // Pre-match (PSV 1 en Vrouwen)
   prematchBlocks?: PrematchBlokOpzet[];
   prematchHeeftCta?: boolean;
@@ -1226,6 +1232,7 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
       heeftAfsluitRegel: Boolean(copy.afsluiting),
       afsluitRegel: copy.afsluiting ?? "",
       ...(footer && { disclaimerTekst: footer }),
+      copyBlokken: copy.blocks,
     };
     opzet = bouwOpzet(keuze.template, basis, copy, velden.ctaLink, heroAlt, letOp, nodig);
   }

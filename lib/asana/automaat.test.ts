@@ -262,3 +262,25 @@ test("automaat: het ontwerp bij de subtaak Vormgeving Compleet wordt de header",
   assert.deepEqual(t.uploads, ["mail-builder/asana/1/81-5312 MAILING 01.jpg"]);
   assert.match(t.reacties.at(-1)!.html, /5312 MAILING 01\.jpg/);
 });
+
+test("automaat: op een template uit Maileon: de naam en wat het template niet kon in de reactie", async () => {
+  const t = opzet([{ taak: taak("1", { ...REAL_MADRID, notes: ZONDER_TUSSENVOEGSEL }), sectie: "s-nieuw" }]);
+  let meegegeven: string | undefined;
+  t.deps.maakConcept = async (invoer, _gid, o) => {
+    meegegeven = o.template;
+    return {
+      mailingId: 4400,
+      nieuw: true,
+      naam: invoer.naam,
+      voorbeeldUrl: "https://tools.psv.nl/share/mail/abc",
+      template: "TEMPLATE - Kaartverkoop",
+      letOp: ["Het template heeft geen knop."],
+    };
+  };
+  const verslag = await draaiRonde(t.deps);
+  assert.deepEqual(verslag.verwerkt.map((v) => v.actie), ["concept"]);
+  assert.equal(meegegeven, "kaartverkoop");
+  const html = t.reacties.at(-1)!.html;
+  assert.match(html, /Template in Maileon: <code>TEMPLATE - Kaartverkoop<\/code>/);
+  assert.match(html, /Let op[\s\S]*Het template heeft geen knop\./);
+});

@@ -296,6 +296,23 @@ export function maileonVraag(config: { apiKey: string }, doeFetch: typeof fetch 
   };
 }
 
+/** Een bestand van Maileon (zoals een zip), als bytes. */
+export type MaileonBytes = (pad: string, params?: Record<string, string>) => Promise<Uint8Array>;
+
+export function maileonBytes(config: { apiKey: string }, doeFetch: typeof fetch = fetch): MaileonBytes {
+  const auth = `Basic ${Buffer.from(config.apiKey).toString("base64")}`;
+  return async (pad, params = {}) => {
+    const url = new URL(`${MAILEON_HOST}${pad}`);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    const res = await doeFetch(url, { headers: { Authorization: auth, Accept: "application/zip, application/octet-stream, */*" }, cache: "no-store" });
+    if (!res.ok) {
+      const tekst = await res.text().catch(() => "");
+      throw new MaileonFout(maileonMelding(tekst) || res.statusText, res.status);
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  };
+}
+
 export function maileonConceptApi(
   config: { apiKey: string },
   doeFetch: typeof fetch = fetch

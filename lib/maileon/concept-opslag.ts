@@ -40,6 +40,8 @@ export interface ConceptRecord {
   bijgewerkt: string;
   /** E-mailadres van wie het concept het laatst zette. */
   door: string;
+  /** `cms2`: op een template uit Maileon, in de nieuwe editor. Zonder: HTML van de Mail Builder. */
+  editor?: "cms2";
 }
 
 export interface VoorbeeldRecord {

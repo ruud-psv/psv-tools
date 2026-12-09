@@ -28,8 +28,16 @@ import { alleBijlagen, briefHash, briefVoorTaak } from "./taak-brief";
 
 export interface AutomaatDeps {
   asana: AsanaApi;
-  /** Concept zetten (één per taak) en de volledige voorbeeldlink teruggeven. */
-  maakConcept(invoer: SchoneInvoer, taakGid: string): Promise<{ mailingId: number; nieuw: boolean; naam: string; voorbeeldUrl: string }>;
+  /**
+   * Concept zetten (één per taak) en de volledige voorbeeldlink teruggeven. Met
+   * de opzet kan het concept op een template uit Maileon komen (`template`),
+   * met eventueel punten over wat het template niet kon (`letOp`).
+   */
+  maakConcept(
+    invoer: SchoneInvoer,
+    taakGid: string,
+    opzet: MailOpzet
+  ): Promise<{ mailingId: number; nieuw: boolean; naam: string; voorbeeldUrl: string; template?: string; letOp?: string[] }>;
   /** De mail uit de opzet: HTML voor Maileon en wat de Mail Builder zou weigeren. */
   maakMail(opzet: MailOpzet): { html: string; problemen: string[] };
   status: TaakStatusOpslag;
@@ -121,22 +129,23 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
       const uitkomst = await briefVoorTaak(asana, taak, { bijlagen, opslag: deps.opslag ?? null });
       const punten: Punt[] = [...uitkomst.punten];
       let invoer: SchoneInvoer | null = null;
+      const opzet = uitkomst.opzet;
 
-      if (uitkomst.opzet) {
-        const mail = deps.maakMail(uitkomst.opzet);
+      if (opzet) {
+        const mail = deps.maakMail(opzet);
         punten.push(...builderPunten(mail.problemen));
         const gecontroleerd = controleerInvoer({
           html: mail.html,
-          naam: uitkomst.opzet.mailNaam,
-          dmid: uitkomst.opzet.dmid,
+          naam: opzet.mailNaam,
+          dmid: opzet.dmid,
           onderwerp: uitkomst.onderwerp,
-          previewTekst: uitkomst.opzet.preheaderTekst,
+          previewTekst: opzet.preheaderTekst,
         });
         if ("fout" in gecontroleerd) punten.push({ soort: "nodig", tekst: gecontroleerd.fout });
         else invoer = gecontroleerd;
       }
 
-      if (!invoer || punten.some((p) => p.soort === "nodig")) {
+      if (!invoer || !opzet || punten.some((p) => p.soort === "nodig")) {
         await asana.plaatsReactie(taak.gid, wachtReactie(punten));
         await verplaats(wachten);
         await bewaar({ status: "wachten" });
@@ -146,7 +155,7 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
 
       let concept: Awaited<ReturnType<AutomaatDeps["maakConcept"]>>;
       try {
-        concept = await deps.maakConcept(invoer, taak.gid);
+        concept = await deps.maakConcept(invoer, taak.gid, opzet);
       } catch (err) {
         if (isStoring(err)) throw err;
         const melding = err instanceof Error ? err.message : String(err);
@@ -156,6 +165,7 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
         continue;
       }
 
+      for (const tekst of concept.letOp ?? []) punten.push({ soort: "let-op", tekst });
       await asana.plaatsReactie(taak.gid, conceptReactie({ ...concept, punten }));
       await verplaats(feedback);
       await bewaar({ status: "concept", mailingId: concept.mailingId });

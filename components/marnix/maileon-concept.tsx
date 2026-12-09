@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { MailOpzet, Punt } from "@/lib/asana/brief";
+import { TEMPLATES, type MailOpzet, type Punt } from "@/lib/asana/brief";
 import { builderPunten, mailUitOpzet } from "@/lib/asana/mail";
 import { MAX_NAAM, NAAM_ADVIES, conceptNaam } from "@/lib/maileon/concept-naam";
+import { zoekTemplate } from "@/lib/maileon/template-naam";
 import type { Editor, MaileonTemplate } from "@/lib/maileon/templates";
 import { generateEmailHTML, type MailBuilderState } from "@/lib/mail-builder/html";
 
@@ -18,8 +19,10 @@ import { generateEmailHTML, type MailBuilderState } from "@/lib/mail-builder/htm
  * delen. De mail komt uit een taak in het Asana-testproject (de content brief
  * wordt omgezet met de generator van de Mail Builder), uit een Download van
  * de Mail Builder, of uit een template in Maileon zelf (dan een nieuw concept
- * op dat template, de inhoud vul je in Maileon). Bij een Asana-taak zet de
- * server daarna een reactie met de link op de taak. Server: `app/api/marnix/*`.
+ * op dat template, de inhoud vul je in Maileon). Staat het template uit de
+ * brief in Maileon, dan is dat het beginpunt en vult de server het met de
+ * brief. Bij een Asana-taak zet de server daarna een reactie met de link op
+ * de taak. Server: `app/api/marnix/*`.
  */
 
 /** De staat die de Mail Builder achter de HTML zet bij Download. */
@@ -32,6 +35,8 @@ interface Bestand {
   template?: string;
   /** Gezet als de mail uit een Asana-taak komt. */
   asanaTaakId?: string;
+  /** Het template uit de brief, zoals in de Mail Builder ("PSV Kaartverkoop"). */
+  briefTemplate?: string;
 }
 
 interface Uitkomst {
@@ -46,6 +51,10 @@ interface Uitkomst {
   asana?: { reactie: boolean; sectie?: string; fout?: string };
   /** Gezet bij een concept op een template uit Maileon. */
   template?: { pad: string; editor: Editor };
+  /** Gezet als een mail uit Asana op het template uit Maileon staat, gevuld met de brief. */
+  maileonTemplate?: string;
+  /** Wat de brief vroeg maar het template niet kon. */
+  letOp?: string[];
 }
 
 interface Bestaand {
@@ -319,6 +328,7 @@ export function MaileonConcept() {
         kb: Math.round(mail.html.length / 1024),
         template: mail.state.template,
         asanaTaakId: taak.gid,
+        briefTemplate: TEMPLATES[opzet.template].label,
       });
       setVoorbeeld(mail.voorbeeld);
       setNaam(opzet.mailNaam);
@@ -455,6 +465,8 @@ export function MaileonConcept() {
   // Een concept op een template is altijd nieuw; een eerder concept voor deze DMID blijft dan staan.
   const bijwerken = !!bestaand && !template;
   const beideEditors = new Set((templates ?? []).map((t) => t.editor)).size > 1;
+  // Het template in Maileon dat het beginpunt wordt voor de mail uit Asana (zelfde keuze als de server).
+  const startTemplate = bestand?.asanaTaakId && bestand.briefTemplate ? zoekTemplate(templates ?? [], bestand.briefTemplate) : undefined;
   const templateMappen = [...new Set((templates ?? []).map((t) => t.map))];
 
   async function kopieer() {
@@ -551,6 +563,21 @@ export function MaileonConcept() {
                   )}
                 </p>
                 <PuntenLijst punten={brief.punten} />
+                {bestand?.briefTemplate && templates !== null && (
+                  <p className="text-sm">
+                    {startTemplate ? (
+                      <>
+                        Template in Maileon: <span className="font-bold">{startTemplate.naam}</span>. Dat is het beginpunt;
+                        PSV Tools vult het met de brief.
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        Geen template voor {bestand.briefTemplate} in de map {templatesMap || "Templates - Mail Builder"} in
+                        Maileon, dus de mail komt uit de Mail Builder.
+                      </span>
+                    )}
+                  </p>
+                )}
                 {builderState && (
                   <Button type="button" size="sm" variant="outline" onClick={downloadVoorBuilder}>
                     <Download />
@@ -670,6 +697,7 @@ export function MaileonConcept() {
             <p className="text-sm text-muted-foreground">
               Zoals de Mail Builder hem toont. Dynamische velden staan hier nog als token; in het voorbeeld van Maileon
               zijn ze ingevuld.
+              {startTemplate && ` In Maileon komt dezelfde tekst in het template ${startTemplate.naam}, dus de opmaak kan verschillen.`}
             </p>
             <iframe
               title="Voorbeeld van de mail"
@@ -794,7 +822,18 @@ export function MaileonConcept() {
                 Mailing {uitkomst.mailingId}: {uitkomst.naam}.
                 {uitkomst.vervangen && " Het vorige concept bestond niet meer in Maileon; dit is een nieuw."}
                 {uitkomst.template && ` Op het template ${uitkomst.template.pad}; vul de inhoud in Maileon in.`}
+                {uitkomst.maileonTemplate && ` Op het template ${uitkomst.maileonTemplate}, gevuld met de brief.`}
               </p>
+              {uitkomst.letOp && uitkomst.letOp.length > 0 && (
+                <div className="text-sm">
+                  <p className="font-bold">Let op</p>
+                  <ul className="list-disc space-y-0.5 pl-5">
+                    {uitkomst.letOp.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {uitkomst.voorbeeldUrl ? (
                 <>
                   <div className="flex flex-col gap-2 sm:flex-row">
@@ -815,7 +854,9 @@ export function MaileonConcept() {
                   <p className="text-xs">
                     {uitkomst.voorbeeldBron === "maileon"
                       ? "Het voorbeeld komt van Maileon zelf, met een algemeen contact (geen persoonsgegevens)."
-                      : "Maileon gaf geen voorbeeld; dit voorbeeld komt uit de export, zonder dynamische velden."}{" "}
+                      : uitkomst.maileonTemplate
+                        ? "Maileon gaf geen voorbeeld; bekijk het concept in Maileon."
+                        : "Maileon gaf geen voorbeeld; dit voorbeeld komt uit de export, zonder dynamische velden."}{" "}
                     De link werkt zonder inloggen{uitkomst.template ? "." : " en blijft hetzelfde bij een nieuwe versie."}
                   </p>
                 </>

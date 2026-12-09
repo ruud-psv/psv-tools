@@ -24,16 +24,20 @@ export function voorbeeldPad(voorbeeldId: string): string {
 /**
  * `opties.sleutel`: waaronder het concept wordt onthouden. Standaard de DMID
  * (of de naam); voor mails uit Asana de taak (`asanaSleutel`).
+ * `opties.editor`: `cms2` voor een concept op een template uit Maileon (zie
+ * `template-concept.ts`). Een eerder concept van de andere soort wordt niet
+ * bijgewerkt: dan komt er een nieuw.
  */
 export async function zetConceptMetVoorbeeld(
   api: MaileonConceptApi,
   invoer: SchoneInvoer,
   door: string,
-  opties: { sleutel?: string } = {}
+  opties: { sleutel?: string; editor?: "cms2" } = {}
 ): Promise<GezetConcept> {
   const sleutel = opties.sleutel ?? conceptSleutel(invoer.dmid, invoer.naam);
   const bestaand = await getConcept(sleutel).catch(() => null);
-  const eerder = invoer.nieuw ? null : bestaand;
+  const zelfdeSoort = bestaand?.editor === opties.editor;
+  const eerder = invoer.nieuw || !zelfdeSoort ? null : bestaand;
 
   const uitkomst = await zetConcept(api, invoer, eerder ? { mailingId: eerder.mailingId, hash: eerder.hash } : undefined);
 
@@ -46,7 +50,12 @@ export async function zetConceptMetVoorbeeld(
     console.warn(`[maileon/concept] geen voorbeeld van Maileon voor ${uitkomst.mailingId}:`, err instanceof Error ? err.message : err);
   }
   const voorbeeldBron = maileonHtml ? "maileon" : "export";
-  const html = maileonHtml ?? voorbeeldUitExport(invoer.html, invoer.onderwerp, invoer.previewTekst);
+  // De HTML van een template uit Maileon is markup, geen mail: dan alleen een verwijzing.
+  const html =
+    maileonHtml ??
+    (opties.editor === "cms2"
+      ? `<!DOCTYPE html><html lang="nl"><body style="font-family:sans-serif;padding:24px;"><p>Maileon gaf geen voorbeeld van deze mail. Bekijk mailing ${uitkomst.mailingId} in Maileon.</p></body></html>`
+      : voorbeeldUitExport(invoer.html, invoer.onderwerp, invoer.previewTekst));
 
   const nu = new Date().toISOString();
   // Dezelfde link voor dezelfde mail, ook bij een nieuw concept: zo blijft een link in Asana werken.
@@ -63,6 +72,7 @@ export async function zetConceptMetVoorbeeld(
       aangemaakt: bestaand && !uitkomst.nieuw ? bestaand.aangemaakt : nu,
       bijgewerkt: nu,
       door,
+      ...(opties.editor && { editor: opties.editor }),
     });
   } catch (err) {
     console.error("[maileon/concept] bewaren mislukt:", err instanceof Error ? err.message : err);

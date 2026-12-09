@@ -321,10 +321,62 @@ twee editors, elk met eigen templates; een mailing hoort bij één editor.
 - **Nog niet getest tegen het echte account.** De aanroepen volgen de
   documentatie van Maileon (support.maileon.com); de eerste keer op de
   pagina laat zien of het PSV-account ze zo accepteert.
-- De inhoud van de brief gaat nog niet in een template uit Maileon. Het plan:
-  de brief kiest het template (`Template: …`), het template is het
-  beginpunt, en PSV Tools vult het aan met de brief volgens de regels
-  hierboven. Daarvoor moeten we eerst zien hoe de templates zijn opgebouwd.
+
+### Een mail uit Asana op het template uit Maileon
+
+De brief kiest het template (`Template: PSV Kaartverkoop`). Staat er in de map
+**Templates - Mail Builder** een template uit de nieuwe editor met dezelfde
+naam (`TEMPLATE - Kaartverkoop`; "TEMPLATE -" en "PSV" vooraan tellen niet,
+`lib/maileon/template-naam.ts`), dan is dat template het beginpunt. PSV Tools
+vult het met de brief, volgens dezelfde regels als de Mail Builder. Is er geen
+template met die naam, dan komt de mail zoals voorheen uit de Mail Builder.
+Dat geldt voor de knop op de pagina en voor de automaat. De pagina noemt na
+**Brief ophalen** welk template het wordt; de reactie in Asana ook.
+
+Nieuwe templates in die map werken vanzelf, als ze dezelfde opzet hebben als
+Kaartverkoop, FANstore en Soccer School.
+
+Werkwijze (`lib/maileon/template-concept.ts`, `lib/maileon/template-vullen.ts`,
+met tests op de drie templates in `lib/maileon/fixtures/`):
+
+1. `GET /media/templates/{id}/content?removeTemplateLanguageMarkup=false`:
+   de inhoud van het template als zip (`index.html` met Maileon-markup en
+   `resources/` met de beelden).
+2. `index.html` vullen. Elk blok is een `<div maileon:block maileon:native="…">`
+   met JSON in base64. PSV Tools herkent:
+   - **Aanhef**: het tekstblok met `contact 'FIRSTNAME'`. Alleen de tekst
+     eromheen verandert; de reservenaam van het template blijft.
+   - **Header**: de laatste afbeelding vóór de aanhef. Beeld, alt-tekst en
+     link komen uit de brief; wat ontbreekt, blijft van het template.
+   - **Inhoud**: de tekst- en knopblokken direct na de aanhef. Die zijn de
+     voorbeelden voor de blokken uit de brief: titel, tekst en knop, op wit of
+     grijs zoals in de brief. De voorbeeldtekst (Lorem ipsum) en "Afsluiting."
+     verdwijnen; de afsluitregel uit de brief komt ervoor in de plaats.
+   - **Footer**: de zin "Je ontvangt deze e-mail omdat…" wordt die uit de
+     brief. Al het andere (logo, socials, contact, afmelden) blijft.
+   Links krijgen UTM en het tracking-token van Maileon (`[[LINK|"…"]]`).
+3. Een mailing in de nieuwe editor aanmaken en de gevulde zip uploaden:
+   `PUT /mailings/{id}/cms2/contents` met JSON `{"content": "<zip in base64>"}`.
+   Het concept blijft zo te bewerken in de editor van Maileon.
+
+Een volgende versie van de brief werkt hetzelfde concept bij (de upload
+vervangt de inhoud). Een concept dat eerder uit de Mail Builder kwam, wordt
+niet omgezet: dan komt er een nieuw concept op het template (`editor` in de
+opslag). Wat de brief vraagt maar het template niet kan (een knop in een
+template zonder knop), wordt een "let op". Een template zonder aanhef of
+tekstblok kan PSV Tools niet vullen; dat geeft een reactie met de fout.
+
+**Nog niet zeker, eerste test in Maileon:**
+
+- De sleutel van de link van een knop (`link`) staat niet in de
+  documentatie van Maileon. Controleer of de knoppen een link hebben.
+- Of Maileon de upload zo accepteert, en of de header (een link naar Bunny)
+  goed wordt getoond.
+- Of Maileon een voorbeeld geeft voor een mailing in de nieuwe editor. Zo
+  niet, dan verwijst de voorbeeldlink naar Maileon.
+- Of `GET /mailings/{id}/cms2/contents` na het uploaden steeds dezelfde
+  `index.html` geeft. Zo niet, dan ziet PSV Tools bij elke nieuwe versie een
+  "aangepast in Maileon" en vraagt het om een nieuw concept.
 
 ## Beelden
 
@@ -452,4 +504,6 @@ bij de eerste keer op het volgende:
 | Van opzet naar mail | `lib/asana/mail.ts` |
 | Taalfouten en huisstijl verbeteren (regels, woordenlijst) | `lib/taal/` (met tests), zie `docs/taalcontrole.md` |
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
+| Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
+| Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |

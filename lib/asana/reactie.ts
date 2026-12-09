@@ -12,6 +12,8 @@ export function conceptReactie(opties: {
   nieuw: boolean;
   voorbeeldUrl: string;
   punten: Punt[];
+  /** Het template in Maileon waarop het concept staat, als het er een is. */
+  template?: string;
 }): string {
   const lijst = (punten: Punt[]) => `<ul>${punten.map((p) => `<li>${escapeAsana(p.tekst)}</li>`).join("")}</ul>`;
   const nodig = opties.punten.filter((p) => p.soort === "nodig");
@@ -22,6 +24,7 @@ export function conceptReactie(opties: {
   const delen = [
     `<strong>🤖 PSV Tools · ${opties.nieuw ? "Concept in Maileon gezet" : "Concept in Maileon bijgewerkt"}</strong>`,
     `Mailing ${opties.mailingId}: <code>${escapeAsana(opties.naam)}</code>`,
+    ...(opties.template ? [`Template in Maileon: <code>${escapeAsana(opties.template)}</code>, gevuld met de brief`] : []),
     `Voorbeeld (werkt zonder inloggen, blijft dezelfde link): <a href="${url}">${url}</a>`,
   ];
   if (nodig.length) delen.push(`\n<strong>Nog nodig</strong>${lijst(nodig)}`);
