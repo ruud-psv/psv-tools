@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { META_MCP_SERVER_NAME, metaToolset, resultaatTekst, vergelijkTools } from "./meta-mcp";
+import { META_MCP_ALLOWED_TOOLS, META_MCP_SERVER_NAME, metaToolset, resultaatTekst, vergelijkTools } from "./meta-mcp";
 import { MetaMcpConfigFout, metaMcpToken } from "./meta-mcp-lijst";
 
 test("metaToolset: alles uit, alleen de allowlist aan", () => {
@@ -14,6 +14,19 @@ test("metaToolset: alles uit, alleen de allowlist aan", () => {
   // Een lege allowlist zet niets aan.
   assert.deepEqual(metaToolset([]).configs, {});
   assert.deepEqual(metaToolset([]).default_config, { enabled: false });
+});
+
+test("allowlist: niets dat live zet, wijzigt, verwijdert of kopieert", () => {
+  for (const verboden of ["ads_activate_entity", "ads_update_entity", "ads_duplicate_entity", "ads_boost_ig_post"]) {
+    assert.ok(!META_MCP_ALLOWED_TOOLS.includes(verboden), verboden);
+  }
+  for (const naam of META_MCP_ALLOWED_TOOLS) {
+    assert.doesNotMatch(naam, /activate|update|delete|duplicate|boost|upload|permission|disconnect/, naam);
+    // Schrijven mag alleen via de drie concept-tools.
+    if (!naam.startsWith("ads_create_")) continue;
+    assert.ok(["ads_create_campaign", "ads_create_ad_set", "ads_create_ad"].includes(naam), naam);
+  }
+  assert.equal(new Set(META_MCP_ALLOWED_TOOLS).size, META_MCP_ALLOWED_TOOLS.length);
 });
 
 test("vergelijkTools: toegestane tools eerst, soort uit de annotaties, onbekende namen apart", () => {

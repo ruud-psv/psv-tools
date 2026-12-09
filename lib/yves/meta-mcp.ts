@@ -27,13 +27,51 @@ export const AD_ACCOUNT_ID = "act_1062594023819316";
 /**
  * De tools die de assistent mag gebruiken. Alles wat hier niet staat, staat
  * uit. Alleen rapportage, het activiteitenlogboek en concepten maken
- * (campagne, advertentieset, advertentie).
+ * (campagne, advertentieset, advertentie), plus de leestools die nodig zijn om
+ * een concept goed in te vullen. De namen komen uit "Tools bij Meta" op
+ * `/yves/paid-ads` (118 tools, december 2026).
  *
- * Nog leeg: de echte namen staan op `/yves/paid-ads` onder "Tools bij Meta".
+ * Bewust uit, onder meer: `ads_activate_entity` (zet live),
+ * `ads_update_entity` (wijzigt bestaande items), `ads_duplicate_entity`,
+ * `ads_boost_ig_post`, nieuwe creatives en uploads, en alles wat catalogi,
+ * pixels, doelgroepen, tests of rechten wijzigt. Zie
+ * `docs/ads-mcp-assistent.md`.
+ *
  * Een naam die Meta niet kent, geeft bij de API alleen een waarschuwing; de
  * pagina toont hem daarom apart, zodat een tikfout opvalt.
  */
-export const META_MCP_ALLOWED_TOOLS: string[] = [];
+export const META_MCP_ALLOWED_TOOLS: string[] = [
+  // Rapportage
+  "ads_get_ad_accounts",
+  "ads_get_ad_entities",
+  "ads_get_field_context",
+  "ads_insights_performance_trend",
+  "ads_insights_anomaly_signal",
+  "ads_insights_performance_vs_peers",
+  "ads_insights_industry_benchmark",
+  "ads_insights_auction_ranking_benchmarks",
+  "ads_insights_advertiser_context",
+  "ads_get_errors",
+  "ads_get_async_result",
+  "ads_get_creatives",
+  "ads_get_ad_preview",
+
+  // Activiteitenlogboek
+  "ads_account_get_activity_logs",
+
+  // Concepten: Meta maakt ze op PAUSED (of als concept in Ads Manager)
+  "ads_create_campaign",
+  "ads_create_ad_set",
+  "ads_create_ad",
+
+  // Opzoeken om een concept in te vullen (alleen lezen)
+  "ads_get_ad_account_pages",
+  "ads_get_ig_accounts",
+  "ads_get_ad_account_custom_audiences",
+  "ads_get_custom_audience",
+  "ads_get_datasets",
+  "ads_get_customconversions",
+];
 
 /** Het `mcp_toolset` voor het verzoek: alles uit, behalve de allowlist. */
 export function metaToolset(allowed: readonly string[] = META_MCP_ALLOWED_TOOLS): Anthropic.Beta.BetaMCPToolset {

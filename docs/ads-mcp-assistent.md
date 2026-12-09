@@ -64,21 +64,54 @@ Het model is de plek **Meta Ads-assistent (test)** in Beheer > Model garden
   hoort bewust niet bij de MCP-servers van de assistent (Beheer >
   MCP-servers): het mag beheren in het advertentieaccount.
 
-## De allowlist vullen
+## Welke tools aan staan
 
-1. Open `/yves/paid-ads`. Onder **Tools bij Meta** staan alle tools die de
-   server nu aanbiedt, met wat Meta erover zegt (leest, schrijft, of niets).
-   Lukt dat, dan neemt Meta het token van de system user aan.
-2. Zet de namen voor rapportage, het activiteitenlogboek en concepten maken in
-   `META_MCP_ALLOWED_TOOLS`. Een naam die Meta niet kent, geeft bij de API
-   alleen een waarschuwing; de pagina toont zo'n naam apart.
+Meta biedt 118 tools (december 2026; de actuele lijst staat op de pagina
+onder **Tools bij Meta**). Aan staan er 23, in `META_MCP_ALLOWED_TOOLS`:
 
-Zolang de lijst leeg is, geeft de chat een melding en roept hij de API niet aan.
+- **Rapportage** (lezen): `ads_get_ad_accounts`, `ads_get_ad_entities`
+  (campagnes, advertentiesets en advertenties met cijfers),
+  `ads_get_field_context`, de zes `ads_insights_*`-tools (trend, afwijkingen,
+  vergelijking met vergelijkbare adverteerders, benchmarks, veiling,
+  context), `ads_get_errors`, `ads_get_async_result`, `ads_get_creatives` en
+  `ads_get_ad_preview` (een voorbeeldlink).
+- **Activiteitenlogboek**: `ads_account_get_activity_logs`.
+- **Concepten maken**: `ads_create_campaign`, `ads_create_ad_set`,
+  `ads_create_ad`. Meta maakt ze op PAUSED, of als concept in Ads Manager.
+  Een advertentie gebruikt een bestaande creative.
+- **Opzoeken voor een concept** (lezen): pagina's, Instagram-accounts,
+  aangepaste doelgroepen, pixels (datasets) en aangepaste conversies.
+
+Bewust uit, onder meer:
+
+- `ads_activate_entity`: zet live en kan geld uitgeven.
+- `ads_update_entity`: wijzigt bestaande campagnes, advertentiesets en
+  advertenties.
+- `ads_duplicate_entity` en `ads_boost_ig_post`.
+- `ads_create_creative` en de uploadtools: nieuwe creatives vallen buiten de
+  eerste test. Zet ze aan als de assistent ook copy en beeld moet klaarzetten.
+- Alles wat catalogi, pixels, doelgroepen, A/B- en lifttests of rechten
+  aanmaakt, wijzigt of verwijdert.
+- Tools die alleen voor de app van Meta zijn (`offer_report`,
+  `ads_get_ad_preview_screenshot`, `ads_log_ui_interaction`), en
+  `ads_library_search` en `ads_get_opportunity_score` (kunnen later, als
+  daar vraag naar is).
+
+Een test in `lib/yves/meta-mcp.test.ts` bewaakt dat er niets op de lijst komt
+dat live zet, wijzigt, verwijdert of kopieert, en dat alleen de drie
+concept-tools schrijven.
+
+Een tool erbij: zet de naam in de lijst. Een naam die Meta niet kent, geeft
+bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 
 ## Testen
 
 - Een leesvraag: "Hoe presteerden de campagnes de afgelopen 7 dagen?"
 - Een concept laten klaarzetten, en in Ads Manager controleren dat het uit staat.
+  Let op: Meta blokkeert voor dit account ook "budget instellen". Weigert Meta
+  daardoor een nieuwe campagne of advertentieset met budget, dan staat dat op
+  de pagina; dan moet die blokkade anders, of zet de assistent concepten
+  zonder budget klaar.
 - Een geblokkeerde actie, zoals een budget aanpassen. Meta moet die weigeren;
   op de pagina staat de aanroep dan als mislukt.
 
@@ -92,7 +125,7 @@ Zolang de lijst leeg is, geeft de chat een melding en roept hij de API niet aan.
 - Nog niet besloten: is de assistent straks voor het paid team, voor de
   marketeers (Kaartverkoop, FANclub, Museum & Tours), of voor allebei? Daarna
   kan hij als tab naast het Paid Ads-overzicht.
-- Later eventueel: `defer_loading` als Meta veel tools heeft.
+- Later eventueel: `defer_loading`, als er veel meer tools aan gaan.
 
 ## Bestanden
 
