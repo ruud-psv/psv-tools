@@ -158,6 +158,8 @@ export function MaileonConcept() {
   const [templates, setTemplates] = useState<MaileonTemplate[] | null>(null);
   const [templatesFout, setTemplatesFout] = useState<string | null>(null);
   const [templatesLetOp, setTemplatesLetOp] = useState<string[]>([]);
+  const [templatesMap, setTemplatesMap] = useState("");
+  const [andereMappen, setAndereMappen] = useState<string[]>([]);
   const [gekozenTemplate, setGekozenTemplate] = useState("");
   const [template, setTemplate] = useState<MaileonTemplate | null>(null);
 
@@ -192,7 +194,7 @@ export function MaileonConcept() {
     void laadTaken();
   }, [laadTaken]);
 
-  // De templates in Maileon, van de nieuwe en de oude editor.
+  // De templates uit de map voor PSV Tools in Maileon, van de nieuwe en de oude editor.
   const laadTemplates = useCallback(async () => {
     try {
       const res = await fetch("/api/marnix/maileon-templates");
@@ -204,6 +206,8 @@ export function MaileonConcept() {
       }
       setTemplatesFout(null);
       setTemplatesLetOp((data.fouten as string[] | undefined) ?? []);
+      setTemplatesMap(typeof data.map === "string" ? data.map : "");
+      setAndereMappen((data.andereMappen as string[] | undefined) ?? []);
       setTemplates((data.templates as MaileonTemplate[] | undefined) ?? []);
     } catch {
       setTemplatesFout("PSV Tools is niet bereikbaar.");
@@ -582,8 +586,9 @@ export function MaileonConcept() {
           <div className="space-y-3 border-t border-border pt-5">
             <Label htmlFor="mc-template">Of: een template uit Maileon</Label>
             <p className="text-sm text-muted-foreground">
-              PSV Tools maakt een nieuw concept op het template, met de naam, het onderwerp en de preview-tekst hieronder.
-              De inhoud vul je daarna in Maileon in.
+              De templates uit de map {templatesMap || "Templates - Mail Builder"} in Maileon. PSV Tools maakt een nieuw
+              concept op het template, met de naam, het onderwerp en de preview-tekst hieronder. De inhoud vul je daarna in
+              Maileon in.
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
               <select
@@ -615,6 +620,12 @@ export function MaileonConcept() {
               </Button>
             </div>
             {templatesFout && <div className="alert alert--error mb-0">{templatesFout}</div>}
+            {templates?.length === 0 && andereMappen.length > 0 && (
+              <div className="alert alert--warning mb-0">
+                Geen templates in de map {templatesMap || "Templates - Mail Builder"}. Wel gevonden in Maileon:{" "}
+                {andereMappen.join(", ")}.
+              </div>
+            )}
             {templatesLetOp.length > 0 && (
               <div className="alert alert--warning mb-0">
                 <ul className="list-disc space-y-0.5 pl-5">

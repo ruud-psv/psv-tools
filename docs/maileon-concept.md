@@ -40,8 +40,9 @@ De mail komt uit Asana, uit de Mail Builder, of uit een template in Maileon.
 **Uit een template in Maileon:**
 
 1. Kies onder **Of: een template uit Maileon** een template en klik op
-   **Template kiezen**. De lijst komt uit de mediatheek van Maileon, van de
-   nieuwe en de oude editor, per map.
+   **Template kiezen**. De lijst komt uit de map **Templates - Mail Builder**
+   in de mediatheek van Maileon (nu: TEMPLATE - Kaartverkoop, FANstore en
+   Soccer School).
 2. Vul mailnaam, DMID, onderwerp en preview-tekst in.
 3. Klik op **Als concept in Maileon zetten**. Er komt altijd een **nieuw**
    concept op dat template; de inhoud vul je daarna in Maileon in. Geeft
@@ -298,6 +299,9 @@ twee editors, elk met eigen templates; een mailing hoort bij één editor.
 | Nieuw concept | `POST /mailings?name=…&subject=…&type=regular&editorVersion=2` | idem met `editorVersion=1` |
 | Template zetten | `PUT /mailings/{id}/cms2/contents?templatePath=default folder/Naam` (pad zonder eerste `/`) | `PUT /mailings/{id}/template`, body `<templateid>Map/Naam</templateid>` |
 
+- Alleen de map **Templates - Mail Builder** (`MAIL_BUILDER_MAP`), herkend
+  aan de letters: hoofdletters, spaties, streepjes en schuine strepen tellen
+  niet. Staat daar niets, dan noemt de pagina de mappen die er wel zijn.
 - Lukt de lijst van één editor niet (bijvoorbeeld omdat het account die
   editor niet heeft), dan toont de pagina de andere met een melding.
 - Een template zetten zet de inhoud terug naar het template. Daarom zet PSV
@@ -310,8 +314,10 @@ twee editors, elk met eigen templates; een mailing hoort bij één editor.
 - **Nog niet getest tegen het echte account.** De aanroepen volgen de
   documentatie van Maileon (support.maileon.com); de eerste keer op de
   pagina laat zien of het PSV-account ze zo accepteert.
-- De inhoud van de brief gaat nog niet in een template uit Maileon: daarvoor
-  moeten we eerst zien hoe de templates zijn opgebouwd.
+- De inhoud van de brief gaat nog niet in een template uit Maileon. Het plan:
+  de brief kiest het template (`Template: …`), het template is het
+  beginpunt, en PSV Tools vult het aan met de brief volgens de regels
+  hierboven. Daarvoor moeten we eerst zien hoe de templates zijn opgebouwd.
 
 ## Beelden
 

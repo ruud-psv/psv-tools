@@ -119,6 +119,35 @@ export function leesTemplates(tekst: string, editor: Editor): MaileonTemplate[] 
   return templates.sort((a, b) => a.map.localeCompare(b.map, "nl") || a.naam.localeCompare(b.naam, "nl"));
 }
 
+/* ---------- De map voor PSV Tools ---------- */
+
+/**
+ * PSV Tools gebruikt alleen de templates uit deze map in Maileon. De map
+ * wordt herkend aan de letters en cijfers, zonder hoofdletters, spaties,
+ * streepjes of schuine strepen: "Templates - Mail Builder" en
+ * "Templates/Mail Builder" tellen allebei.
+ */
+export const MAIL_BUILDER_MAP = "Templates - Mail Builder";
+
+function letters(tekst: string): string {
+  return tekst.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export function inMailBuilderMap(template: Pick<MaileonTemplate, "map">): boolean {
+  return letters(template.map) === letters(MAIL_BUILDER_MAP);
+}
+
+/**
+ * Alleen de templates uit de map voor PSV Tools. Staat daar niets, dan ook
+ * de mappen die er wel zijn, zodat de pagina kan laten zien waar het misgaat.
+ */
+export function mailBuilderTemplates(templates: MaileonTemplate[]): { templates: MaileonTemplate[]; andereMappen: string[] } {
+  const inMap = templates.filter(inMailBuilderMap);
+  if (inMap.length > 0) return { templates: inMap, andereMappen: [] };
+  const mappen = [...new Set(templates.map((t) => t.map || "(zonder map)"))].sort((a, b) => a.localeCompare(b, "nl"));
+  return { templates: [], andereMappen: mappen };
+}
+
 /* ---------- De client ---------- */
 
 export interface MaileonTemplatesApi {

@@ -8,7 +8,9 @@ import {
   TemplateFout,
   alleTemplates,
   controleerTemplateInvoer,
+  inMailBuilderMap,
   leesTemplates,
+  mailBuilderTemplates,
   mapVan,
   maileonTemplatesApi,
   zetTemplateConcept,
@@ -84,6 +86,30 @@ test("map: alles vóór de naam", () => {
   assert.equal(mapVan("/default folder/Naam"), "default folder");
   assert.equal(mapVan("Map/Sub/Naam"), "Map/Sub");
   assert.equal(mapVan("Naam"), "");
+});
+
+/* ---------- De map voor PSV Tools ---------- */
+
+function tpl(pad: string): MaileonTemplate {
+  return { naam: pad.split("/").filter(Boolean).pop() ?? pad, pad, map: mapVan(pad), editor: "cms2" };
+}
+
+test("map: Templates - Mail Builder, ongevoelig voor hoofdletters, spaties en streepjes", () => {
+  assert.ok(inMailBuilderMap(tpl("/Templates - Mail Builder/TEMPLATE - Kaartverkoop")));
+  assert.ok(inMailBuilderMap(tpl("/templates - mail builder/TEMPLATE - FANstore")));
+  assert.ok(inMailBuilderMap(tpl("Templates/Mail Builder/TEMPLATE - Soccer School")));
+  assert.ok(!inMailBuilderMap(tpl("/default folder/TEMPLATE - Kaartverkoop")));
+  assert.ok(!inMailBuilderMap(tpl("/Templates - Mail Builder oud/Iets")));
+  assert.ok(!inMailBuilderMap(tpl("TEMPLATE - Kaartverkoop")));
+});
+
+test("map: alleen de templates uit de map; staat daar niets, dan de mappen die er wel zijn", () => {
+  const kaart = tpl("/Templates - Mail Builder/TEMPLATE - Kaartverkoop");
+  const ander = tpl("/default folder/Oud");
+  const los = tpl("Los");
+  assert.deepEqual(mailBuilderTemplates([ander, kaart, los]), { templates: [kaart], andereMappen: [] });
+  assert.deepEqual(mailBuilderTemplates([los, ander]), { templates: [], andereMappen: ["(zonder map)", "default folder"] });
+  assert.deepEqual(mailBuilderTemplates([]), { templates: [], andereMappen: [] });
 });
 
 /* ---------- De client ---------- */

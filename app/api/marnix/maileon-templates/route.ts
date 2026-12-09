@@ -4,12 +4,21 @@ import { maileonConceptApi, maileonVraag } from "@/lib/maileon/concept";
 import { CONCEPT_ACCOUNT, nieuwVoorbeeldId, saveMailingVoorbeeld, saveVoorbeeld } from "@/lib/maileon/concept-opslag";
 import { voorbeeldPad } from "@/lib/maileon/concept-zetten";
 import { MaileonConfigError, MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
-import { TemplateFout, alleTemplates, controleerTemplateInvoer, maileonTemplatesApi, zetTemplateConcept } from "@/lib/maileon/templates";
+import {
+  MAIL_BUILDER_MAP,
+  TemplateFout,
+  alleTemplates,
+  controleerTemplateInvoer,
+  mailBuilderTemplates,
+  maileonTemplatesApi,
+  zetTemplateConcept,
+} from "@/lib/maileon/templates";
 import { alleenAdmins } from "@/lib/marnix/toegang";
 
 /**
  * Templates uit Maileon voor de testpagina `/marnix/maileon-concept`.
- * GET: de templates van beide editors. POST: een nieuw concept op een
+ * GET: de templates uit de map "Templates - Mail Builder", van beide
+ * editors (staat daar niets, dan ook de mappen die er wel zijn). POST: een nieuw concept op een
  * template, met naam, onderwerp en preview-tekst, en een voorbeeldlink als
  * Maileon een voorbeeld geeft. Met `MAILEON_API_KEY`, het PSV-account.
  * Versturen, inplannen en de doelgroep blijven in Maileon; zie
@@ -45,7 +54,8 @@ export async function GET(req: NextRequest) {
   const cfg = config();
   if (cfg instanceof NextResponse) return cfg;
   try {
-    return NextResponse.json(await alleTemplates(maileonTemplatesApi(maileonVraag(cfg))));
+    const { templates, fouten } = await alleTemplates(maileonTemplatesApi(maileonVraag(cfg)));
+    return NextResponse.json({ ...mailBuilderTemplates(templates), map: MAIL_BUILDER_MAP, fouten });
   } catch (err) {
     return maileonFout(err);
   }
