@@ -1,12 +1,25 @@
 # Paid Ads-assistent via de MCP-server van Meta (test)
 
-Testpagina op `/yves/paid-ads`: een chat over advertentieaccount **PSV**
-(`act_1062594023819316`). De assistent kan rapporteren, **aanbevelingen**
-geven voor advertentiesets die langer dan 10 dagen lopen, en **concepten**
-klaarzetten en aanpassen (campagnes, advertentiesets en advertenties die uit
-staan). Hij zet niets live en past niets aan wat loopt: aanbevelingen voer je
-zelf uit in Ads Manager. Status, budget, doelgroep en creative wijzigen
-blokkeert Meta.
+Testpagina op `/yves/paid-ads` voor advertentieaccount **PSV**
+(`act_1062594023819316`), met vijf tabbladen:
+
+- **Assistent**: een chat die rapporteert, aanbevelingen geeft en
+  **concepten** klaarzet (campagnes, advertentiesets en advertenties die uit
+  staan). Een wijziging aan iets wat al bestaat zet hij klaar als
+  **voorstel**: een kaartje met Doorvoeren en Afwijzen. Zelf wijzigt hij
+  niets; daar heeft hij geen tool voor.
+- **Aanbevelingen**: de voorstellen uit de chat, en een analyse van de
+  advertentiesets die langer dan 10 dagen lopen. Per stuk beslis je zelf:
+  doorvoeren, zelf gedaan of afwijzen.
+- **Advies opdrachtgever**: uit dezelfde analyse, per campagne adviezen voor
+  de collega die de campagne aanvroeg (nieuwe creatives, budget, extra copy),
+  met een kopieerknop.
+- **Logboek**: alles wat via de pagina is aangemaakt of aangepast.
+- **Tools bij Meta**: de tools die Meta aanbiedt, naast de allowlist.
+
+Een bestaand item wijzigen kan alleen met **Doorvoeren** bij een
+aanbeveling of voorstel: een admin keurt elke wijziging goed, en PSV Tools
+voert precies die wijziging uit.
 
 De pagina staat bewust niet in het menu. Alles onder `/yves` (en `/api/yves`)
 is alleen voor admins: zie `TEST_HREFS` en `TEST_APIS` in `lib/access.ts`. De
@@ -45,37 +58,159 @@ Het model is de plek **Meta Ads-assistent (test)** in Beheer > Model garden
 De afspraken staan in de instructie van de route (`INSTRUCTIES` in
 `app/api/yves/paid-ads/route.ts`):
 
-- **Een concept** staat uit (status PAUSED, of DRAFT in Ads Manager) en heeft
-  nooit gelopen: geen uitgaven en geen vertoningen over de hele looptijd.
-  Alleen zo'n item past de assistent aan met `ads_update_entity`, en alleen
-  als de gebruiker erom vraagt. Hij controleert dat eerst met
-  `ads_get_ad_entities`. Is het geen concept, of is het niet vast te stellen,
-  dan wijzigt hij niets en zegt hij wat je zelf in Ads Manager kunt doen.
+- **Concepten**: de assistent zet campagnes, advertentiesets en advertenties
+  klaar die uit staan.
+- **Voorstellen**: een bestaand item (ook een concept) wijzigt hij niet:
+  `ads_update_entity` staat niet op zijn allowlist. Vraagt iemand om een
+  wijziging, of zegt hij ja op een aanbeveling, dan leest de assistent het
+  item en roept hij de eigen tool `wijziging_voorstellen` aan. Die wijzigt
+  niets: PSV Tools controleert het voorstel (`maakVoorstel` en
+  `controleerToolArgumenten` in `lib/yves/analyse.ts`, dezelfde grenzen als
+  Doorvoeren), bewaart het, en toont het als kaartje onder het antwoord.
+  Valt het buiten de grenzen, dan krijgt het model de reden terug en zegt
+  het dat je het zelf in Ads Manager doet. Het invoerschema van
+  `ads_update_entity` haalt de route bij Meta op (een uur bewaard); is Meta
+  even niet bereikbaar, dan werkt de chat zonder voorstellen.
+  Voorstellen staan ook op het tabblad Aanbevelingen, onder "Voorstellen uit
+  de chat", zodat je ze niet kwijtraakt als je de chat sluit.
 - **Aanbevelingen** gaan over advertentiesets die nu lopen en langer dan
   `LEERFASE_DAGEN` (10) dagen online staan, de leerfase uit de afgesproken
   aanpak (`lib/paid-ads/methode.ts`). Per advertentieset: wat hij ziet, wat
   hij aanraadt en waarom, getoetst aan die aanpak (`METHODE_TEKST`, net als
   de vraagfunctie van het Paid Ads-dashboard). Hij voert ze niet zelf uit.
 
-Dit is een afspraak met het model, geen harde blokkade: met
-`ads_update_entity` aan kan hij technisch ook iets wijzigen wat loopt, voor
-zover Meta dat niet blokkeert (zoals naam, planning of biedstrategie). Een
-harde blokkade kan in de code: `ads_update_entity` uit de MCP-connector
-halen en vervangen door een eigen tool die eerst bij Meta controleert of het
-item een concept is, en pas dan de wijziging doorgeeft.
+Dat de chat niets wijzigt is een harde grens, geen afspraak met het model: hij
+heeft de tool er niet voor. Alleen de knop Doorvoeren wijzigt iets.
+
+## Analyse: aanbevelingen en advies voor de opdrachtgever
+
+Op het tabblad **Aanbevelingen** (of **Advies opdrachtgever**) start je een
+analyse, eventueel alleen voor campagnes met een bepaalde tekst in de naam.
+De route `app/api/yves/paid-ads/analyse/route.ts` werkt in drie stappen:
+
+1. **De cijfers, zoals het Paid Ads-dashboard** (`lib/yves/advertentiesets-ophalen.ts`).
+   Met dezelfde koppeling (`META_ADS_ACCESS_TOKEN`, de functies
+   `fetchMetaKern`, `fetchMetaAdSetInstellingen` en `fetchMetaAdSetTotaal` in
+   `lib/paid-ads/connectors/meta.ts`) en dezelfde definities (`derive`). Per
+   advertentieset die aan staat en langer dan `LEERFASE_DAGEN` (10) dagen
+   loopt:
+   - de instellingen: budget en waar het staat (advertentieset of campagne),
+     biedstrategie, optimalisatie, dagen online, totaal besteed;
+   - de cijfers over de laatste 10 volledige dagen (tot en met gisteren) en
+     de 10 dagen daarvoor: besteding, resultaten, CPA, CTR, frequentie, CPM,
+     ROAS;
+   - het CPA-doel van de exploitatie, zoals collega's het in het dashboard
+     instellen (`lib/paid-ads/doelen-store.ts`), en hoeveel de CPA erboven of
+     eronder zit;
+   - de advertenties die aan staan (maximaal 6, grootste besteding eerst).
+
+   De regels staan in `lib/yves/advertentiesets.ts` (met tests). Leest Paid
+   Ads een ander account dan de assistent, dan stopt de analyse met een
+   melding. Is er niets te beoordelen, dan ook, zonder model.
+2. **Het model** (plek **Meta Ads-analyse (test)** in de Model garden,
+   standaard Claude Opus 5.5, effort medium) krijgt die tabel en schrijft een
+   analyse. Het haalt de cijfers niet opnieuw op; de **leestools** van Meta
+   (`META_MCP_LEES_TOOLS`) gebruikt het alleen voor wat niet in de tabel
+   staat. Het kan in deze stap niets wijzigen. Het toetst aan de afgesproken
+   aanpak (`METHODE_TEKST`). Daarvoor haalt de route ook het invoerschema van
+   `ads_update_entity` bij Meta op, zodat het model voor een wijziging de
+   exacte argumenten kan geven.
+3. **Omzetten naar JSON**: een tweede aanroep zonder tools
+   (`ANALYSE_SCHEMA` in `lib/yves/analyse.ts`). `leesAnalyse` controleert het
+   resultaat.
+
+De analyse wordt bewaard; je ziet steeds de laatste.
+
+**Aanbevelingen** zijn voor het paid-team, per advertentieset. Een aanbeveling
+is "Doorvoeren kan" als hij met `ads_update_entity` kan en binnen de grenzen
+van de knop valt. Anders is hij "Zelf in Ads Manager". De harde grens staat
+in `leesToolArgumenten` (`lib/yves/analyse.ts`, met tests):
+
+- een numeriek `entity_id`;
+- status alleen naar `PAUSED`, en nergens de waarde `ACTIVE`: de knop zet
+  nooit iets aan, en archiveert of verwijdert niets;
+- niets over doelgroep (`targeting`, `audience`), creative, publiceren of
+  activeren.
+
+Budget mag (in centen: Meta rekent in de kleinste eenheid van de valuta), net
+als bijvoorbeeld naam, planning of biedstrategie. Het model krijgt dezelfde
+grenzen in woorden (`DOORVOER_GRENZEN` in `lib/yves/meta-mcp.ts`).
+
+Per aanbeveling beslis je zelf:
+
+- **Doorvoeren**: je ziet precies wat er naar Meta gaat (ook in het
+  bevestigingsvenster) en bevestigt. Daarna
+  roept PSV Tools zelf `ads_update_entity` aan met die argumenten
+  (`app/api/yves/paid-ads/aanbevelingen/route.ts`), zonder model ertussen.
+  Weigert Meta, dan staat de aanbeveling op "Mislukt" met de melding van
+  Meta, en kun je het opnieuw proberen of het zelf doen.
+- **Zelf gedaan**: je hebt het zelf in Ads Manager aangepast.
+- **Afwijzen**: niet doen.
+
+Bij elk besluit staan wie en wanneer.
+
+**Advies voor de opdrachtgever** gaat per campagne over wat de opdrachtgever
+moet beslissen of aanleveren: nieuwe creatives (bij advertentiemoeheid),
+meer of minder budget, extra copy (met voorstellen), doelgroep of planning.
+In gewone taal, zonder interne ID's. **Kopieer voor opdrachtgever** zet de
+tekst klaar om in een mail of Asana-taak te plakken (`adviesTekst`).
+
+## Logboek
+
+Elke wijziging via de pagina komt in het logboek (`lib/yves/logboek.ts`,
+opslag in `lib/yves/opslag.ts`):
+
+- uit de chat: concepten aanmaken (`ads_create_*`);
+- doorgevoerde voorstellen uit de chat en aanbevelingen uit de analyse.
+
+Per regel: wanneer, wie, via de chat of een aanbeveling, wat, de invoer voor
+Meta, en wat Meta teruggaf. Ook wat mislukte. Wijzigingen die mensen in Ads
+Manager zelf doen staan er niet in; die vraag je in de chat op ("Wat is er
+deze week gewijzigd?"), via het activiteitenlogboek van Meta.
+
+Opslag in Vercel Blob (privé): `yves-paid-ads/analyse.json` (de laatste
+analyse met de besluiten), `yves-paid-ads/voorstellen/<id>.json` (één bestand
+per voorstel uit de chat, met het besluit) en
+`yves-paid-ads/logboek/<tijd>-<id>.json` (één bestand per wijziging, zodat
+twee wijzigingen tegelijk elkaar niet overschrijven).
 
 ## Twee beveiligingslagen
 
-1. **Meta** (Business Suite > Integraties > Ads MCP-server). Voor account PSV
-   staan 3 van de 7 acties aan: campagnes, advertentiesets en advertenties
-   maken; nieuwe items starten uit. Geblokkeerd: status bewerken, budget
-   bewerken of instellen, doelgroep bewerken, creative bewerken. Meta dwingt
-   dit zelf af, ook als de code iets anders probeert. Lezen kan altijd. De
-   andere advertentieaccounts zijn niet aan de system user toegewezen.
+1. **Meta** (Business Suite > Integraties > Ads MCP-server). Per account staat
+   wat de MCP-server mag; Meta dwingt dat zelf af, ook als de code iets anders
+   probeert. Lezen kan altijd. De andere advertentieaccounts zijn niet aan de
+   system user toegewezen. Zie hieronder wat er voor account PSV aan moet.
 2. **Allowlist** in `lib/yves/meta-mcp.ts` (`META_MCP_ALLOWED_TOOLS`). Het
    verzoek zet alle tools uit (`default_config: { enabled: false }`) en alleen
-   die op de lijst aan: rapportage, het activiteitenlogboek, en concepten
-   maken en aanpassen.
+   die op de lijst aan: rapportage, het activiteitenlogboek en concepten
+   maken. Wijzigen kan het model niet.
+3. **De knop Doorvoeren**: de enige weg om een bestaand item te wijzigen, bij
+   een aanbeveling of een voorstel uit de chat. Een admin keurt elke
+   wijziging goed, en `controleerToolArgumenten` bewaakt de grenzen (nooit
+   aanzetten, geen doelgroep of creative).
+
+## Wat er in Meta aan staat
+
+Voor account PSV (Business Suite > Integraties > Ads MCP-server), sinds
+9 december 2026 5 van de 7 acties:
+
+- **Aan**: campagnes maken, advertentiesets maken, advertenties maken (nieuwe
+  items starten uit), **status bewerken** (zodat een aanbeveling om te
+  pauzeren kan worden doorgevoerd) en **budget bewerken of instellen** (voor
+  budgetwijzigingen, en voor concepten met een budget).
+- **Uit**: doelgroep bewerken en creative bewerken.
+
+Status en budget staan aan voor het token, niet per knop. Dat alleen
+"Doorvoeren" ze gebruikt, regelt PSV Tools: het model heeft geen tool om iets
+te wijzigen, en `controleerToolArgumenten` laat status alleen naar `PAUSED`
+gaan. Zet je in Meta later iets aan of uit, kijk dan of `DOORVOER_GRENZEN` en
+`controleerToolArgumenten` nog kloppen.
+- Kijk ook of daar een instelling voor concepten ("draft publishing") is. Volgens
+  de toolbeschrijvingen van Meta zet Meta wijzigingen dan als concept in Ads
+  Manager klaar, en gaat er niets live tot iemand het publiceert (in Ads
+  Manager, of met `ads_activate_entity`, dat bij PSV Tools uit staat). Dat
+  geldt alleen voor accounts die daarvoor in aanmerking komen. Dit is nog
+  niet gecontroleerd.
 
 ## Wat er bij Meta is ingericht
 
@@ -94,7 +229,8 @@ item een concept is, en pas dan de wijziging doorgeeft.
 ## Welke tools aan staan
 
 Meta biedt 118 tools (december 2026; de actuele lijst staat op de pagina
-onder **Tools bij Meta**). Aan staan er 24, in `META_MCP_ALLOWED_TOOLS`:
+onder **Tools bij Meta**). Voor het model staan er 23 aan, in
+`META_MCP_ALLOWED_TOOLS`:
 
 - **Rapportage** (lezen): `ads_get_ad_accounts`, `ads_get_ad_entities`
   (campagnes, advertentiesets en advertenties met cijfers),
@@ -106,15 +242,14 @@ onder **Tools bij Meta**). Aan staan er 24, in `META_MCP_ALLOWED_TOOLS`:
 - **Concepten maken**: `ads_create_campaign`, `ads_create_ad_set`,
   `ads_create_ad`. Meta maakt ze op PAUSED, of als concept in Ads Manager.
   Een advertentie gebruikt een bestaande creative.
-- **Concepten aanpassen**: `ads_update_entity`, volgens de instructie alleen
-  bij concepten (zie hierboven). Meta blokkeert voor dit account status,
-  budget, doelgroep en creative. Elke aanroep staat met e-mailadres en invoer
-  in de logs.
 - **Opzoeken voor een concept** (lezen): pagina's, Instagram-accounts,
   aangepaste doelgroepen, pixels (datasets) en aangepaste conversies.
 
 Bewust uit, onder meer:
 
+- `ads_update_entity`: het model wijzigt niets. Alleen de knop Doorvoeren
+  roept deze tool aan, zonder model ertussen (`voerDoor` in
+  `lib/yves/meta-mcp-lijst.ts`).
 - `ads_activate_entity`: zet live en kan geld uitgeven.
 - `ads_duplicate_entity` en `ads_boost_ig_post`.
 - `ads_create_creative` en de uploadtools: nieuwe creatives vallen buiten de
@@ -127,36 +262,43 @@ Bewust uit, onder meer:
   daar vraag naar is).
 
 Een test in `lib/yves/meta-mcp.test.ts` bewaakt dat er niets op de lijst komt
-dat live zet, verwijdert of kopieert, dat `ads_update_entity` de enige
-wijzigtool is, en dat verder alleen de drie concept-tools schrijven.
+dat live zet, wijzigt, verwijdert of kopieert, en dat alleen de drie
+concept-tools schrijven.
 
 Een tool erbij: zet de naam in de lijst. Een naam die Meta niet kent, geeft
 bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 
 ## Testen
 
+- Een analyse maken op **Aanbevelingen**. Controleer dat er alleen
+  advertentiesets van meer dan 10 dagen in staan, en dat er niets is
+  gewijzigd (het logboek blijft leeg).
+- Een aanbeveling met "Doorvoeren kan" doorvoeren, en in Ads Manager en het
+  logboek kijken of het klopt.
+- Een advies kopiëren op **Advies opdrachtgever** en in een mail plakken.
 - Een leesvraag: "Hoe presteerden de campagnes de afgelopen 7 dagen?"
 - Aanbevelingen: "Welke advertentiesets die langer dan 10 dagen lopen kunnen
   beter, en wat raad je aan?" Controleer dat er alleen advertentiesets van
   meer dan 10 dagen in staan, en dat de assistent niets heeft gewijzigd (het
   activiteitenlogboek).
-- Vraag iets aan te passen aan een advertentieset die loopt. De assistent hoort
-  dat te weigeren en te zeggen wat je zelf kunt doen.
-- Een concept laten klaarzetten, en in Ads Manager controleren dat het uit staat.
-  Let op: Meta blokkeert voor dit account ook "budget instellen". Weigert Meta
-  daardoor een nieuwe campagne of advertentieset met budget, dan staat dat op
-  de pagina; dan moet die blokkade anders, of zet de assistent concepten
-  zonder budget klaar.
-- Een geblokkeerde actie, zoals een budget aanpassen. Meta moet die weigeren;
-  op de pagina staat de aanroep dan als mislukt.
+- Vraag in de chat iets aan te passen, bijvoorbeeld een dagbudget of een
+  naam. Er hoort een kaartje met Doorvoeren te komen, en er hoort nog niets
+  gewijzigd te zijn. Vraag ook iets wat niet mag (iets aanzetten, een
+  doelgroep wijzigen): dan hoort er geen kaartje te komen.
+- Een concept laten klaarzetten, en in Ads Manager controleren dat het uit
+  staat.
+- De hele weg zonder iets te raken wat loopt: laat een concept klaarzetten,
+  vraag in de chat om het budget van dat concept aan te passen, voer het
+  voorstel door, en kijk in Ads Manager en het logboek of het klopt. Daarna
+  pas een voorstel of aanbeveling voor iets wat loopt.
+- Iets wat niet mag, zoals een doelgroep of creative wijzigen: daar hoort
+  geen kaartje voor te komen. Meta weigert het ook zelf.
 
 ## Open punten
 
-- Meta beschrijft alleen user access tokens. Of het token van een system user
-  (rol Employee) werkt, blijkt uit **Tools bij Meta**. Werkt het niet, zet de
-  app-rol van `psv-ads-mcp` dan op "App ontwikkelen", of gebruik een user
-  token. (Het token van Paid Ads, `META_ADS_ACCESS_TOKEN`, gaf eerder een 401;
-  zie `docs/beheer.md`.)
+- Het token van de system user (rol Employee) werkt: Meta gaf 118 tools.
+  (Meta beschrijft alleen user access tokens; het token van Paid Ads,
+  `META_ADS_ACCESS_TOKEN`, gaf eerder een 401, zie `docs/beheer.md`.)
 - Nog niet besloten: is de assistent straks voor het paid team, voor de
   marketeers (Kaartverkoop, FANclub, Museum & Tours), of voor allebei? Daarna
   kan hij als tab naast het Paid Ads-overzicht.
@@ -170,6 +312,15 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Chat | `components/yves/ads-assistent.tsx` |
 | Overzicht van de tools bij Meta | `components/yves/meta-tools.tsx`, `app/api/yves/paid-ads/tools/route.ts`, `lib/yves/meta-mcp-lijst.ts` |
 | Chat-route (MCP-connector) | `app/api/yves/paid-ads/route.ts` |
+| Tabbladen | `components/yves/paid-ads-test.tsx` |
+| Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
+| Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
+| Aanbevelingen en besluiten | `components/yves/aanbevelingen.tsx`, `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
+| Voorstellen uit de chat | `wijziging_voorstellen` in `app/api/yves/paid-ads/route.ts`, `maakVoorstel` in `lib/yves/analyse.ts`, `app/api/yves/paid-ads/voorstellen/route.ts` |
+| Doorvoeren bij Meta | `lib/yves/meta-mcp-lijst.ts` (`voerDoor`, `doorvoerSchema`) |
+| Advies voor de opdrachtgever | `components/yves/adviezen.tsx` |
+| Logboek | `components/yves/logboek.tsx`, `app/api/yves/paid-ads/logboek/route.ts`, `lib/yves/logboek.ts` (met tests) |
+| Opslag (Vercel Blob) | `lib/yves/opslag.ts` |
 | Allowlist, account en toolset | `lib/yves/meta-mcp.ts` (met tests) |
 | Toegang (alleen admins) | `lib/access.ts` (`TEST_HREFS`, `TEST_APIS`), `lib/marnix/toegang.ts` |
-| Model | `lib/modellen/config.ts` (plek `ads-mcp-test`) |
+| Model | `lib/modellen/config.ts` (plekken `ads-mcp-test` en `ads-mcp-analyse`) |

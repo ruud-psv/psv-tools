@@ -1,6 +1,5 @@
-import { AdsAssistent } from "@/components/yves/ads-assistent";
+import { PaidAdsTest } from "@/components/yves/paid-ads-test";
 import { LEERFASE_DAGEN } from "@/lib/paid-ads/methode";
-import { MetaTools } from "@/components/yves/meta-tools";
 
 export const metadata = {
   title: "Paid Ads-assistent | PSV Tools",
@@ -17,15 +16,13 @@ export default function PaidAdsAssistentPage() {
           <span className="tag tag--gold">Meta MCP</span>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Stel vragen over advertentieaccount PSV, vraag om aanbevelingen voor advertentiesets die langer dan{" "}
-          {LEERFASE_DAGEN} dagen lopen, of laat een campagne, advertentieset of advertentie als concept klaarzetten.
-          De assistent past alleen concepten aan; wat loopt, pas je zelf aan in Ads Manager.
+          Stel vragen over advertentieaccount PSV, laat concepten klaarzetten, en krijg aanbevelingen voor
+          advertentiesets die langer dan {LEERFASE_DAGEN} dagen lopen. Een wijziging komt als aanbeveling of voorstel,
+          en jij bepaalt of hij wordt doorgevoerd; adviezen voor de opdrachtgever kopieer je met één klik. Alles wat via deze pagina wordt gewijzigd,
+          staat in het logboek.
         </p>
       </div>
-      <div className="space-y-6">
-        <AdsAssistent />
-        <MetaTools />
-      </div>
+      <PaidAdsTest />
     </>
   );
 }

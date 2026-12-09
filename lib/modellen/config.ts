@@ -207,6 +207,18 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     inspanning: "medium",
     tools: true,
   },
+  {
+    id: "ads-mcp-analyse",
+    naam: "Meta Ads-analyse (test)",
+    groep: "Testpagina's",
+    beschrijving:
+      "De analyse op /yves/paid-ads: aanbevelingen per advertentieset en adviezen voor de opdrachtgever, met de leestools van Meta.",
+    href: "/yves/paid-ads",
+    standaard: "claude-opus-5-5",
+    inspanning: "medium",
+    tools: true,
+    json: true,
+  },
 ];
 
 export type PlekId =
@@ -227,7 +239,8 @@ export type PlekId =
   | "inzichten-rapport"
   | "inzichten-fandesk"
   | "contactdruk-advies"
-  | "ads-mcp-test";
+  | "ads-mcp-test"
+  | "ads-mcp-analyse";
 
 export function plek(id: PlekId): ModelPlek {
   const gevonden = MODEL_PLEKKEN.find((p) => p.id === id);
