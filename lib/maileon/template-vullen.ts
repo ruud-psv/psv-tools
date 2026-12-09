@@ -481,8 +481,9 @@ interface PrematchProto {
  *
  * Elk blok uit de brief wordt een kopie van het voorbeeldblok in die kleur,
  * met het beeld uit de bijlagen (`blok-1.jpg`, …). De voorbeeldblokken en de
- * losse beelden verdwijnen, net als in de Mail Builder. De marges komen van
- * het voorbeeldblok zelf: dat staat steeds op zijn eigen plek.
+ * losse beelden verdwijnen, net als in de Mail Builder: die horen niet in de
+ * mail. De marges komen van het voorbeeldblok zelf: dat staat steeds op zijn
+ * eigen plek.
  */
 function vulPrematch(html: string, inhoud: TemplateInhoud, prematch: NonNullable<TemplateInhoud["prematch"]>): GevuldTemplate {
   const blokken = leesBlokken(html);
@@ -499,14 +500,10 @@ function vulPrematch(html: string, inhoud: TemplateInhoud, prematch: NonNullable
 
   // De voorbeeldblokken: beeld, titel, en eventueel tekst en knop.
   const protos: PrematchProto[] = [];
-  let losseBeelden = 0;
   for (let i = 0; i < gebied.length; i++) {
     const b = gebied[i];
     if (b.soort !== "image") continue;
-    if (!gebied[i + 1] || !isTitel(gebied[i + 1])) {
-      losseBeelden++;
-      continue;
-    }
+    if (!gebied[i + 1] || !isTitel(gebied[i + 1])) continue; // los beeld: hoort niet in de mail
     const titel = gebied[i + 1];
     const tekst = gebied[i + 2]?.soort === "text" && !isTitel(gebied[i + 2]) ? gebied[i + 2] : undefined;
     const knopPlek = i + (tekst ? 3 : 2);
@@ -566,12 +563,6 @@ function vulPrematch(html: string, inhoud: TemplateInhoud, prematch: NonNullable
     }
     for (const d of delen) nieuw.push(schrijfBlok(d.blok, d.json));
   });
-
-  if (losseBeelden > 0) {
-    letOp.push(
-      `De losse beelden uit het template (${losseBeelden}, zoals "Live op ESPN") staan er niet in. Zet ze in Maileon terug als ze in deze mail horen.`
-    );
-  }
 
   const vervangingen: Vervanging[] = [{ start: gebied[0].start, eind: gebied[gebied.length - 1].eind, tekst: nieuw.join("\n") }];
 
