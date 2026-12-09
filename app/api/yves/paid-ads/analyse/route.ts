@@ -10,7 +10,7 @@ import { ANALYSE_SCHEMA, leesAnalyse } from "@/lib/yves/analyse";
 import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, metaMcpToken } from "@/lib/yves/meta-mcp-lijst";
 import {
   AD_ACCOUNT_ID,
-  META_GEBLOKKEERD,
+  DOORVOER_GRENZEN,
   META_MCP_LEES_TOOLS,
   META_MCP_SERVER_NAME,
   META_MCP_URL,
@@ -60,7 +60,7 @@ Schrijf daarna je analyse, in drie delen.
 
 2. AANBEVELINGEN per advertentieset, voor het paid-team. Per aanbeveling: de campagne, de advertentieset met ID, het aantal dagen online, de aanbeveling in één zin, de onderbouwing met cijfers en periode, en precies wat er verandert (van wat naar wat). Alleen aanbevelingen met een duidelijke verbetering; de meeste winst eerst.
    Zet bij elke aanbeveling of hij kan worden DOORGEVOERD of dat het paid-team het ZELF doet in Ads Manager:
-   - Doorvoeren kan alleen met ${DOORVOER_TOOL}, en alleen voor velden die Meta niet blokkeert. Meta blokkeert voor dit account ${META_GEBLOKKEERD}. Een wijziging daarin, ook pauzeren of budget verschuiven, is ZELF.
+   - Doorvoeren kan alleen met ${DOORVOER_TOOL}, en alleen binnen deze grenzen: ${DOORVOER_GRENZEN} Wat daarbuiten valt, is ZELF. Een admin beslist per aanbeveling of hij wordt doorgevoerd.
    - Bij DOORVOEREN geef je de exacte argumenten voor ${DOORVOER_TOOL} als JSON, volgens dit invoerschema van Meta:
 ${JSON.stringify(schema)}
 

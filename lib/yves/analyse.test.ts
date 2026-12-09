@@ -8,7 +8,7 @@ const META = { id: "a1", gemaakt: "2026-12-09T10:00:00.000Z", door: "yves@psv.nl
 let teller = 0;
 const id = () => `id${++teller}`;
 
-test("leesToolArgumenten: alleen een object met een numeriek entity_id en zonder geblokkeerde velden", () => {
+test("leesToolArgumenten: een object met een numeriek entity_id, binnen de grenzen van Doorvoeren", () => {
   assert.deepEqual(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"name":"Museum | test"}}'), {
     entity_id: "120200000000001",
     fields: { name: "Museum | test" },
@@ -19,11 +19,22 @@ test("leesToolArgumenten: alleen een object met een numeriek entity_id en zonder
   assert.equal(leesToolArgumenten("[1,2]"), null);
   assert.equal(leesToolArgumenten('{"fields":{"name":"x"}}'), null);
   assert.equal(leesToolArgumenten('{"entity_id":"Museum adset","fields":{"name":"x"}}'), null);
-  // Wat Meta blokkeert, ook genest of als JSON-tekst.
-  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"status":"PAUSED"}}'), null);
-  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"daily_budget":5000}}'), null);
+  // Pauzeren en budget mogen.
+  assert.ok(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"status":"PAUSED"}}'));
+  assert.ok(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"daily_budget":5000}}'));
+  assert.ok(leesToolArgumenten('{"entity_id":"120200000000001","fields":"{\\"lifetime_budget\\":150000}"}'));
+  // Nooit aanzetten, archiveren of verwijderen, ook niet genest, als JSON-tekst of onder een andere sleutel.
+  for (const status of ["ACTIVE", "active", "ARCHIVED", "DELETED"]) {
+    assert.equal(leesToolArgumenten(`{"entity_id":"120200000000001","fields":{"status":"${status}"}}`), null, status);
+  }
+  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":"{\\"configured_status\\":\\"ACTIVE\\"}"}'), null);
+  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"state":"ACTIVE"}}'), null);
+  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"status":{"value":"PAUSED"}}}'), null);
+  // Doelgroep, creative, publiceren en activeren niet.
   assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":"{\\"targeting\\":{}}"}'), null);
   assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"creative":{"creative_id":"1"}}}'), null);
+  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"name":"x"},"publish_as_active":true}'), null);
+  assert.equal(leesToolArgumenten('{"entity_id":"120200000000001","fields":{"promoted_object":{"custom_audience_id":"1"}}}'), null);
 });
 
 test("leesAnalyse: doorvoeren alleen met bruikbare argumenten, anders zelf; lege items vallen weg", () => {
@@ -47,11 +58,22 @@ test("leesAnalyse: doorvoeren alleen met bruikbare argumenten, anders zelf; lege
           advertentieset: "Museum | Trots",
           advertentieset_id: "geen-id",
           dagen_online: 20,
+          titel: "Smal de doelgroep in",
+          onderbouwing: "",
+          wijziging: "Leeftijd naar 25-45",
+          uitvoering: "doorvoeren",
+          tool_argumenten: '{"entity_id":"120200000000002","fields":{"targeting":{"age_min":25}}}',
+        },
+        {
+          campagne: "FANclub",
+          advertentieset: "FANclub | Moe",
+          advertentieset_id: "120200000000004",
+          dagen_online: 30,
           titel: "Pauzeer deze advertentieset",
           onderbouwing: "",
           wijziging: "Status naar gepauzeerd",
           uitvoering: "doorvoeren",
-          tool_argumenten: '{"entity_id":"120200000000002","fields":{"status":"PAUSED"}}',
+          tool_argumenten: '{"entity_id":"120200000000004","fields":{"status":"PAUSED"}}',
         },
         { titel: "" },
       ],
@@ -65,16 +87,19 @@ test("leesAnalyse: doorvoeren alleen met bruikbare argumenten, anders zelf; lege
     id
   );
   assert.equal(analyse.samenvatting, "Het gaat goed.");
-  assert.equal(analyse.aanbevelingen.length, 2);
-  const [verleng, pauzeer] = analyse.aanbevelingen;
+  assert.equal(analyse.aanbevelingen.length, 3);
+  const [verleng, doelgroep, pauzeer] = analyse.aanbevelingen;
   assert.equal(verleng.uitvoering, "doorvoeren");
   assert.equal(verleng.dagenOnline, 14);
   assert.equal(verleng.status, "open");
   assert.deepEqual(verleng.argumenten, { entity_id: "120200000000001", fields: { end_time: "2026-12-31T23:59:00+0100" } });
-  // Status is geblokkeerd bij Meta: zelf doen, zonder argumenten. Een ongeldig ID wordt leeg.
-  assert.equal(pauzeer.uitvoering, "zelf");
-  assert.equal(pauzeer.argumenten, undefined);
-  assert.equal(pauzeer.advertentiesetId, "");
+  // Doelgroep mag niet via Doorvoeren: zelf doen, zonder argumenten. Een ongeldig ID wordt leeg.
+  assert.equal(doelgroep.uitvoering, "zelf");
+  assert.equal(doelgroep.argumenten, undefined);
+  assert.equal(doelgroep.advertentiesetId, "");
+  // Pauzeren mag wel.
+  assert.equal(pauzeer.uitvoering, "doorvoeren");
+  assert.deepEqual(pauzeer.argumenten, { entity_id: "120200000000004", fields: { status: "PAUSED" } });
 
   assert.equal(analyse.adviezen.length, 2);
   assert.deepEqual(analyse.adviezen[0].voorstellen, ["Beleef 113 jaar PSV"]);

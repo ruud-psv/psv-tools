@@ -6,8 +6,9 @@
  *
  * Het model schrijft eerst een analyse met de leestools van Meta; een tweede
  * aanroep zet die om naar JSON volgens `ANALYSE_SCHEMA`. `leesAnalyse`
- * controleert het resultaat: een wijziging die niet doorgevoerd kan worden
- * (geen geldige argumenten, of een veld dat Meta blokkeert) wordt "zelf".
+ * controleert het resultaat: een wijziging die niet doorgevoerd mag worden
+ * (geen geldige argumenten, of buiten de grenzen van `leesToolArgumenten`)
+ * wordt "zelf".
  */
 
 export type Uitvoering = "doorvoeren" | "zelf";
@@ -123,8 +124,10 @@ export const ANALYSE_SCHEMA = {
   },
 } as const;
 
-/** Sleutels die over iets gaan wat Meta blokkeert; zo'n wijziging kan niet doorgevoerd worden. */
-const GEBLOKKEERDE_SLEUTEL = /status|budget|targeting|creative|audience/i;
+/** Sleutels die een doorgevoerde wijziging nooit mag bevatten: doelgroep, creative, publiceren of activeren. */
+const VERBODEN_SLEUTEL = /targeting|creative|audience|publish|activat/i;
+/** Een status mag alleen naar gepauzeerd. */
+const STATUS_SLEUTEL = /status/i;
 const ID = /^\d{5,25}$/;
 const MAX_TEKST = 4_000;
 
@@ -132,11 +135,26 @@ function tekst(v: unknown, max = MAX_TEKST): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 }
 
-function sleutels(v: unknown): string[] {
-  if (Array.isArray(v)) return v.flatMap(sleutels);
+/** Alle sleutel-waardeparen, ook genest en in JSON-tekst. */
+function paren(v: unknown): [string, unknown][] {
+  if (Array.isArray(v)) return v.flatMap(paren);
   if (v && typeof v === "object") {
-    return Object.entries(v).flatMap(([k, w]) => [k, ...sleutels(typeof w === "string" ? probeerJson(w) : w)]);
+    return Object.entries(v).flatMap(([k, w]) => {
+      const genest = typeof w === "string" ? probeerJson(w) : w;
+      return [[k, w] as [string, unknown], ...paren(genest)];
+    });
   }
+  return [];
+}
+
+/** Alle tekstwaarden, ook genest en in JSON-tekst. */
+function teksten(v: unknown): string[] {
+  if (typeof v === "string") {
+    const genest = probeerJson(v);
+    return genest ? teksten(genest) : [v];
+  }
+  if (Array.isArray(v)) return v.flatMap(teksten);
+  if (v && typeof v === "object") return Object.values(v).flatMap(teksten);
   return [];
 }
 
@@ -151,9 +169,13 @@ function probeerJson(s: string): unknown {
 }
 
 /**
- * De argumenten voor `ads_update_entity`, of `null` als ze niet bruikbaar
- * zijn: geen object, geen numeriek `entity_id`, of een veld dat Meta
- * blokkeert (dan zou Meta hem toch weigeren).
+ * De argumenten voor `ads_update_entity`, of `null` als ze niet doorgevoerd
+ * mogen worden. Dit is de harde grens van de knop "Doorvoeren":
+ * - een object met een numeriek `entity_id`;
+ * - een status alleen naar `PAUSED`, en nergens de waarde `ACTIVE`: de knop
+ *   zet nooit iets aan;
+ * - niets over doelgroep, creative, publiceren of activeren.
+ * Budget en bijvoorbeeld naam, planning of biedstrategie mogen.
  */
 export function leesToolArgumenten(raw: string): Record<string, unknown> | null {
   const args = probeerJson(raw);
@@ -161,7 +183,11 @@ export function leesToolArgumenten(raw: string): Record<string, unknown> | null 
   const obj = args as Record<string, unknown>;
   const id = typeof obj.entity_id === "number" ? String(obj.entity_id) : obj.entity_id;
   if (typeof id !== "string" || !ID.test(id)) return null;
-  if (sleutels(obj).some((k) => GEBLOKKEERDE_SLEUTEL.test(k))) return null;
+  for (const [k, w] of paren(obj)) {
+    if (VERBODEN_SLEUTEL.test(k)) return null;
+    if (STATUS_SLEUTEL.test(k) && w !== "PAUSED") return null;
+  }
+  if (teksten(obj).some((t) => t.trim().toUpperCase() === "ACTIVE")) return null;
   return obj;
 }
 

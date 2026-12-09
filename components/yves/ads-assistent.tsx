@@ -141,7 +141,7 @@ export function AdsAssistent() {
           <div>
             <h2 className="font-heading text-lg uppercase leading-tight">Vraag het advertentieaccount</h2>
             <p className="text-xs text-muted-foreground">
-              Rapporteren, aanbevelingen en concepten in account PSV. Wat loopt, pas je zelf aan in Ads Manager.
+              Rapporteren, aanbevelingen en concepten klaarzetten in account PSV. Wijzigen gaat via Aanbevelingen, na jouw akkoord.
             </p>
           </div>
         </div>

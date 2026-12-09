@@ -5,7 +5,8 @@ Testpagina op `/yves/paid-ads` voor advertentieaccount **PSV**
 
 - **Assistent**: een chat die rapporteert, aanbevelingen geeft en
   **concepten** klaarzet en aanpast (campagnes, advertentiesets en
-  advertenties die uit staan). Hij zet niets live en past niets aan wat loopt.
+  advertenties die uit staan). Hij zet niets live en wijzigt niets wat al
+  bestaat: daar heeft hij geen tool voor.
 - **Aanbevelingen**: een analyse van de advertentiesets die langer dan 10
   dagen lopen. Per aanbeveling beslis je zelf: doorvoeren, zelf gedaan of
   afwijzen.
@@ -15,7 +16,9 @@ Testpagina op `/yves/paid-ads` voor advertentieaccount **PSV**
 - **Logboek**: alles wat via de pagina is aangemaakt of aangepast.
 - **Tools bij Meta**: de tools die Meta aanbiedt, naast de allowlist.
 
-Status, budget, doelgroep en creative wijzigen blokkeert Meta.
+Een bestaand item wijzigen kan alleen met **Doorvoeren** bij een
+aanbeveling: een admin keurt elke wijziging goed, en PSV Tools voert precies
+die wijziging uit.
 
 De pagina staat bewust niet in het menu. Alles onder `/yves` (en `/api/yves`)
 is alleen voor admins: zie `TEST_HREFS` en `TEST_APIS` in `lib/access.ts`. De
@@ -54,24 +57,19 @@ Het model is de plek **Meta Ads-assistent (test)** in Beheer > Model garden
 De afspraken staan in de instructie van de route (`INSTRUCTIES` in
 `app/api/yves/paid-ads/route.ts`):
 
-- **Een concept** staat uit (status PAUSED, of DRAFT in Ads Manager) en heeft
-  nooit gelopen: geen uitgaven en geen vertoningen over de hele looptijd.
-  Alleen zo'n item past de assistent aan met `ads_update_entity`, en alleen
-  als de gebruiker erom vraagt. Hij controleert dat eerst met
-  `ads_get_ad_entities`. Is het geen concept, of is het niet vast te stellen,
-  dan wijzigt hij niets en zegt hij wat je zelf in Ads Manager kunt doen.
+- **Concepten**: de assistent zet campagnes, advertentiesets en advertenties
+  klaar die uit staan. Een bestaand item (ook een concept) wijzigt hij niet:
+  `ads_update_entity` staat niet op zijn allowlist. Vraagt iemand om een
+  wijziging, dan verwijst hij naar het tabblad Aanbevelingen of naar Ads
+  Manager.
 - **Aanbevelingen** gaan over advertentiesets die nu lopen en langer dan
   `LEERFASE_DAGEN` (10) dagen online staan, de leerfase uit de afgesproken
   aanpak (`lib/paid-ads/methode.ts`). Per advertentieset: wat hij ziet, wat
   hij aanraadt en waarom, getoetst aan die aanpak (`METHODE_TEKST`, net als
   de vraagfunctie van het Paid Ads-dashboard). Hij voert ze niet zelf uit.
 
-Dit is een afspraak met het model, geen harde blokkade: met
-`ads_update_entity` aan kan hij technisch ook iets wijzigen wat loopt, voor
-zover Meta dat niet blokkeert (zoals naam, planning of biedstrategie). Een
-harde blokkade kan in de code: `ads_update_entity` uit de MCP-connector
-halen en vervangen door een eigen tool die eerst bij Meta controleert of het
-item een concept is, en pas dan de wijziging doorgeeft.
+Dat de chat niets wijzigt is een harde grens, geen afspraak met het model: hij
+heeft de tool er niet voor.
 
 ## Analyse: aanbevelingen en advies voor de opdrachtgever
 
@@ -95,14 +93,24 @@ Dat duurt een paar minuten. De analyse wordt bewaard; je ziet steeds de
 laatste.
 
 **Aanbevelingen** zijn voor het paid-team, per advertentieset. Een aanbeveling
-is "Doorvoeren kan" als hij met `ads_update_entity` kan en niets raakt wat
-Meta blokkeert. Anders is hij "Zelf in Ads Manager". `leesToolArgumenten`
-maakt een aanbeveling ook "zelf" als de argumenten geen numeriek
-`entity_id` hebben, of een veld over status, budget, doelgroep of creative.
+is "Doorvoeren kan" als hij met `ads_update_entity` kan en binnen de grenzen
+van de knop valt. Anders is hij "Zelf in Ads Manager". De harde grens staat
+in `leesToolArgumenten` (`lib/yves/analyse.ts`, met tests):
+
+- een numeriek `entity_id`;
+- status alleen naar `PAUSED`, en nergens de waarde `ACTIVE`: de knop zet
+  nooit iets aan, en archiveert of verwijdert niets;
+- niets over doelgroep (`targeting`, `audience`), creative, publiceren of
+  activeren.
+
+Budget mag (in centen: Meta rekent in de kleinste eenheid van de valuta), net
+als bijvoorbeeld naam, planning of biedstrategie. Het model krijgt dezelfde
+grenzen in woorden (`DOORVOER_GRENZEN` in `lib/yves/meta-mcp.ts`).
 
 Per aanbeveling beslis je zelf:
 
-- **Doorvoeren**: je ziet precies wat er naar Meta gaat en bevestigt. Daarna
+- **Doorvoeren**: je ziet precies wat er naar Meta gaat (ook in het
+  bevestigingsvenster) en bevestigt. Daarna
   roept PSV Tools zelf `ads_update_entity` aan met die argumenten
   (`app/api/yves/paid-ads/aanbevelingen/route.ts`), zonder model ertussen.
   Weigert Meta, dan staat de aanbeveling op "Mislukt" met de melding van
@@ -123,8 +131,7 @@ tekst klaar om in een mail of Asana-taak te plakken (`adviesTekst`).
 Elke wijziging via de pagina komt in het logboek (`lib/yves/logboek.ts`,
 opslag in `lib/yves/opslag.ts`):
 
-- uit de chat: concepten aanmaken (`ads_create_*`) en aanpassen
-  (`ads_update_entity`);
+- uit de chat: concepten aanmaken (`ads_create_*`);
 - doorgevoerde aanbevelingen.
 
 Per regel: wanneer, wie, via de chat of een aanbeveling, wat, de invoer voor
@@ -139,16 +146,39 @@ overschrijven).
 
 ## Twee beveiligingslagen
 
-1. **Meta** (Business Suite > Integraties > Ads MCP-server). Voor account PSV
-   staan 3 van de 7 acties aan: campagnes, advertentiesets en advertenties
-   maken; nieuwe items starten uit. Geblokkeerd: status bewerken, budget
-   bewerken of instellen, doelgroep bewerken, creative bewerken. Meta dwingt
-   dit zelf af, ook als de code iets anders probeert. Lezen kan altijd. De
-   andere advertentieaccounts zijn niet aan de system user toegewezen.
+1. **Meta** (Business Suite > Integraties > Ads MCP-server). Per account staat
+   wat de MCP-server mag; Meta dwingt dat zelf af, ook als de code iets anders
+   probeert. Lezen kan altijd. De andere advertentieaccounts zijn niet aan de
+   system user toegewezen. Zie hieronder wat er voor account PSV aan moet.
 2. **Allowlist** in `lib/yves/meta-mcp.ts` (`META_MCP_ALLOWED_TOOLS`). Het
    verzoek zet alle tools uit (`default_config: { enabled: false }`) en alleen
-   die op de lijst aan: rapportage, het activiteitenlogboek, en concepten
-   maken en aanpassen.
+   die op de lijst aan: rapportage, het activiteitenlogboek en concepten
+   maken. Wijzigen kan het model niet.
+3. **De knop Doorvoeren**: de enige weg om een bestaand item te wijzigen. Een
+   admin keurt elke wijziging goed, en `leesToolArgumenten` bewaakt de
+   grenzen (nooit aanzetten, geen doelgroep of creative).
+
+## Wat er in Meta aan moet
+
+Voor account PSV (Business Suite > Integraties > Ads MCP-server):
+
+- **Aan**: campagnes maken, advertentiesets maken, advertenties maken (nieuwe
+  items starten uit), **status bewerken** (zodat een aanbeveling om te
+  pauzeren kan worden doorgevoerd) en **budget bewerken of instellen** (voor
+  budgetwijzigingen, en voor concepten met een budget).
+- **Uit**: doelgroep bewerken en creative bewerken.
+- Kijk ook of daar een instelling voor concepten ("draft publishing") is. Volgens
+  de toolbeschrijvingen van Meta zet Meta wijzigingen dan als concept in Ads
+  Manager klaar, en gaat er niets live tot iemand het publiceert (in Ads
+  Manager, of met `ads_activate_entity`, dat bij PSV Tools uit staat). Dat
+  geldt alleen voor accounts die daarvoor in aanmerking komen. Dit is nog
+  niet gecontroleerd.
+
+Volgorde: eerst deze versie van PSV Tools live, dan de schakelaars in Meta.
+In een eerdere versie kon de chat nog `ads_update_entity` gebruiken.
+
+Zolang status en budget in Meta uit staan, weigert Meta zo'n doorgevoerde
+aanbeveling: die staat dan op "Mislukt" met de melding van Meta.
 
 ## Wat er bij Meta is ingericht
 
@@ -167,7 +197,8 @@ overschrijven).
 ## Welke tools aan staan
 
 Meta biedt 118 tools (december 2026; de actuele lijst staat op de pagina
-onder **Tools bij Meta**). Aan staan er 24, in `META_MCP_ALLOWED_TOOLS`:
+onder **Tools bij Meta**). Voor het model staan er 23 aan, in
+`META_MCP_ALLOWED_TOOLS`:
 
 - **Rapportage** (lezen): `ads_get_ad_accounts`, `ads_get_ad_entities`
   (campagnes, advertentiesets en advertenties met cijfers),
@@ -179,15 +210,14 @@ onder **Tools bij Meta**). Aan staan er 24, in `META_MCP_ALLOWED_TOOLS`:
 - **Concepten maken**: `ads_create_campaign`, `ads_create_ad_set`,
   `ads_create_ad`. Meta maakt ze op PAUSED, of als concept in Ads Manager.
   Een advertentie gebruikt een bestaande creative.
-- **Concepten aanpassen**: `ads_update_entity`, volgens de instructie alleen
-  bij concepten (zie hierboven). Meta blokkeert voor dit account status,
-  budget, doelgroep en creative. Elke aanroep staat met e-mailadres en invoer
-  in de logs.
 - **Opzoeken voor een concept** (lezen): pagina's, Instagram-accounts,
   aangepaste doelgroepen, pixels (datasets) en aangepaste conversies.
 
 Bewust uit, onder meer:
 
+- `ads_update_entity`: het model wijzigt niets. Alleen de knop Doorvoeren
+  roept deze tool aan, zonder model ertussen (`voerDoor` in
+  `lib/yves/meta-mcp-lijst.ts`).
 - `ads_activate_entity`: zet live en kan geld uitgeven.
 - `ads_duplicate_entity` en `ads_boost_ig_post`.
 - `ads_create_creative` en de uploadtools: nieuwe creatives vallen buiten de
@@ -200,8 +230,8 @@ Bewust uit, onder meer:
   daar vraag naar is).
 
 Een test in `lib/yves/meta-mcp.test.ts` bewaakt dat er niets op de lijst komt
-dat live zet, verwijdert of kopieert, dat `ads_update_entity` de enige
-wijzigtool is, en dat verder alleen de drie concept-tools schrijven.
+dat live zet, wijzigt, verwijdert of kopieert, en dat alleen de drie
+concept-tools schrijven.
 
 Een tool erbij: zet de naam in de lijst. Een naam die Meta niet kent, geeft
 bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
@@ -219,15 +249,14 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
   beter, en wat raad je aan?" Controleer dat er alleen advertentiesets van
   meer dan 10 dagen in staan, en dat de assistent niets heeft gewijzigd (het
   activiteitenlogboek).
-- Vraag iets aan te passen aan een advertentieset die loopt. De assistent hoort
-  dat te weigeren en te zeggen wat je zelf kunt doen.
-- Een concept laten klaarzetten, en in Ads Manager controleren dat het uit staat.
-  Let op: Meta blokkeert voor dit account ook "budget instellen". Weigert Meta
-  daardoor een nieuwe campagne of advertentieset met budget, dan staat dat op
-  de pagina; dan moet die blokkade anders, of zet de assistent concepten
-  zonder budget klaar.
-- Een geblokkeerde actie, zoals een budget aanpassen. Meta moet die weigeren;
-  op de pagina staat de aanroep dan als mislukt.
+- Vraag in de chat iets aan te passen. De assistent hoort te zeggen dat dat
+  via Aanbevelingen of Ads Manager gaat.
+- Een concept laten klaarzetten, en in Ads Manager controleren dat het uit
+  staat. Staat "budget bewerken of instellen" in Meta nog uit, dan kan Meta
+  een concept met budget weigeren; dat staat dan op de pagina.
+- Een aanbeveling om te pauzeren of het budget aan te passen doorvoeren:
+  zolang status en budget in Meta uit staan, hoort die te mislukken met de
+  melding van Meta; daarna hoort hij te lukken.
 
 ## Open punten
 

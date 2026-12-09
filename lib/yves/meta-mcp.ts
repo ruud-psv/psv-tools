@@ -25,22 +25,21 @@ export const META_MCP_TOKEN_ENV = "META_MCP_TOKEN";
 export const AD_ACCOUNT_ID = "act_1062594023819316";
 
 /**
- * De tools die de assistent mag gebruiken. Alles wat hier niet staat, staat
- * uit. Alleen rapportage, het activiteitenlogboek en concepten maken
- * (campagne, advertentieset, advertentie), bestaande items aanpassen, plus de
- * leestools die nodig zijn om een concept goed in te vullen. De namen komen
- * uit "Tools bij Meta" op `/yves/paid-ads` (118 tools, december 2026).
+ * De tools die het model mag gebruiken. Alles wat hier niet staat, staat uit.
+ * Alleen rapportage, het activiteitenlogboek en concepten maken (campagne,
+ * advertentieset, advertentie), plus de leestools die nodig zijn om een
+ * concept goed in te vullen. De namen komen uit "Tools bij Meta" op
+ * `/yves/paid-ads` (118 tools, december 2026).
  *
- * `ads_update_entity` staat aan, alleen voor concepten: dat staat in de
- * instructie van de route (een afspraak met het model). Meta blokkeert voor
- * dit account status, budget, doelgroep en creative, maar niet bijvoorbeeld
- * naam, planning of biedstrategie, ook niet bij items die live staan.
- *
- * Bewust uit, onder meer: `ads_activate_entity` (zet live),
- * `ads_duplicate_entity`, `ads_boost_ig_post`, nieuwe creatives en uploads,
- * en alles wat catalogi,
- * pixels, doelgroepen, tests of rechten wijzigt. Zie
- * `docs/ads-mcp-assistent.md`.
+ * Bewust uit, onder meer:
+ * - `ads_update_entity`: het model wijzigt nooit een bestaand item. Een
+ *   wijziging gaat alleen via de knop "Doorvoeren" bij een aanbeveling; dan
+ *   roept PSV Tools hem zelf aan, na het akkoord van een admin
+ *   (`lib/yves/meta-mcp-lijst.ts`, `voerDoor`).
+ * - `ads_activate_entity` (zet live), `ads_duplicate_entity`,
+ *   `ads_boost_ig_post`, nieuwe creatives en uploads, en alles wat catalogi,
+ *   pixels, doelgroepen, tests of rechten wijzigt.
+ * Zie `docs/ads-mcp-assistent.md`.
  *
  * Een naam die Meta niet kent, geeft bij de API alleen een waarschuwing; de
  * pagina toont hem daarom apart, zodat een tikfout opvalt.
@@ -69,9 +68,6 @@ export const META_MCP_ALLOWED_TOOLS: string[] = [
   "ads_create_ad_set",
   "ads_create_ad",
 
-  // Concepten aanpassen (de instructie: alleen concepten; Meta blokkeert status, budget, doelgroep en creative)
-  "ads_update_entity",
-
   // Opzoeken om een concept in te vullen (alleen lezen)
   "ads_get_ad_account_pages",
   "ads_get_ig_accounts",
@@ -81,14 +77,20 @@ export const META_MCP_ALLOWED_TOOLS: string[] = [
   "ads_get_customconversions",
 ];
 
-/** De tools op de allowlist die iets in het account aanmaken of wijzigen. */
-export const META_MCP_SCHRIJF_TOOLS = ["ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_update_entity"];
+/** De tools op de allowlist die iets in het account aanmaken: alleen concepten. */
+export const META_MCP_SCHRIJF_TOOLS = ["ads_create_campaign", "ads_create_ad_set", "ads_create_ad"];
 
 /** Alleen lezen: voor de analyse, die zelf nooit iets wijzigt. */
 export const META_MCP_LEES_TOOLS = META_MCP_ALLOWED_TOOLS.filter((t) => !META_MCP_SCHRIJF_TOOLS.includes(t));
 
-/** Wat Meta voor account PSV blokkeert (Business Suite > Integraties > Ads MCP-server). */
-export const META_GEBLOKKEERD = "status, budget, doelgroep en creative";
+/**
+ * Wat een doorgevoerde aanbeveling niet mag wijzigen, in woorden voor het
+ * model. De harde regel staat in `leesToolArgumenten` (`lib/yves/analyse.ts`):
+ * status alleen naar gepauzeerd, en niets aan doelgroep, creative of
+ * publiceren. Meta blokkeert doelgroep en creative ook zelf.
+ */
+export const DOORVOER_GRENZEN =
+  "Status alleen naar PAUSED (gepauzeerd), nooit naar ACTIVE, ARCHIVED of DELETED. Budget mag, in de kleinste eenheid van de valuta (centen; zie currency_offset in ads_get_ad_accounts). Doelgroep (targeting), creative en publiceren niet.";
 
 /** Het `mcp_toolset` voor het verzoek: alles uit, behalve de allowlist. */
 export function metaToolset(allowed: readonly string[] = META_MCP_ALLOWED_TOOLS): Anthropic.Beta.BetaMCPToolset {

@@ -56,7 +56,12 @@ function Kaart({ a, stand }: { a: Aanbeveling; stand: AnalyseStand }) {
   const kanDoorvoeren = a.uitvoering === "doorvoeren" && Boolean(a.argumenten);
 
   function doorvoeren() {
-    const tekst = `Deze wijziging doorvoeren in Meta?\n\n${a.wijziging || a.titel}\n\n${a.advertentieset} (${a.advertentiesetId || "zonder ID"})`;
+    const tekst = [
+      "Deze wijziging doorvoeren in Meta?",
+      a.wijziging || a.titel,
+      `${a.advertentieset} (${a.advertentiesetId || "zonder ID"})`,
+      `Naar Meta (budget in centen): ${JSON.stringify(a.argumenten)}`,
+    ].join("\n\n");
     if (window.confirm(tekst)) stand.besluit(a.id, "doorvoeren");
   }
 
