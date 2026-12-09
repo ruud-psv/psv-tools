@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { TEMPLATES, type MailOpzet, type Punt } from "@/lib/asana/brief";
 import { builderPunten, mailUitOpzet } from "@/lib/asana/mail";
 import { MAX_NAAM, NAAM_ADVIES, conceptNaam } from "@/lib/maileon/concept-naam";
-import { zoekTemplate } from "@/lib/maileon/template-naam";
+import { TE_VULLEN, kiesMaileonTemplate } from "@/lib/maileon/template-naam";
+import type { Template } from "@/lib/mail-builder/html";
 import type { Editor, MaileonTemplate } from "@/lib/maileon/templates";
 import { generateEmailHTML, type MailBuilderState } from "@/lib/mail-builder/html";
 
@@ -35,8 +36,8 @@ interface Bestand {
   template?: string;
   /** Gezet als de mail uit een Asana-taak komt. */
   asanaTaakId?: string;
-  /** Het template uit de brief, zoals in de Mail Builder ("PSV Kaartverkoop"). */
-  briefTemplate?: string;
+  /** Het template uit de brief: de Mail Builder ("PSV Kaartverkoop") en eventueel de variant ("Kaartverkoop Vrouwen"). */
+  briefTemplate?: { template: Template; label: string; templateNaam?: string };
 }
 
 interface Uitkomst {
@@ -328,7 +329,7 @@ export function MaileonConcept() {
         kb: Math.round(mail.html.length / 1024),
         template: mail.state.template,
         asanaTaakId: taak.gid,
-        briefTemplate: TEMPLATES[opzet.template].label,
+        briefTemplate: { template: opzet.template, label: TEMPLATES[opzet.template].label, templateNaam: opzet.templateNaam },
       });
       setVoorbeeld(mail.voorbeeld);
       setNaam(opzet.mailNaam);
@@ -466,7 +467,8 @@ export function MaileonConcept() {
   const bijwerken = !!bestaand && !template;
   const beideEditors = new Set((templates ?? []).map((t) => t.editor)).size > 1;
   // Het template in Maileon dat het beginpunt wordt voor de mail uit Asana (zelfde keuze als de server).
-  const startTemplate = bestand?.asanaTaakId && bestand.briefTemplate ? zoekTemplate(templates ?? [], bestand.briefTemplate) : undefined;
+  const keuze = bestand?.asanaTaakId && bestand.briefTemplate ? kiesMaileonTemplate(templates ?? [], bestand.briefTemplate) : {};
+  const startTemplate = keuze.template;
   const templateMappen = [...new Set((templates ?? []).map((t) => t.map))];
 
   async function kopieer() {
@@ -569,11 +571,17 @@ export function MaileonConcept() {
                       <>
                         Template in Maileon: <span className="font-bold">{startTemplate.naam}</span>. Dat is het beginpunt;
                         PSV Tools vult het met de brief.
+                        {keuze.variantOntbreekt && ` Er staat geen template "${keuze.variantOntbreekt}" in Maileon.`}
                       </>
+                    ) : !TE_VULLEN.has(bestand.briefTemplate.template) ? (
+                      <span className="text-muted-foreground">
+                        Een template uit Maileon voor {bestand.briefTemplate.label} kan PSV Tools nog niet vullen, dus de mail
+                        komt uit de Mail Builder.
+                      </span>
                     ) : (
                       <span className="text-muted-foreground">
-                        Geen template voor {bestand.briefTemplate} in de map {templatesMap || "Templates - Mail Builder"} in
-                        Maileon, dus de mail komt uit de Mail Builder.
+                        Geen template voor {bestand.briefTemplate.templateNaam ?? bestand.briefTemplate.label} in de map{" "}
+                        {templatesMap || "Templates - Mail Builder"} in Maileon, dus de mail komt uit de Mail Builder.
                       </span>
                     )}
                   </p>

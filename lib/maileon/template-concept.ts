@@ -4,13 +4,16 @@ import { TEMPLATES, type MailOpzet } from "@/lib/asana/brief";
 
 import { ConceptFout, type MaileonConceptApi, type SchoneInvoer } from "./concept";
 import { TemplateVorm, inhoudUitOpzet, vulTemplate } from "./template-vullen";
-import { mailBuilderTemplates, zoekTemplate, type MaileonTemplate, type MaileonTemplatesApi } from "./templates";
+import { TE_VULLEN, kiesMaileonTemplate } from "./template-naam";
+import { mailBuilderTemplates, type MaileonTemplate, type MaileonTemplatesApi } from "./templates";
 
 /**
  * Een concept op een template uit Maileon, gevuld met de content brief. Het
  * template staat in de map "Templates - Mail Builder" en heet zoals het
- * template van de brief: "TEMPLATE - Kaartverkoop" voor PSV Kaartverkoop.
- * Is er geen, dan blijft het bij de HTML van de Mail Builder.
+ * template van de brief: "TEMPLATE - Kaartverkoop" voor PSV Kaartverkoop, en
+ * "TEMPLATE - Kaartverkoop Vrouwen" als de brief die variant noemt. Is er
+ * geen, of is het een template dat PSV Tools niet kan vullen (`TE_VULLEN`),
+ * dan blijft het bij de HTML van de Mail Builder.
  *
  * Werkwijze (nieuwe editor van Maileon):
  * 1. de inhoud van het template ophalen als zip (`index.html` met markup en
@@ -94,9 +97,17 @@ export async function templateConcept(
   opzet: MailOpzet,
   gegevens: SchoneInvoer
 ): Promise<TemplateConcept | null> {
+  const brief = { template: opzet.template, label: TEMPLATES[opzet.template].label, templateNaam: opzet.templateNaam };
+  // Een template dat PSV Tools niet kan vullen: niet eens de lijst ophalen.
+  if (!TE_VULLEN.has(opzet.template)) return null;
+  const letOp: string[] = [];
   const inMap = mailBuilderTemplates(await templates.lijst("cms2")).templates;
-  const template = zoekTemplate(inMap, TEMPLATES[opzet.template].label);
+  const keuze = kiesMaileonTemplate(inMap, brief);
+  const template = keuze.template;
   if (!template?.id) return null;
+  if (keuze.variantOntbreekt) {
+    letOp.push(`Geen template "${keuze.variantOntbreekt}" in Maileon; de mail staat op ${template.naam}. Controleer de opmaak.`);
+  }
 
   const { index, bestanden } = leesZip(await templates.templateZip(template.id));
   let gevuld: ReturnType<typeof vulTemplate>;
@@ -110,6 +121,6 @@ export async function templateConcept(
     api: cms2ConceptApi(basis, templates, bestanden),
     invoer: { ...gegevens, html: gevuld.html },
     template,
-    letOp: gevuld.letOp,
+    letOp: [...letOp, ...gevuld.letOp],
   };
 }

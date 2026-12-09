@@ -1,3 +1,5 @@
+import type { Template } from "@/lib/mail-builder/html";
+
 /**
  * Namen van templates in Maileon, zonder serverafhankelijkheden: ook voor de
  * pagina in de browser. Zie `templates.ts`.
@@ -32,4 +34,38 @@ export function templateKern(naam: string): string {
 export function zoekTemplate<T extends { naam: string; editor: string; id?: string }>(templates: T[], mailBuilderLabel: string): T | undefined {
   const kern = templateKern(mailBuilderLabel);
   return kern ? templates.find((t) => t.editor === "cms2" && !!t.id && templateKern(t.naam) === kern) : undefined;
+}
+
+/**
+ * De templates van de Mail Builder waarvan PSV Tools een template uit Maileon
+ * kan vullen: aanhef, tekst, knoppen, titels en afsluiting. Pre-match (blokken
+ * met beeld), PSV Play (video's), Enquête en Phoxy (knopafbeelding) hebben een
+ * eigen opbouw; die blijven uit de Mail Builder komen, ook als er een template
+ * met die naam in de map staat.
+ */
+export const TE_VULLEN: ReadonlySet<Template> = new Set<Template>([
+  "kaartverkoop",
+  "fanstore",
+  "business",
+  "partnerships",
+  "soccerschool",
+  "tours",
+  "fcpsvo12",
+  "fcpsvo16",
+]);
+
+/**
+ * Het template in Maileon voor een brief: eerst de variant die de brief
+ * noemt ("Kaartverkoop Vrouwen"), dan het template zelf ("PSV Kaartverkoop").
+ * `variantOntbreekt`: de brief noemde een variant die niet in Maileon staat.
+ */
+export function kiesMaileonTemplate<T extends { naam: string; editor: string; id?: string }>(
+  templates: T[],
+  brief: { template: Template; label: string; templateNaam?: string }
+): { template?: T; variantOntbreekt?: string } {
+  if (!TE_VULLEN.has(brief.template)) return {};
+  const variant = brief.templateNaam ? zoekTemplate(templates, brief.templateNaam) : undefined;
+  if (variant) return { template: variant };
+  const template = zoekTemplate(templates, brief.label);
+  return { ...(template && { template }), ...(brief.templateNaam && { variantOntbreekt: brief.templateNaam }) };
 }

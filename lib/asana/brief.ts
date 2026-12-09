@@ -115,6 +115,12 @@ export interface MailOpzet {
    * Builder niet.
    */
   copyBlokken?: BlokOpzet[];
+  /**
+   * Het template zoals de brief het noemt ("Kaartverkoop Vrouwen"), als dat
+   * een variant is van `template`: een template uit Maileon met die naam gaat
+   * dan voor. De regels blijven die van `template`.
+   */
+  templateNaam?: string;
   // Pre-match (PSV 1 en Vrouwen)
   prematchBlocks?: PrematchBlokOpzet[];
   prematchHeeftCta?: boolean;
@@ -760,6 +766,9 @@ function sleutelVan(tekst: string): string {
 const TEMPLATE_NAMEN: Record<string, Template> = {
   kaartverkoop: "kaartverkoop",
   psvkaartverkoop: "kaartverkoop",
+  // Varianten met een eigen template in Maileon (`templateNaam` in de opzet).
+  kaartverkoopvrouwen: "kaartverkoop",
+  psvkaartverkoopvrouwen: "kaartverkoop",
   ticketing: "kaartverkoop",
   prematch: "prematch",
   prematchpsv1: "prematch",
@@ -793,6 +802,17 @@ const TEMPLATE_NAMEN: Record<string, Template> = {
 
 function templateVanNaam(naam: string): Template | undefined {
   return TEMPLATE_NAMEN[sleutelVan(naam)];
+}
+
+/**
+ * Varianten van een template met een eigen template in Maileon, maar de regels
+ * van het template zelf. Een nieuwe variant: hier en in `TEMPLATE_NAMEN`.
+ */
+const VARIANTEN = new Set(["kaartverkoopvrouwen", "psvkaartverkoopvrouwen"]);
+
+/** Noemt de brief een variant ("Kaartverkoop Vrouwen") in plaats van het template zelf? */
+function isVariant(naam: string): boolean {
+  return VARIANTEN.has(sleutelVan(naam));
 }
 
 /** "Template" of "Template:" als los kopje, met de naam op een volgende regel. */
@@ -844,12 +864,12 @@ function templateUitNotes(notes: string): { template: Template; naam: string } |
  * 3. de exploitatie (Ticketing, Merch, Business, Partner, Soccer School,
  *    Tours, Play).
  */
-export function kiesTemplate(taak: TaakInvoer): { template: Template; reden: string } | null {
+export function kiesTemplate(taak: TaakInvoer): { template: Template; reden: string; naam?: string } | null {
   const veld = Object.entries(taak.velden ?? {}).find(([naam]) => /template/i.test(naam))?.[1];
   const uitVeld = veld ? templateVanNaam(veld) : undefined;
-  if (veld && uitVeld) return { template: uitVeld, reden: `"Template: ${veld.trim()}"` };
+  if (veld && uitVeld) return { template: uitVeld, reden: `"Template: ${veld.trim()}"`, naam: veld.trim() };
   const uitNotes = templateUitNotes(taak.notes);
-  if (uitNotes) return { template: uitNotes.template, reden: `"Template: ${uitNotes.naam}"` };
+  if (uitNotes) return { template: uitNotes.template, reden: `"Template: ${uitNotes.naam}"`, naam: uitNotes.naam };
 
   const naam = taak.naam.toLowerCase();
   const exploitatie = exploitatieVan(taak).toUpperCase();
@@ -1233,6 +1253,7 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
       afsluitRegel: copy.afsluiting ?? "",
       ...(footer && { disclaimerTekst: footer }),
       copyBlokken: copy.blocks,
+      ...(keuze.naam && isVariant(keuze.naam) && { templateNaam: keuze.naam }),
     };
     opzet = bouwOpzet(keuze.template, basis, copy, velden.ctaLink, heroAlt, letOp, nodig);
   }

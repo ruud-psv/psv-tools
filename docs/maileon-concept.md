@@ -336,6 +336,17 @@ Dat geldt voor de knop op de pagina en voor de automaat. De pagina noemt na
 Nieuwe templates in die map werken vanzelf, als ze dezelfde opzet hebben als
 Kaartverkoop, FANstore en Soccer School.
 
+- **Variant**: noemt de brief `Template: Kaartverkoop Vrouwen`, dan gelden de
+  regels van Kaartverkoop, maar gaat `TEMPLATE - Kaartverkoop Vrouwen` in
+  Maileon voor (`templateNaam` in de opzet; varianten in `VARIANTEN` en
+  `TEMPLATE_NAMEN` in `lib/asana/brief.ts`). Staat de variant niet in
+  Maileon, dan het template zelf, met een "let op".
+- **Alleen wat PSV Tools kan vullen** (`TE_VULLEN` in
+  `lib/maileon/template-naam.ts`): Kaartverkoop, FANstore, Business,
+  Partnerships, Soccer School, Tours en FC PSV O12/O16. Pre-match (PSV 1 en
+  Vrouwen), PSV Play, Enquête en Phoxy hebben een eigen opbouw en blijven uit
+  de Mail Builder komen, ook als er een template met die naam in de map staat.
+
 Werkwijze (`lib/maileon/template-concept.ts`, `lib/maileon/template-vullen.ts`,
 met tests op de drie templates in `lib/maileon/fixtures/`):
 
@@ -384,6 +395,58 @@ tekstblok kan PSV Tools niet vullen; dat geeft een reactie met de fout.
 - Of `GET /mailings/{id}/cms2/contents` na het uploaden steeds dezelfde
   `index.html` geeft. Zo niet, dan ziet PSV Tools bij elke nieuwe versie een
   "aangepast in Maileon" en vraagt het om een nieuw concept.
+
+## Open punten
+
+Bijgewerkt 9 december 2026. Volgende stap: livegang op **PRODUCTIE | Digital
+Marketing**, na feedback van het team (Marnix laat weten wanneer). Daarvoor
+geen melding in "Wat is er nieuw".
+
+**In de templates in Maileon** (aanpassen in Maileon, niet in PSV Tools):
+
+- "Fullname" in de footer is Engels.
+- Kaartverkoop en Soccer School zeggen "Membernummer", FANstore
+  "Relatienummer".
+- De duim-knoppen en de social-iconen hebben geen alt-tekst; Facebook heeft
+  er een in het Engels ("Follow us on Facebook").
+
+**In PSV Tools:**
+
+- **Pre-match vullen** (PSV 1 en Vrouwen): de templates staan in de map
+  (`TEMPLATE - Pre-match - PSV 1`, `TEMPLATE - PSV Vrouwen - Pre-match`), maar
+  PSV Tools kan ze nog niet vullen (blokken met beeld). Nodig: de zips van
+  die templates. De naam `Pre-match - PSV 1` past nu niet bij `PSV 1
+  Pre-match`; bij het bouwen komt daar een alias voor.
+- **PSV Play, Enquête en Phoxy**: nog geen template in Maileon; ook een eigen
+  opbouw. Business, Partnerships, Tours en FC PSV O12/O16 werken zodra ze in
+  de map staan.
+- **Feedback uit de subtaak "Feedback geven"**: de aanvrager zet daar de
+  feedback, PSV Tools past het concept aan. In het productiebord zijn die
+  subtaken nu leeg (geen beschrijving, geen reacties). Vrije tekst toepassen
+  kan alleen met AI (Claude; de API wordt al gebruikt in PSV Tools), binnen
+  vaste grenzen: alleen tekst, knoppen en links, daarna dezelfde controles,
+  en een reactie met wat er is veranderd. Nog te kiezen: wanneer PSV Tools
+  de feedback oppakt (subtaak afgevinkt?) en wat er gebeurt met de brief.
+- **De Mail Builder stoppen**: alles via Asana en Maileon. Eerst moeten alle
+  gebruikte templates in Maileon staan en te vullen zijn; dan wordt "geen
+  template in Maileon" een punt "nodig" in plaats van de HTML van de Mail
+  Builder, en verdwijnen het voorbeeld van de Mail Builder op de pagina en de
+  Mail Builder uit het menu. De regels (`lib/mail-builder/html.ts`) blijven
+  in gebruik.
+- **Oude concepten**: een taak die vóór de templates via de Mail Builder ging,
+  krijgt bij een nieuwe versie een nieuw concept op het template. Het oude
+  concept blijft in Maileon staan; dat ruimt de aanvrager zelf op.
+
+**Bewust niet:**
+
+- **Voorbeeldlink op newsletter.psv.nl**: zo'n link maakt Maileon pas bij een
+  (test)verzending, en de API geeft er geen. PSV Tools verstuurt niets, dus de
+  link blijft op het domein van PSV Tools; de inhoud is het voorbeeld van
+  Maileon zelf.
+- **Meteen reageren (webhook van Asana)**: kan (een route die de handdruk van
+  Asana beantwoordt en de handtekening controleert, een webhook op het
+  project, en dezelfde verwerking als de cron), maar elke 5 minuten is goed
+  genoeg.
 
 ## Beelden
 

@@ -7,7 +7,7 @@ import type { MailOpzet } from "@/lib/asana/brief";
 
 import { ConceptFout, type MaileonConceptApi, type SchoneInvoer } from "./concept";
 import { cms2ConceptApi, leesZip, maakZip, templateConcept } from "./template-concept";
-import { MAIL_BUILDER_MAP, inMailBuilderMap, templateKern, zoekTemplate } from "./template-naam";
+import { MAIL_BUILDER_MAP, inMailBuilderMap, kiesMaileonTemplate, templateKern, zoekTemplate } from "./template-naam";
 import { blokkenVan } from "./template-vullen";
 import type { MaileonTemplate, MaileonTemplatesApi } from "./templates";
 
@@ -32,6 +32,32 @@ test("naam: alleen een template uit de nieuwe editor, met id", () => {
   assert.equal(zoekTemplate(lijst, "PSV Kaartverkoop")?.id, "3");
   assert.equal(zoekTemplate(lijst, "PSV FANstore"), undefined);
   assert.equal(zoekTemplate(lijst, ""), undefined);
+});
+
+test("naam: een variant uit de brief gaat voor, anders het template zelf", () => {
+  const lijst = [
+    { naam: "TEMPLATE - Kaartverkoop", editor: "cms2", id: "1" },
+    { naam: "TEMPLATE - Kaartverkoop Vrouwen", editor: "cms2", id: "2" },
+  ];
+  const kaartverkoop = { template: "kaartverkoop", label: "PSV Kaartverkoop" } as const;
+  assert.equal(kiesMaileonTemplate(lijst, kaartverkoop).template?.id, "1");
+  assert.equal(kiesMaileonTemplate(lijst, { ...kaartverkoop, templateNaam: "Kaartverkoop Vrouwen" }).template?.id, "2");
+  assert.deepEqual(kiesMaileonTemplate(lijst.slice(0, 1), { ...kaartverkoop, templateNaam: "Kaartverkoop Vrouwen" }), {
+    template: lijst[0],
+    variantOntbreekt: "Kaartverkoop Vrouwen",
+  });
+});
+
+test("naam: een template dat PSV Tools niet kan vullen (Pre-match) nooit, ook niet bij dezelfde naam", () => {
+  const lijst = [
+    { naam: "TEMPLATE - PSV Vrouwen - Pre-match", editor: "cms2", id: "1" },
+    { naam: "TEMPLATE - Pre-match - PSV 1", editor: "cms2", id: "2" },
+  ];
+  // De naam zou passen…
+  assert.equal(zoekTemplate(lijst, "PSV Vrouwen Pre-match")?.id, "1");
+  // …maar het blijft de Mail Builder.
+  assert.deepEqual(kiesMaileonTemplate(lijst, { template: "prematchvrouwen", label: "PSV Vrouwen Pre-match" }), {});
+  assert.deepEqual(kiesMaileonTemplate(lijst, { template: "prematch", label: "PSV 1 Pre-match" }), {});
 });
 
 test("naam: de map Templates - Mail Builder", () => {
@@ -127,6 +153,23 @@ test("concept: geen template voor deze brief in de map: null (dan de Mail Builde
   const { api, log } = nepTemplates([{ ...TEMPLATE, map: "Andere map" }, { ...TEMPLATE, naam: "TEMPLATE - FANstore" }]);
   assert.equal(await templateConcept(api, basis, OPZET, GEGEVENS), null);
   assert.deepEqual(log, ["lijst cms2"]);
+});
+
+test("concept: de variant uit de brief, of het template zelf met een let op", async () => {
+  const vrouwen = { ...TEMPLATE, id: "vrouwen-1", naam: "TEMPLATE - Kaartverkoop Vrouwen" };
+  const opzet = { ...OPZET, templateNaam: "Kaartverkoop Vrouwen" } as MailOpzet;
+  const met = await templateConcept(nepTemplates([TEMPLATE, vrouwen]).api, basis, opzet, GEGEVENS);
+  assert.equal(met?.template.id, "vrouwen-1");
+  assert.deepEqual(met?.letOp, []);
+  const zonder = await templateConcept(nepTemplates([TEMPLATE]).api, basis, opzet, GEGEVENS);
+  assert.equal(zonder?.template.id, "abc-123");
+  assert.match(zonder?.letOp.join("\n") ?? "", /Geen template "Kaartverkoop Vrouwen" in Maileon/);
+});
+
+test("concept: Pre-match blijft de Mail Builder, zonder Maileon te vragen", async () => {
+  const { api, log } = nepTemplates([{ ...TEMPLATE, naam: "TEMPLATE - PSV Vrouwen - Pre-match" }]);
+  assert.equal(await templateConcept(api, basis, { ...OPZET, template: "prematchvrouwen" } as MailOpzet, GEGEVENS), null);
+  assert.deepEqual(log, []);
 });
 
 test("concept: een template dat PSV Tools niet kan vullen is een ConceptFout", async () => {

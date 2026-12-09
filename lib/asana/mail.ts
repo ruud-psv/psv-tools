@@ -18,8 +18,8 @@ export function mailUitOpzet(opzet: MailOpzet): {
   /** Wat de Mail Builder zelf zou weigeren bij Download. */
   problemen: string[];
 } {
-  // `copyBlokken` is voor een template uit Maileon, niet voor de Mail Builder.
-  const { prematchBlocks, psvplayVideoBeelden, copyBlokken: _voorMaileon, ...rest } = opzet;
+  // `copyBlokken` en `templateNaam` zijn voor een template uit Maileon, niet voor de Mail Builder.
+  const { prematchBlocks, psvplayVideoBeelden, copyBlokken: _voorMaileon, templateNaam: _naamInMaileon, ...rest } = opzet;
   const basis = makeInitialState(opzet.template);
   const state: MailBuilderState = {
     ...basis,

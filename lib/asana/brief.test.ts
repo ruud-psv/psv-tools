@@ -232,6 +232,19 @@ test("briefNaarMail: zonder herkenbaar template vraagt hij om een regel Template
   assert.match(soorten(u.punten, "nodig").join("\n"), /Template: …/);
 });
 
+test("briefNaarMail: een variant (Kaartverkoop Vrouwen) heeft de regels van Kaartverkoop, met de naam voor Maileon", () => {
+  const metTemplate = (regel: string) => ({ ...REAL_MADRID, notes: `${regel}\n${REAL_MADRID.notes}` });
+  const vrouwen = briefNaarMail(metTemplate("Template: Kaartverkoop Vrouwen"), { test: true, vandaag: VANDAAG });
+  assert.equal(vrouwen.opzet?.template, "kaartverkoop");
+  assert.equal(vrouwen.opzet?.templateNaam, "Kaartverkoop Vrouwen");
+  assert.equal(briefNaarMail(metTemplate("Template: PSV Kaartverkoop Vrouwen"), { test: true }).opzet?.templateNaam, "PSV Kaartverkoop Vrouwen");
+  // Het template zelf is geen variant.
+  assert.equal(briefNaarMail(metTemplate("Template: PSV Kaartverkoop"), { test: true }).opzet?.templateNaam, undefined);
+  assert.equal(briefNaarMail(REAL_MADRID, { test: true }).opzet?.templateNaam, undefined);
+  // De naam voor Maileon komt niet in de staat van de Mail Builder.
+  assert.ok(!("templateNaam" in mailUitOpzet(vrouwen.opzet!).state));
+});
+
 test("kiesTemplate: het template als kopje met de naam eronder, of zonder dubbele punt", () => {
   const kies = (notes: string) => kiesTemplate({ naam: "Iets", notes })?.template;
   assert.equal(kiesTemplate(LOSSE_STOELTJES)?.template, "kaartverkoop");
