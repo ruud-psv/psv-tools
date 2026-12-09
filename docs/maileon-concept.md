@@ -145,6 +145,7 @@ met `CRON_SECRET`, net als de Ringside-crons). Op de pagina start
 | Wachten op input of Feedback, brief aangepast | Opnieuw: concept (of bijgewerkt concept, zelfde link) of de punten |
 | Wachten op input of Feedback, onbekend bij de automaat | Niets |
 | Zonder wijziging terug in Nieuwe aanvraag | Terug naar Feedback of Wachten op input, zonder reactie |
+| Concept, subtaak "Feedback geven" afgevinkt met nieuwe feedback | Feedback verwerkt in de tekst, concept bijgewerkt (zelfde link), reactie in "Feedback verwerken" (zie hieronder) |
 
 "Compleet" betekent: geen punten onder "Nog nodig", ook niet van de Mail
 Builder zelf. Per versie van de brief (een hash van naam, deadline,
@@ -158,10 +159,50 @@ van de brief oppakt.
   aangepast), dan één reactie met de reden; de taak blijft staan.
 - Een storing (Maileon of Asana 5xx, geen verbinding) geeft geen reactie; de
   volgende ronde probeert het opnieuw.
-- Hooguit 5 taken per ronde.
+- Hooguit 5 taken per ronde, waarvan hooguit 2 met feedback.
 - De voorbeeldlink gaat naar het productiedomein (`VERCEL_PROJECT_PRODUCTION_URL`,
   of `PSV_TOOLS_URL` als die gezet is), niet naar het adres dat de cron
   aanroept.
+
+### Feedback uit "Feedback geven"
+
+Sinds 9 december 2026. Collega's geven feedback op het concept in de
+subtaak **Feedback geven** (in de beschrijving of als reactie). Zodra die
+subtaak is afgevinkt en er iets nieuws in staat (een nieuwe reactie, of een
+gewijzigde beschrijving):
+
+1. Claude (Model garden, plek "Feedback in mails", standaard Opus 5.5) leest
+   de tekst van de brief en de feedback, en geeft wijzigingen terug:
+   zoek-en-vervang in onderwerp, snippet, copy, footer of links. Eerdere
+   feedback gaat mee als context, zodat hij niets dubbel doet.
+2. Alleen tekst en links. Feedback over beelden, de header, opmaak, het
+   template, de doelgroep of het verzendmoment, of die onduidelijk is, komt
+   onder **Niet verwerkt** in de reactie: dat pakt een collega op.
+3. De wijzigingen gaan in de tekst van de brief, vóór de taalregels: de mail
+   wordt opnieuw gebouwd met dezelfde controles en taalregels als eerst.
+4. Klopt de mail daarna (niets onder "Nog nodig"), dan wordt hetzelfde
+   concept bijgewerkt, met dezelfde voorbeeldlink. De reactie komt in de
+   subtaak **Feedback verwerken** (of op de taak, als die subtaak er niet is):
+   wat er veranderde (oud → nieuw), wat niet verwerkt is, en nieuwe "let op".
+5. Klopt de mail niet meer, of weigert Maileon, dan blijft het concept zoals
+   het was en zegt de reactie waarom.
+
+De brief in Asana verandert niet. De wijzigingen staan in de status van de
+taak (`feedback` in `asana-mail/taken/<gid>.json`) en gaan opnieuw mee als de
+aanvrager de brief later aanpast. Past een wijziging dan niet meer (de tekst
+is veranderd), dan staat dat bij "Let op" en laat de automaat hem los. Ook
+de testpagina en de knop gebruiken de bewaarde wijzigingen.
+
+Elk stuk feedback wordt één keer gelezen (per reactie-ID, en per versie van
+de beschrijving). Een storing bij Claude, Asana of Maileon bewaart niets: de
+volgende ronde probeert het opnieuw. Weigert Claude, of is het antwoord
+onleesbaar, dan één reactie en geen nieuwe poging. Past een wijziging niet
+op de tekst, dan krijgt Claude één keer de kans om het over te doen. Zonder
+`ANTHROPIC_API_KEY` slaat de automaat feedback over.
+
+De testtaken in het testbord hebben deze subtaken (nog) niet: voeg op een
+testtaak met een concept de subtaken "Feedback geven" en "Feedback
+verwerken" toe, zet een reactie in "Feedback geven" en vink die af.
 
 De HTML maakt de server met dezelfde generator als de Mail Builder:
 `lib/mail-builder/html.ts`. Die is uit `components/mail-builder-form.tsx`
@@ -433,13 +474,10 @@ geen melding in "Wat is er nieuw".
 - **PSV Play, Enquête en Phoxy**: nog geen template in Maileon; ook een eigen
   opbouw. Business, Partnerships, Tours en FC PSV O12/O16 werken zodra ze in
   de map staan.
-- **Feedback uit de subtaak "Feedback geven"**: de aanvrager zet daar de
-  feedback, PSV Tools past het concept aan. In het productiebord zijn die
-  subtaken nu leeg (geen beschrijving, geen reacties). Vrije tekst toepassen
-  kan alleen met AI (Claude; de API wordt al gebruikt in PSV Tools), binnen
-  vaste grenzen: alleen tekst, knoppen en links, daarna dezelfde controles,
-  en een reactie met wat er is veranderd. Nog te kiezen: wanneer PSV Tools
-  de feedback oppakt (subtaak afgevinkt?) en wat er gebeurt met de brief.
+- **Feedback uit "Feedback geven"** werkt in het testbord (zie Automatisch).
+  Nog niet: feedback op beelden of de header (die gaat naar een collega), en
+  in het productiebord kijken hoe collega's de subtaak echt gebruiken (nu
+  zijn die subtaken leeg).
 - **De Mail Builder stoppen**: alles via Asana en Maileon. De Mail Builder
   staat sinds 9 december 2026 niet meer in het menu en op het dashboard
   (`uitMenu` in `lib/tools.ts`); de pagina en het toegangsrecht blijven, voor
@@ -533,8 +571,8 @@ Play). De volgende ronde werkt het concept bij.
 
 - Titels en links van de video's bij PSV Play, en de alt-teksten van de
   beelden.
-- Feedback uit reacties verwerken: de aanvrager past de brief aan; de
-  automaat werkt dan hetzelfde concept bij, met dezelfde voorbeeldlink.
+- Feedback op beelden en de header (feedback op tekst en links gaat wel
+  vanzelf, zie Automatisch).
 - Meteen reageren (webhook van Asana): nu kijkt de cron elke 5 minuten.
 
 ## Eerste test: wat nog niet zeker is
@@ -592,3 +630,4 @@ bij de eerste keer op het volgende:
 | Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
 | Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |
+| Feedback: lezen, wijzigingen op de brief, Claude | `lib/asana/feedback.ts`, `lib/asana/feedback-tekst.ts`, `lib/asana/feedback-claude.ts` (met tests in `lib/asana/feedback.test.ts`) |

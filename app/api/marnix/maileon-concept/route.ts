@@ -85,12 +85,15 @@ async function meldInAsana(
       await api.naarSectie(feedback.gid, taak.gid);
       uit.sectie = feedback.naam;
     }
+    // De feedback die de automaat al verwerkte, blijft bewaard (hij zit ook in dit concept).
+    const verwerkt = (await blobTaakStatus.get(taak.gid))?.feedback;
     await blobTaakStatus.save({
       gid: taak.gid,
       hash: briefHash(taak, bijlagen),
       status: "concept",
       mailingId: concept.mailingId,
       bijgewerkt: new Date().toISOString(),
+      ...(verwerkt && { feedback: verwerkt }),
     });
   } catch (err) {
     uit.fout = err instanceof AsanaFout ? `Asana gaf een fout (${err.status}): ${err.message}` : "Asana is niet bereikbaar.";
@@ -120,7 +123,8 @@ export async function POST(req: NextRequest) {
     try {
       const api = asanaApi(asanaConfig());
       const bunny = bunnyConfig();
-      const { taak, uitkomst, bijlagen } = await taakMetBrief(api, ruwTaakId, bunny ? bunnyOpslag(bunny) : null);
+      const aanpassingen = (await blobTaakStatus.get(ruwTaakId))?.feedback?.aanpassingen ?? [];
+      const { taak, uitkomst, bijlagen } = await taakMetBrief(api, ruwTaakId, bunny ? bunnyOpslag(bunny) : null, aanpassingen);
       asana = { api, taak, bijlagen, punten: uitkomst.punten, opzet: uitkomst.opzet ?? null };
     } catch (err) {
       if (err instanceof AsanaConfigError) return NextResponse.json({ error: err.message }, { status: 500 });
