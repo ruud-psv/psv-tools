@@ -81,6 +81,15 @@ export const META_MCP_ALLOWED_TOOLS: string[] = [
   "ads_get_customconversions",
 ];
 
+/** De tools op de allowlist die iets in het account aanmaken of wijzigen. */
+export const META_MCP_SCHRIJF_TOOLS = ["ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_update_entity"];
+
+/** Alleen lezen: voor de analyse, die zelf nooit iets wijzigt. */
+export const META_MCP_LEES_TOOLS = META_MCP_ALLOWED_TOOLS.filter((t) => !META_MCP_SCHRIJF_TOOLS.includes(t));
+
+/** Wat Meta voor account PSV blokkeert (Business Suite > Integraties > Ads MCP-server). */
+export const META_GEBLOKKEERD = "status, budget, doelgroep en creative";
+
 /** Het `mcp_toolset` voor het verzoek: alles uit, behalve de allowlist. */
 export function metaToolset(allowed: readonly string[] = META_MCP_ALLOWED_TOOLS): Anthropic.Beta.BetaMCPToolset {
   return {

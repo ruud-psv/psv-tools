@@ -6,6 +6,7 @@ import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
+import { isWijziging, invoerTekst, omschrijving, type LogRegel } from "@/lib/yves/logboek";
 import { MetaMcpConfigFout, metaMcpToken } from "@/lib/yves/meta-mcp-lijst";
 import {
   AD_ACCOUNT_ID,
@@ -15,6 +16,7 @@ import {
   metaToolset,
   resultaatTekst,
 } from "@/lib/yves/meta-mcp";
+import { nieuwId, schrijfLogboek } from "@/lib/yves/opslag";
 
 /**
  * De paid social-assistent op de testpagina `/yves/paid-ads`. Het gesprek gaat
@@ -129,6 +131,9 @@ export async function POST(req: NextRequest) {
       const stuur = (regel: Record<string, unknown>) => controller.enqueue(encoder.encode(`${JSON.stringify(regel)}\n`));
       let antwoord = "";
       const namen = new Map<string, string>();
+      // Aanmaken en aanpassen gaat in het logboek, met wat Meta teruggaf.
+      const wijzigingen = new Map<string, { tool: string; input: unknown }>();
+      const logboek: LogRegel[] = [];
 
       try {
         for (let ronde = 0; ; ronde++) {
@@ -172,8 +177,23 @@ export async function POST(req: NextRequest) {
             if (blok.type === "mcp_tool_use") {
               // Wie vroeg wat: één regel per aanroep in de logs van Vercel.
               console.info("[yves/paid-ads]", sessie.email, blok.name, JSON.stringify(blok.input).slice(0, 500));
+              if (isWijziging(blok.name)) wijzigingen.set(blok.id, { tool: blok.name, input: blok.input });
             } else if (blok.type === "mcp_tool_result") {
               const melding = blok.is_error ? resultaatTekst(blok.content) : "";
+              const wijziging = wijzigingen.get(blok.tool_use_id);
+              if (wijziging) {
+                logboek.push({
+                  id: nieuwId(),
+                  tijd: new Date().toISOString(),
+                  door: sessie.email,
+                  bron: "chat",
+                  tool: wijziging.tool,
+                  wat: omschrijving(wijziging.tool, wijziging.input),
+                  invoer: invoerTekst(wijziging.input),
+                  gelukt: !blok.is_error,
+                  melding: resultaatTekst(blok.content),
+                });
+              }
               if (blok.is_error) console.info("[yves/paid-ads]", sessie.email, namen.get(blok.tool_use_id), "fout:", melding);
               stuur({ t: "resultaat", id: blok.tool_use_id, fout: blok.is_error, ...(melding ? { melding } : {}) });
             }
@@ -194,20 +214,28 @@ export async function POST(req: NextRequest) {
         }
         if (!antwoord.trim()) throw new Error("leeg antwoord");
       } catch (error) {
-        if (afgebroken.signal.aborted) return;
-        if (error instanceof Anthropic.APIError) console.error("[yves/paid-ads]", error.status, error.message);
-        else console.error("[yves/paid-ads]", error instanceof Error ? error.message : error);
-        stuur({
-          t: "fout",
-          d:
-            error instanceof Anthropic.RateLimitError
-              ? "Het is even druk. Probeer het over een minuut opnieuw."
-              : error instanceof Anthropic.BadRequestError
-                ? `De Claude API weigerde het verzoek: ${error.message.slice(0, 300)}`
-                : "De assistent kon geen antwoord ophalen. Probeer het opnieuw.",
-        });
+        if (!afgebroken.signal.aborted) {
+          if (error instanceof Anthropic.APIError) console.error("[yves/paid-ads]", error.status, error.message);
+          else console.error("[yves/paid-ads]", error instanceof Error ? error.message : error);
+          stuur({
+            t: "fout",
+            d:
+              error instanceof Anthropic.RateLimitError
+                ? "Het is even druk. Probeer het over een minuut opnieuw."
+                : error instanceof Anthropic.BadRequestError
+                  ? `De Claude API weigerde het verzoek: ${error.message.slice(0, 300)}`
+                  : "De assistent kon geen antwoord ophalen. Probeer het opnieuw.",
+          });
+        }
+      } finally {
+        // Ook bij een fout of een afgebroken gesprek: wat Meta deed, komt in het logboek.
+        if (logboek.length) {
+          await schrijfLogboek(logboek).catch((err) =>
+            console.error("[yves/paid-ads] logboek schrijven mislukt:", err instanceof Error ? err.message : err)
+          );
+        }
       }
-      controller.close();
+      if (!afgebroken.signal.aborted) controller.close();
     },
     cancel() {
       afgebroken.abort();
