@@ -4,9 +4,10 @@ import { getAccess } from "@/lib/access-store";
 import { requireEmail } from "@/lib/api-session";
 
 /**
- * Voor de API's onder `/api/marnix`. De middleware laat ze al alleen door
- * voor admins (`TEST_API` in `lib/access.ts`); deze routes controleren het
- * nog een keer, omdat ze naar Maileon en Asana schrijven.
+ * Voor de API's van de testpagina's (`/api/marnix`, `/api/yves`). De
+ * middleware laat ze al alleen door voor admins (`TEST_APIS` in
+ * `lib/access.ts`); deze routes controleren het nog een keer, omdat ze naar
+ * andere systemen schrijven (Maileon, Asana, het advertentieaccount).
  */
 export async function alleenAdmins(req: NextRequest): Promise<{ email: string } | { error: NextResponse }> {
   const sessie = requireEmail(req);

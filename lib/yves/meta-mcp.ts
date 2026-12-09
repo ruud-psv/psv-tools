@@ -1,0 +1,99 @@
+import type Anthropic from "@anthropic-ai/sdk";
+
+import { toolKind, type McpToolSnapshot, type ToolKind } from "@/lib/mcp/config";
+
+/**
+ * De Meta Ads MCP-server van Meta zelf (`mcp.facebook.com/ads`), voor de
+ * testpagina `/yves/paid-ads`. Claude roept de tools aan via de MCP-connector
+ * van de Claude API; PSV Tools bouwt voor het gesprek geen eigen MCP-client,
+ * en het token gaat alleen van onze server naar de API.
+ *
+ * Twee beveiligingslagen (zie `docs/ads-mcp-assistent.md`):
+ * 1. Meta: in Business Suite (Integraties > Ads MCP-server) staat per
+ *    advertentieaccount wat de MCP-server mag. Voor account PSV alleen
+ *    campagnes, advertentiesets en advertenties maken, en die starten uit.
+ * 2. Deze allowlist: alleen de tools hieronder gaan aan in het verzoek, de
+ *    rest staat uit (`default_config.enabled = false`).
+ */
+
+export const META_MCP_URL = "https://mcp.facebook.com/ads";
+/** De naam van de server in het verzoek; `mcp_toolset` verwijst ernaar. */
+export const META_MCP_SERVER_NAME = "meta-ads";
+/** Het token van system user `psv-ads-mcp`; staat in Vercel. */
+export const META_MCP_TOKEN_ENV = "META_MCP_TOKEN";
+/** Advertentieaccount PSV. Het enige account dat de system user mag zien. */
+export const AD_ACCOUNT_ID = "act_1062594023819316";
+
+/**
+ * De tools die de assistent mag gebruiken. Alles wat hier niet staat, staat
+ * uit. Alleen rapportage, het activiteitenlogboek en concepten maken
+ * (campagne, advertentieset, advertentie).
+ *
+ * Nog leeg: de echte namen staan op `/yves/paid-ads` onder "Tools bij Meta".
+ * Een naam die Meta niet kent, geeft bij de API alleen een waarschuwing; de
+ * pagina toont hem daarom apart, zodat een tikfout opvalt.
+ */
+export const META_MCP_ALLOWED_TOOLS: string[] = [];
+
+/** Het `mcp_toolset` voor het verzoek: alles uit, behalve de allowlist. */
+export function metaToolset(allowed: readonly string[] = META_MCP_ALLOWED_TOOLS): Anthropic.Beta.BetaMCPToolset {
+  return {
+    type: "mcp_toolset",
+    mcp_server_name: META_MCP_SERVER_NAME,
+    default_config: { enabled: false },
+    configs: Object.fromEntries(allowed.map((name) => [name, { enabled: true }])),
+  };
+}
+
+export interface MetaToolRegel {
+  name: string;
+  title?: string;
+  description: string;
+  /** Wat de tool over zichzelf zegt (MCP-annotaties). */
+  soort: ToolKind;
+  toegestaan: boolean;
+}
+
+export interface MetaToolOverzicht {
+  tools: MetaToolRegel[];
+  /** Namen op de allowlist die Meta niet kent. */
+  onbekend: string[];
+}
+
+/** Legt de tools die Meta nu aanbiedt naast de allowlist; toegestane tools eerst. */
+export function vergelijkTools(
+  live: McpToolSnapshot[],
+  allowed: readonly string[] = META_MCP_ALLOWED_TOOLS
+): MetaToolOverzicht {
+  const toegestaan = new Set(allowed);
+  const namen = new Set(live.map((t) => t.name));
+  const tools = live
+    .map((t) => ({
+      name: t.name,
+      ...(t.title ? { title: t.title } : {}),
+      description: t.description,
+      soort: toolKind(t),
+      toegestaan: toegestaan.has(t.name),
+    }))
+    .sort((a, b) => Number(b.toegestaan) - Number(a.toegestaan) || a.name.localeCompare(b.name));
+  return { tools, onbekend: allowed.filter((name) => !namen.has(name)) };
+}
+
+/** Eén regel per tool-aanroep in het gesprek, voor de pagina. */
+export interface ToolStap {
+  id: string;
+  naam: string;
+  /** `null` zolang er nog geen resultaat is. */
+  fout: boolean | null;
+  /** Bij een fout: het begin van de melding van Meta. */
+  melding?: string;
+}
+
+const MAX_MELDING = 300;
+
+/** De tekst van een `mcp_tool_result`, ingekort; voor een foutmelding op de pagina. */
+export function resultaatTekst(content: string | readonly { type: string; text?: string }[]): string {
+  const tekst = typeof content === "string" ? content : content.map((b) => b.text ?? "").join(" ");
+  const schoon = tekst.replace(/\s+/g, " ").trim();
+  return schoon.length > MAX_MELDING ? `${schoon.slice(0, MAX_MELDING)}…` : schoon;
+}
