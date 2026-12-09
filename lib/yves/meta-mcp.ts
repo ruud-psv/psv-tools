@@ -31,9 +31,10 @@ export const AD_ACCOUNT_ID = "act_1062594023819316";
  * leestools die nodig zijn om een concept goed in te vullen. De namen komen
  * uit "Tools bij Meta" op `/yves/paid-ads` (118 tools, december 2026).
  *
- * `ads_update_entity` staat aan: Meta blokkeert voor dit account status,
- * budget, doelgroep en creative, maar niet bijvoorbeeld naam, planning of
- * biedstrategie, ook niet bij items die live staan.
+ * `ads_update_entity` staat aan, alleen voor concepten: dat staat in de
+ * instructie van de route (een afspraak met het model). Meta blokkeert voor
+ * dit account status, budget, doelgroep en creative, maar niet bijvoorbeeld
+ * naam, planning of biedstrategie, ook niet bij items die live staan.
  *
  * Bewust uit, onder meer: `ads_activate_entity` (zet live),
  * `ads_duplicate_entity`, `ads_boost_ig_post`, nieuwe creatives en uploads,
@@ -68,7 +69,7 @@ export const META_MCP_ALLOWED_TOOLS: string[] = [
   "ads_create_ad_set",
   "ads_create_ad",
 
-  // Bestaande items aanpassen (Meta blokkeert status, budget, doelgroep en creative)
+  // Concepten aanpassen (de instructie: alleen concepten; Meta blokkeert status, budget, doelgroep en creative)
   "ads_update_entity",
 
   // Opzoeken om een concept in te vullen (alleen lezen)

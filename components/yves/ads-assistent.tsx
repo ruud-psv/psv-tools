@@ -4,16 +4,17 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { AlertTriangle, ArrowUp, Check, Loader2, MessageSquarePlus, Sparkles } from "lucide-react";
 
 import { formatAnswer } from "@/components/chat-opmaak";
+import { LEERFASE_DAGEN } from "@/lib/paid-ads/methode";
 import type { ToolStap } from "@/lib/yves/meta-mcp";
 import { cn } from "@/lib/utils";
 
-/** De drie tests uit de overdracht: lezen, een concept, en een actie die Meta moet weigeren. */
+/** Lezen, aanbevelingen en een concept, zoals in de overdracht. */
 const SUGGESTIES = [
   "Hoe presteerden de campagnes de afgelopen 7 dagen?",
+  `Welke advertentiesets die langer dan ${LEERFASE_DAGEN} dagen lopen kunnen beter, en wat raad je aan?`,
   "Wat is er deze week gewijzigd in het account?",
   "Welke advertentie had gisteren de laagste kosten per aankoop?",
   "Zet een conceptcampagne klaar voor de verkoop van museumtickets.",
-  "Verhoog het dagbudget van de best lopende campagne met € 10.",
 ];
 
 interface Bericht {
@@ -140,7 +141,7 @@ export function AdsAssistent() {
           <div>
             <h2 className="font-heading text-lg uppercase leading-tight">Vraag het advertentieaccount</h2>
             <p className="text-xs text-muted-foreground">
-              Rapporteren, concepten klaarzetten en bestaande items aanpassen in account PSV. Live zetten kan niet.
+              Rapporteren, aanbevelingen en concepten in account PSV. Wat loopt, pas je zelf aan in Ads Manager.
             </p>
           </div>
         </div>
