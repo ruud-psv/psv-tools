@@ -728,6 +728,8 @@ var PSVK_KF = {
   /* De Kit start maar één keer, op het eerste blok. Is het blok opnieuw
      opgebouwd, dan zetten we de uitklappers bij Vragen hier zelf aan. */
   function uitklappers(root) {
+    /* Via de Playable loader start de bundel de Kit zelf opnieuw. */
+    if (root.closest && root.closest('[data-psvk-bundel]')) return;
     Array.prototype.forEach.call(root.querySelectorAll('[data-psvk-accordion]'), function (kop) {
       kop.addEventListener('click', function () {
         var item = kop.closest('.psvk-accordion-item');
