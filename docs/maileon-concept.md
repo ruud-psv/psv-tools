@@ -1,7 +1,8 @@
 # Maileon-concept (test)
 
 Testpagina op `/marnix/maileon-concept`: een mail uit een Asana-taak (de
-content brief) of uit de Mail Builder als **concept** in Maileon zetten, een
+content brief), uit de Mail Builder of op een **template uit Maileon** als
+**concept** in Maileon zetten, een
 **voorbeeldlink** maken voor de aanvrager, en die link als reactie op de
 Asana-taak zetten. De eerste versie van de flow Asana → PSV Tools → Maileon.
 
@@ -12,7 +13,7 @@ API-route controleert het nog een keer, omdat hij naar Maileon schrijft.
 
 ## Gebruik
 
-De mail komt uit Asana, of uit de Mail Builder.
+De mail komt uit Asana, uit de Mail Builder, of uit een template in Maileon.
 
 **Uit Asana** (alleen het testproject, zie hieronder):
 
@@ -36,7 +37,17 @@ De mail komt uit Asana, of uit de Mail Builder.
 4. Klik op **Als concept in Maileon zetten**. Je krijgt het mailing-ID en een
    voorbeeldlink.
 
-Daarna in beide gevallen in Maileon: doelgroep (met de preference-regel),
+**Uit een template in Maileon:**
+
+1. Kies onder **Of: een template uit Maileon** een template en klik op
+   **Template kiezen**. De lijst komt uit de mediatheek van Maileon, van de
+   nieuwe en de oude editor, per map.
+2. Vul mailnaam, DMID, onderwerp en preview-tekst in.
+3. Klik op **Als concept in Maileon zetten**. Er komt altijd een **nieuw**
+   concept op dat template; de inhoud vul je daarna in Maileon in. Geeft
+   Maileon een voorbeeld, dan krijg je ook een voorbeeldlink.
+
+Daarna in alle gevallen in Maileon: doelgroep (met de preference-regel),
 testmail, inplannen.
 
 Staat er al een concept voor dezelfde DMID (of, zonder DMID, dezelfde naam),
@@ -281,6 +292,33 @@ ontbreekt", het footerbeeld) is "let op" en houdt het concept niet tegen
 (`builderPunten` in `lib/asana/mail.ts`); de rest van die controle is
 "nodig". Templates die in de Mail Builder tijdelijk uit de keuzelijst zijn,
 geven een "let op" om de opmaak te controleren.
+
+## Templates uit Maileon
+
+`lib/maileon/templates.ts` (met tests) en `app/api/marnix/maileon-templates`,
+met `MAILEON_API_KEY` (het PSV-account), alleen voor admins. Maileon heeft
+twee editors, elk met eigen templates; een mailing hoort bij één editor.
+
+| Stap | Nieuwe editor (CMS2) | Oude editor (CMS1) |
+|---|---|---|
+| Lijst | `GET /media/templates` (id, naam, pad `/default folder/Naam`, datum, tags) | `GET /media/templates/mailings` (naam, pad `Map/Naam`, datum) |
+| Nieuw concept | `POST /mailings?name=…&subject=…&type=regular&editorVersion=2` | idem met `editorVersion=1` |
+| Template zetten | `PUT /mailings/{id}/cms2/contents?templatePath=default folder/Naam` (pad zonder eerste `/`) | `PUT /mailings/{id}/template`, body `<templateid>Map/Naam</templateid>` |
+
+- Lukt de lijst van één editor niet (bijvoorbeeld omdat het account die
+  editor niet heeft), dan toont de pagina de andere met een melding.
+- Een template zetten zet de inhoud terug naar het template. Daarom zet PSV
+  Tools het onderwerp en de preview-tekst daarna nog een keer.
+- Altijd een nieuw concept: bestaande mailings past dit niet aan, en het
+  concept wordt niet onthouden zoals een concept uit de Mail Builder. Twee
+  keer dezelfde naam weigert Maileon.
+- Gaat het mis nadat de mailing is aangemaakt, dan noemt de melding het
+  mailing-ID, zodat je het concept in Maileon kunt opruimen.
+- **Nog niet getest tegen het echte account.** De aanroepen volgen de
+  documentatie van Maileon (support.maileon.com); de eerste keer op de
+  pagina laat zien of het PSV-account ze zo accepteert.
+- De inhoud van de brief gaat nog niet in een template uit Maileon: daarvoor
+  moeten we eerst zien hoe de templates zijn opgebouwd.
 
 ## Beelden
 
