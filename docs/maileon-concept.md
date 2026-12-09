@@ -440,11 +440,13 @@ geen melding in "Wat is er nieuw".
   vaste grenzen: alleen tekst, knoppen en links, daarna dezelfde controles,
   en een reactie met wat er is veranderd. Nog te kiezen: wanneer PSV Tools
   de feedback oppakt (subtaak afgevinkt?) en wat er gebeurt met de brief.
-- **De Mail Builder stoppen**: alles via Asana en Maileon. Eerst moeten alle
-  gebruikte templates in Maileon staan en te vullen zijn; dan wordt "geen
-  template in Maileon" een punt "nodig" in plaats van de HTML van de Mail
-  Builder, en verdwijnen het voorbeeld van de Mail Builder op de pagina en de
-  Mail Builder uit het menu. De regels (`lib/mail-builder/html.ts`) blijven
+- **De Mail Builder stoppen**: alles via Asana en Maileon. De Mail Builder
+  staat sinds 9 december 2026 niet meer in het menu en op het dashboard
+  (`uitMenu` in `lib/tools.ts`); de pagina en het toegangsrecht blijven, voor
+  wie de link heeft. Nog te doen: zodra alle gebruikte templates in Maileon
+  staan en te vullen zijn, wordt "geen template in Maileon" een punt "nodig"
+  in plaats van de HTML van de Mail Builder, en verdwijnt het voorbeeld van
+  de Mail Builder op de pagina. De regels (`lib/mail-builder/html.ts`) blijven
   in gebruik.
 - **Oude concepten**: een taak die vóór de templates via de Mail Builder ging,
   krijgt bij een nieuwe versie een nieuw concept op het template. Het oude

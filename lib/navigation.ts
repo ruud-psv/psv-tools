@@ -85,7 +85,6 @@ const SPECS: SectionSpec[] = [
         hrefs: [
           "/dashboard/copy-generator",
           "/dashboard/utm-builder",
-          "/dashboard/mail-builder",
           "/dashboard/rapportage-generator",
           "/dashboard/kleurplaat",
           "/dashboard/groepsfoto",
@@ -126,6 +125,11 @@ const SPECS: SectionSpec[] = [
 ];
 
 const BETA_HREFS = new Set(betaTools.map((t) => t.href));
+
+/** Pagina's die bestaan maar niet in het menu staan (`uitMenu` in `lib/tools.ts`). */
+export const UIT_MENU: ReadonlySet<string> = new Set(
+  [...makeTools, ...knowledgeTools, ...insightTools].filter((t) => t.uitMenu).map((t) => t.href)
+);
 
 /** Alle pagina's uit `lib/tools.ts`, op href. */
 export const ALL_LINKS: Map<string, NavLink> = new Map(
