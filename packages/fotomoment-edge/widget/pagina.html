@@ -1,0 +1,158 @@
+<!-- ============================================================
+     PSV KERSTFOTO 2026 — eigen foto bekijken met de code van je kaartje.
+     Gebouwd op PSV Campaign Kit v1.0. Pagina-eigen prefix: psvk-kf-.
+
+     De instellingen (adres van het script, event) staan bovenaan het JS-blok.
+     De QR-code op het kaartje linkt naar deze pagina met #code=ABCD-EFGH;
+     dan staat de code al ingevuld.
+
+     Nog invullen (zoek op TODO):
+     - link naar de privacyverklaring
+     - definitieve teksten bij de vinkjes, na akkoord van legal
+     ============================================================ -->
+
+<div id="psvk-app" class="psvk-app">
+
+  <a class="psvk-skiplink" href="#psvk-main">Ga naar de inhoud</a>
+
+  <!-- ========== HEADER ========== -->
+  <header class="psvk-header">
+    <div class="psvk-wrap psvk-header-inner">
+      <a class="psvk-logo" href="https://www.psv.nl" target="_blank" rel="noopener">
+        <img src="/files/4075/uploads/16747a71-3f29-4df4-9e77-9590a956f8ec.png" alt="PSV" fetchpriority="high">
+      </a>
+    </div>
+  </header>
+
+  <main id="psvk-main">
+
+  <!-- ========== HERO ========== -->
+  <section class="psvk-hero psvk-red psvk-kerst-hero">
+    <div class="psvk-hero-inner">
+      <h1 class="psvk-hero-title">
+        <span style="display:block">Jouw</span>
+        <span class="psvk-mark">kerstfoto</span>
+      </h1>
+      <p class="psvk-hero-lead">Op 20 december ging je met Jerdy en de Kerstman op de foto. Vul de code van je kaartje in en bekijk je foto.</p>
+    </div>
+  </section>
+
+  <!-- ========== DE FOTO (licht) ========== -->
+  <section class="psvk-section psvk-light" id="psvk-kf">
+    <div class="psvk-wrap psvk-wrap-narrow">
+
+      <!-- Stap 1: code invullen -->
+      <form class="psvk-kf-kaart" id="psvk-kf-form" novalidate>
+        <h2 class="psvk-title">Bekijk je foto</h2>
+        <p class="psvk-lead">Je foto staat niet in een openbaar album. Alleen wie de code van jouw kaartje heeft, kan hem zien.</p>
+
+        <div class="psvk-kf-veld">
+          <label class="psvk-kf-label" for="psvk-kf-code">Code van je kaartje</label>
+          <input class="psvk-kf-input" id="psvk-kf-code" name="code" type="text"
+                 inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 maxlength="12" placeholder="ABCD-EFGH" aria-describedby="psvk-kf-code-hint">
+          <p class="psvk-kf-hint" id="psvk-kf-code-hint">8 tekens, letters en cijfers. Staat onder de QR-code.</p>
+        </div>
+
+        <!-- TODO legal: definitieve tekst -->
+        <label class="psvk-kf-check">
+          <input type="checkbox" id="psvk-kf-akkoord">
+          <span>Ik ben 16 jaar of ouder, en ouder of wettelijk vertegenwoordiger van de minderjarigen op deze foto.</span>
+        </label>
+
+        <p class="psvk-kf-fout" id="psvk-kf-fout" role="alert" hidden></p>
+
+        <div class="psvk-stack" style="margin-top:24px">
+          <button type="submit" class="psvk-btn psvk-btn-primary" id="psvk-kf-open">Bekijk mijn foto</button>
+        </div>
+
+        <!-- TODO: link naar de privacyverklaring -->
+        <p class="psvk-kf-klein">We leggen vast wanneer je je foto bekijkt en wat je aanvinkt, zodat we kunnen laten zien dat je toestemming gaf. Lees meer in de <a href="https://www.psv.nl/privacy" target="_blank" rel="noopener">privacyverklaring</a>.</p>
+      </form>
+
+      <!-- Stap 2: de foto('s) -->
+      <div id="psvk-kf-resultaat" hidden>
+        <header class="psvk-head">
+          <h2 class="psvk-title" id="psvk-kf-titel" tabindex="-1">Jouw kerstfoto</h2>
+          <p class="psvk-meta" id="psvk-kf-meta"></p>
+        </header>
+
+        <div class="psvk-kf-fotos" id="psvk-kf-fotos"></div>
+
+        <!-- Promotie: een aparte opt-in, nooit vooraf aangevinkt. TODO legal: definitieve tekst -->
+        <div class="psvk-kf-kaart psvk-kf-promo">
+          <h3 class="psvk-subtitle">Mag PSV je foto delen?</h3>
+          <p class="psvk-kf-tekst">Misschien willen we een paar kerstfoto&apos;s laten zien, bijvoorbeeld op social media van PSV. Dat doen we alleen als je dat hieronder aanvinkt. Je kunt het altijd weer uitzetten.</p>
+          <label class="psvk-kf-check">
+            <input type="checkbox" id="psvk-kf-promotie">
+            <span>PSV mag deze foto gebruiken op social media, de website en in andere uitingen van PSV. Ik bevestig dat iedereen op de foto, en bij kinderen jonger dan 16 hun ouder, hiermee instemt.</span>
+          </label>
+          <p class="psvk-kf-status" id="psvk-kf-promotie-status" aria-live="polite"></p>
+        </div>
+
+        <div class="psvk-kf-weg">
+          <button type="button" class="psvk-kf-tekstknop" id="psvk-kf-verwijder">Verwijder mijn foto</button>
+          <p class="psvk-kf-klein">Je foto is dan voor iedereen weg, ook voor jou. Dat kan niet ongedaan worden.</p>
+        </div>
+        <p class="psvk-kf-klein"><button type="button" class="psvk-kf-tekstknop" data-psvk-kf-andere>Nog een kaartje? Vul een andere code in</button></p>
+      </div>
+
+      <!-- Na verwijderen -->
+      <div class="psvk-kf-kaart" id="psvk-kf-weg" hidden>
+        <h2 class="psvk-title" tabindex="-1">Je foto is verwijderd</h2>
+        <p class="psvk-lead">De foto bij deze code staat niet meer online, en PSV gebruikt hem nergens voor. Fijne feestdagen!</p>
+        <p class="psvk-kf-klein"><button type="button" class="psvk-kf-tekstknop" data-psvk-kf-andere>Vul een andere code in</button></p>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========== VRAGEN (donker) ========== -->
+  <section class="psvk-section psvk-dark" id="psvk-kf-vragen">
+    <div class="psvk-wrap psvk-wrap-narrow">
+      <header class="psvk-head">
+        <h2 class="psvk-title">Vragen</h2>
+      </header>
+      <div class="psvk-accordion psvk-kf-accordion">
+        <div class="psvk-accordion-item">
+          <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Wie kan mijn foto zien?<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
+          <div class="psvk-accordion-body" hidden>Alleen wie de code van jouw kaartje heeft. Er is geen openbaar album, en de codes zijn willekeurig: je kunt de foto van iemand anders niet raden. Deel je code dus alleen met wie je foto mag zien.</div>
+        </div>
+        <div class="psvk-accordion-item">
+          <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Hoe lang staat mijn foto online?<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
+          <!-- TODO: bewaartermijn van gebruikte foto's aanvullen; 31 januari = einddatum in PSV Tools -->
+          <div class="psvk-accordion-body" hidden>Download je foto, dan heb je hem altijd. Foto&apos;s waarvan de code nooit is gebruikt, verwijderen we na 31 januari 2027.</div>
+        </div>
+        <div class="psvk-accordion-item">
+          <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Ik ben mijn kaartje kwijt<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
+          <div class="psvk-accordion-body" hidden>Zonder code kunnen we je foto helaas niet vinden. Zo blijft je foto privé: we kunnen niet zien welke foto bij wie hoort.</div>
+        </div>
+        <div class="psvk-accordion-item">
+          <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Kan ik mijn toestemming later intrekken?<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
+          <div class="psvk-accordion-body" hidden>Ja. Vul je code opnieuw in en zet het vinkje uit. Of verwijder je foto helemaal met de knop onder je foto.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+
+  <!-- ========== FOOTER ========== -->
+  <footer class="psvk-footer">
+    <div class="psvk-wrap">
+      <p class="psvk-footer-note">PSV | Fijne feestdagen</p>
+    </div>
+  </footer>
+
+  <!-- ========== BEVESTIGEN: VERWIJDEREN ==========
+       Native <dialog>: komt in de top layer, geen last van Playable's wrappers. -->
+  <dialog class="psvk-kf-dialog" id="psvk-kf-dialoog" aria-labelledby="psvk-kf-dialoog-titel">
+    <h2 class="psvk-subtitle" id="psvk-kf-dialoog-titel">Foto verwijderen?</h2>
+    <p class="psvk-kf-tekst">Je foto is daarna voor iedereen weg, ook voor jou. Heb je hem nog niet gedownload? Doe dat dan eerst.</p>
+    <div class="psvk-stack" style="margin-top:24px">
+      <button type="button" class="psvk-btn psvk-btn-dark psvk-btn-flat" id="psvk-kf-ja">Ja, verwijder</button>
+      <button type="button" class="psvk-btn psvk-btn-primary psvk-btn-flat" data-psvk-kf-sluit>Nee, toch niet</button>
+    </div>
+  </dialog>
+
+</div>
