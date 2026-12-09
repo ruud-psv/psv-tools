@@ -171,27 +171,28 @@ twee wijzigingen tegelijk elkaar niet overschrijven).
    wijziging goed, en `controleerToolArgumenten` bewaakt de grenzen (nooit
    aanzetten, geen doelgroep of creative).
 
-## Wat er in Meta aan moet
+## Wat er in Meta aan staat
 
-Voor account PSV (Business Suite > Integraties > Ads MCP-server):
+Voor account PSV (Business Suite > Integraties > Ads MCP-server), sinds
+9 december 2026 5 van de 7 acties:
 
 - **Aan**: campagnes maken, advertentiesets maken, advertenties maken (nieuwe
   items starten uit), **status bewerken** (zodat een aanbeveling om te
   pauzeren kan worden doorgevoerd) en **budget bewerken of instellen** (voor
   budgetwijzigingen, en voor concepten met een budget).
 - **Uit**: doelgroep bewerken en creative bewerken.
+
+Status en budget staan aan voor het token, niet per knop. Dat alleen
+"Doorvoeren" ze gebruikt, regelt PSV Tools: het model heeft geen tool om iets
+te wijzigen, en `controleerToolArgumenten` laat status alleen naar `PAUSED`
+gaan. Zet je in Meta later iets aan of uit, kijk dan of `DOORVOER_GRENZEN` en
+`controleerToolArgumenten` nog kloppen.
 - Kijk ook of daar een instelling voor concepten ("draft publishing") is. Volgens
   de toolbeschrijvingen van Meta zet Meta wijzigingen dan als concept in Ads
   Manager klaar, en gaat er niets live tot iemand het publiceert (in Ads
   Manager, of met `ads_activate_entity`, dat bij PSV Tools uit staat). Dat
   geldt alleen voor accounts die daarvoor in aanmerking komen. Dit is nog
   niet gecontroleerd.
-
-Volgorde: eerst deze versie van PSV Tools live, dan de schakelaars in Meta.
-In een eerdere versie kon de chat nog `ads_update_entity` gebruiken.
-
-Zolang status en budget in Meta uit staan, weigert Meta zo'n doorgevoerde
-aanbeveling: die staat dan op "Mislukt" met de melding van Meta.
 
 ## Wat er bij Meta is ingericht
 
@@ -267,19 +268,19 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
   gewijzigd te zijn. Vraag ook iets wat niet mag (iets aanzetten, een
   doelgroep wijzigen): dan hoort er geen kaartje te komen.
 - Een concept laten klaarzetten, en in Ads Manager controleren dat het uit
-  staat. Staat "budget bewerken of instellen" in Meta nog uit, dan kan Meta
-  een concept met budget weigeren; dat staat dan op de pagina.
-- Een aanbeveling om te pauzeren of het budget aan te passen doorvoeren:
-  zolang status en budget in Meta uit staan, hoort die te mislukken met de
-  melding van Meta; daarna hoort hij te lukken.
+  staat.
+- De hele weg zonder iets te raken wat loopt: laat een concept klaarzetten,
+  vraag in de chat om het budget van dat concept aan te passen, voer het
+  voorstel door, en kijk in Ads Manager en het logboek of het klopt. Daarna
+  pas een voorstel of aanbeveling voor iets wat loopt.
+- Iets wat niet mag, zoals een doelgroep of creative wijzigen: daar hoort
+  geen kaartje voor te komen. Meta weigert het ook zelf.
 
 ## Open punten
 
-- Meta beschrijft alleen user access tokens. Of het token van een system user
-  (rol Employee) werkt, blijkt uit **Tools bij Meta**. Werkt het niet, zet de
-  app-rol van `psv-ads-mcp` dan op "App ontwikkelen", of gebruik een user
-  token. (Het token van Paid Ads, `META_ADS_ACCESS_TOKEN`, gaf eerder een 401;
-  zie `docs/beheer.md`.)
+- Het token van de system user (rol Employee) werkt: Meta gaf 118 tools.
+  (Meta beschrijft alleen user access tokens; het token van Paid Ads,
+  `META_ADS_ACCESS_TOKEN`, gaf eerder een 401, zie `docs/beheer.md`.)
 - Nog niet besloten: is de assistent straks voor het paid team, voor de
   marketeers (Kaartverkoop, FANclub, Museum & Tours), of voor allebei? Daarna
   kan hij als tab naast het Paid Ads-overzicht.
