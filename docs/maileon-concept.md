@@ -398,8 +398,8 @@ grijs, met losse beelden ertussen ("Live op ESPN"). Elk blok uit de brief
 wordt een kopie van het voorbeeldblok in die kleur (grijs alleen als het
 template een grijs blok heeft), met het beeld uit `blok-1.jpg`, … Zonder
 bijlage blijft het beeld van het voorbeeldblok staan, met een "let op". De
-voorbeeldblokken en de losse beelden verdwijnen, net als in de Mail Builder
-("let op"). De zwarte knop krijgt de link uit de brief en "ALLES OVER DE
+voorbeeldblokken en de losse beelden verdwijnen, net als in de Mail Builder:
+die horen niet in de mail (besloten december 2026). De zwarte knop krijgt de link uit de brief en "ALLES OVER DE
 WEDSTRIJD". Het laatste beeld vóór de feedback en socials is de footer en
 blijft. De marges komen hier van de voorbeeldblokken zelf.
 
@@ -468,9 +468,6 @@ geen melding in "Wat is er nieuw".
 
 **In PSV Tools:**
 
-- **Losse beelden bij Pre-match** ("Live op ESPN", "Tickets beschikbaar"):
-  die haalt PSV Tools weg, zoals de Mail Builder. Als ze standaard in elke
-  pre-match horen, kunnen ze ook blijven staan.
 - **PSV Play, Enquête en Phoxy**: nog geen template in Maileon; ook een eigen
   opbouw. Business, Partnerships, Tours en FC PSV O12/O16 werken zodra ze in
   de map staan.

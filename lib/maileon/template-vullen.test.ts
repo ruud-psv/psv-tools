@@ -236,7 +236,7 @@ for (const naam of ["prematch-psv1", "prematch-vrouwen"]) {
       "image:Footer",
     ];
     assert.deepEqual(samen.filter((x) => !x.startsWith("text:") || !/Bekijk online/.test(x)), verwacht);
-    assert.match(letOp.join("\n"), /losse beelden uit het template/);
+    assert.doesNotMatch(letOp.join("\n"), /losse beelden/);
 
     // Beeld en links met UTM.
     const beeld = delen.find((d) => d.content.alt === "De trainer");
