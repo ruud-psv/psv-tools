@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import type { BlokOpzet } from "@/lib/asana/brief";
 
-import { TemplateVorm, blokkenVan, tekstHtml, vulTemplate, type TemplateInhoud } from "./template-vullen";
+import { RUIMTE, TemplateVorm, blokkenVan, tekstHtml, vulTemplate, type TemplateInhoud } from "./template-vullen";
 
 const fixture = (naam: string) => readFileSync(new URL(`./fixtures/template-${naam}.html`, import.meta.url), "utf8");
 const TEMPLATES = ["kaartverkoop", "fanstore", "soccer-school"].map((naam) => ({ naam, html: fixture(naam) }));
@@ -93,6 +93,58 @@ for (const { naam, html } of TEMPLATES) {
     );
   });
 }
+
+/** De inhoud tussen aanhef en footer: per deel de ruimte erboven en eronder. */
+function ritme(html: string) {
+  const b = blokkenVan(html);
+  const a = b.findIndex((x) => String(x.content.text ?? "").includes("FIRSTNAME"));
+  const eind = b.findIndex((x, i) => i > a && x.soort !== "text" && x.soort !== "button");
+  return { aanhef: b[a], delen: b.slice(a + 1, eind) };
+}
+
+for (const { naam, html } of TEMPLATES) {
+  test(`witruimte (${naam}): één ritme, niet de marges van de voorbeeldblokken`, () => {
+    const { aanhef, delen } = ritme(vulTemplate(html, INHOUD).html);
+    const tekst = (d: (typeof delen)[number]) => String(d.content.text ?? d.content.label ?? "");
+    const ruimte = delen.map((d) => [tekst(d).replace(/<[^>]+>/g, "").slice(0, 14), d.boven, d.onder]);
+    assert.equal(aanhef.onder, RUIMTE.tussen);
+    assert.deepEqual(ruimte, [
+      // Wit: tekst, knop (20 erboven), en dan een wissel naar grijs.
+      ["De kaartverkoo", 0, 0],
+      ["KOOP TICKETS", RUIMTE.tussen, RUIMTE.vlak],
+      // Grijs: titel, tekst (10 eronder), knop.
+      ["Bereikbaarheid", RUIMTE.vlak, 0],
+      ["Kom op tijd, l", RUIMTE.onderTitel, 0],
+      ["ROUTE", RUIMTE.tussen, RUIMTE.vlak],
+      // Wit: titel, tekst, afsluiting, en de ruimte vóór de footer.
+      ["Parkeren", RUIMTE.vlak, 0],
+      ["Parkeer bij he", RUIMTE.onderTitel, 0],
+      ["Tot dinsdag!", RUIMTE.tussen, RUIMTE.einde],
+    ]);
+    // De knoppen staan gelijk met de tekst.
+    const links = new Set(delen.map((d) => d.links));
+    assert.equal(links.size, 1, `links: ${[...links].join(", ")}`);
+  });
+}
+
+test("witruimte: tekst, knop en afsluiting zonder titels: overal even veel", () => {
+  const { delen } = ritme(
+    vulTemplate(TEMPLATES[0].html, {
+      blokken: [blok({ content: "Eerste.", heeftCta: true, ctaLabel: "KNOP", ctaUrl: "https://www.psv.nl" }), blok({ content: "Tweede." })],
+      afsluiting: "Tot snel!",
+      utmCampaign: UTM,
+    }).html
+  );
+  assert.deepEqual(
+    delen.map((d) => [d.boven, d.onder]),
+    [
+      [0, 0],
+      [RUIMTE.tussen, 0],
+      [RUIMTE.tussen, 0],
+      [RUIMTE.tussen, RUIMTE.einde],
+    ]
+  );
+});
 
 test("vullen: elk nieuw blok heeft een eigen id", () => {
   const { html: uit } = vulTemplate(TEMPLATES[0].html, INHOUD);

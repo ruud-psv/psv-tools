@@ -355,6 +355,12 @@ met tests op de drie templates in `lib/maileon/fixtures/`):
    - **Footer**: de zin "Je ontvangt deze e-mail omdat…" wordt die uit de
      brief. Al het andere (logo, socials, contact, afmelden) blijft.
    Links krijgen UTM en het tracking-token van Maileon (`[[LINK|"…"]]`).
+   **Witruimte** komt niet van de voorbeeldblokken (die hebben marges voor
+   hun eigen plek), maar van één ritme (`RUIMTE`): 20px tussen tekst, knop
+   en afsluiting op dezelfde achtergrond, 10px onder een titel, 30px boven
+   een titel, 20px binnen een vlak bij een wissel van wit naar grijs, en 30px
+   onder het laatste deel. Onder de aanhef ook 20px. Knoppen staan links en
+   rechts gelijk met de tekst.
 3. Een mailing in de nieuwe editor aanmaken en de gevulde zip uploaden:
    `PUT /mailings/{id}/cms2/contents` met JSON `{"content": "<zip in base64>"}`.
    Het concept blijft zo te bewerken in de editor van Maileon.
@@ -369,9 +375,10 @@ tekstblok kan PSV Tools niet vullen; dat geeft een reactie met de fout.
 **Nog niet zeker, eerste test in Maileon:**
 
 - De sleutel van de link van een knop (`link`) staat niet in de
-  documentatie van Maileon. Controleer of de knoppen een link hebben.
-- Of Maileon de upload zo accepteert, en of de header (een link naar Bunny)
-  goed wordt getoond.
+  documentatie van Maileon. In de eerste test had de knop een getrackte link;
+  controleer nog dat die op de goede pagina uitkomt, met UTM.
+- Upload en header (een link naar Bunny, met alt-tekst en link) werkten in
+  de eerste test.
 - Of Maileon een voorbeeld geeft voor een mailing in de nieuwe editor. Zo
   niet, dan verwijst de voorbeeldlink naar Maileon.
 - Of `GET /mailings/{id}/cms2/contents` na het uploaden steeds dezelfde

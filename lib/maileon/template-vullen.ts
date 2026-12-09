@@ -143,11 +143,83 @@ function metKleur(json: BlokJson, kleur: string | undefined): BlokJson {
   return json;
 }
 
-function metPaddingBoven(json: BlokJson, px: number): BlokJson {
-  const s = json.style as { contentStyle?: { padding?: Record<string, number> } } | undefined;
-  const p = s?.contentStyle?.padding;
-  if (p && typeof p.paddingTop === "number" && p.paddingTop >= 0 && p.paddingTop < px) p.paddingTop = px;
-  return json;
+/* ---------- Witruimte ---------- */
+
+/**
+ * De witruimte in de inhoud komt niet van de voorbeeldblokken (die hebben
+ * elk hun eigen marges, bedoeld voor hun plek in het template), maar van één
+ * ritme, in pixels:
+ */
+export const RUIMTE = {
+  /** Tussen twee delen op dezelfde achtergrond: tekst, knop, afsluiting. */
+  tussen: 20,
+  /** Tussen een titel en de tekst eronder. */
+  onderTitel: 10,
+  /** Boven een titel (een nieuw blok) op dezelfde achtergrond. */
+  bovenTitel: 30,
+  /** Binnen een vlak bij een wissel van achtergrond (wit naar grijs en terug). */
+  vlak: 20,
+  /** Onder het laatste deel, vóór de footer. */
+  einde: 30,
+} as const;
+
+type Padding = Record<string, unknown>;
+
+function paddingVan(json: BlokJson, soort: string): Padding | undefined {
+  const s = json.style as { padding?: unknown; contentStyle?: { padding?: unknown } } | undefined;
+  const p = soort === "button" ? s?.padding : s?.contentStyle?.padding;
+  return p && typeof p === "object" ? (p as Padding) : undefined;
+}
+
+/** Zet de marges boven en onder (en eventueel links en rechts) van een tekst- of knopblok. */
+function zetPadding(json: BlokJson, soort: string, boven: number, onder: number, zijkant?: { links: number; rechts: number }): void {
+  const style = (json.style ??= {}) as Record<string, unknown>;
+  const nieuw: Padding = {
+    ...(paddingVan(json, soort) ?? {}),
+    padding: -1,
+    paddingTop: boven,
+    paddingBottom: onder,
+    ...(zijkant && { paddingLeft: zijkant.links, paddingRight: zijkant.rechts }),
+  };
+  if (soort === "button") {
+    style.padding = nieuw;
+  } else {
+    const content = (style.contentStyle && typeof style.contentStyle === "object" ? style.contentStyle : {}) as Record<string, unknown>;
+    style.contentStyle = { ...content, padding: nieuw };
+  }
+}
+
+/** Links en rechts van een tekstblok, zodat knoppen gelijk staan met de tekst. */
+function zijkantVan(blok: Blok): { links: number; rechts: number } | undefined {
+  const p = paddingVan(blok.json, blok.soort);
+  const links = p?.paddingLeft;
+  const rechts = p?.paddingRight;
+  return typeof links === "number" && links >= 0 && typeof rechts === "number" && rechts >= 0 ? { links, rechts } : undefined;
+}
+
+type Rol = "titel" | "tekst" | "knop" | "afsluiting";
+
+interface Deel {
+  proto: Blok;
+  json: BlokJson;
+  rol: Rol;
+  kleur: string | undefined;
+}
+
+/** Marges boven en onder per deel, volgens `RUIMTE`. De aanhef erboven heeft `RUIMTE.tussen` onder zich. */
+function metRitme(delen: Deel[], wit: string | undefined, zijkant: { links: number; rechts: number } | undefined): void {
+  delen.forEach((deel, k) => {
+    const vorige = delen[k - 1];
+    const volgende = delen[k + 1];
+    let boven: number;
+    if (!vorige) boven = deel.kleur === wit ? 0 : RUIMTE.vlak;
+    else if (vorige.kleur !== deel.kleur) boven = RUIMTE.vlak;
+    else if (deel.rol === "titel") boven = RUIMTE.bovenTitel;
+    else if (vorige.rol === "titel" && deel.rol === "tekst") boven = RUIMTE.onderTitel;
+    else boven = RUIMTE.tussen;
+    const onder = !volgende ? RUIMTE.einde : volgende.kleur !== deel.kleur ? RUIMTE.vlak : 0;
+    zetPadding(deel.json, deel.proto.soort, boven, onder, deel.rol === "knop" ? zijkant : undefined);
+  });
 }
 
 /* ---------- Tekst en links ---------- */
@@ -260,7 +332,7 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
   const wit = kleurVan(tekstWit);
   const grijs = kleurVan(tekstGrijs) ?? kleurVan(titelProto) ?? "#F1F1F1";
 
-  const nieuw: string[] = [];
+  const delen: Deel[] = [];
   let naTitel = false;
   inhoud.blokken.forEach((blok, i) => {
     const titel = (blok.titel ?? "").trim();
@@ -271,7 +343,7 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
     if (titel && titelProto) {
       const json = metKleur(kopie(titelProto.json), kleur);
       json.content = { ...json.content, text: `<b>${escapeHtml(titel)}</b>` };
-      nieuw.push(schrijfBlok(titelProto, json));
+      delen.push({ proto: titelProto, json, rol: "titel", kleur });
     } else if (titel) {
       content = content ? `<b>${escapeHtml(titel)}</b><br>${content}` : `<b>${escapeHtml(titel)}</b>`;
     }
@@ -279,9 +351,8 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
     if (content) {
       const proto = titel && tekstGrijs ? tekstGrijs : naTitel && tekstNa ? tekstNa : tekstWit;
       const json = metKleur(kopie(proto.json), kleur);
-      if (!titel && i > 0) metPaddingBoven(json, 20);
       json.content = { ...json.content, text: tekstHtml(content, inhoud.utmCampaign) };
-      nieuw.push(schrijfBlok(proto, json));
+      delen.push({ proto, json, rol: "tekst", kleur });
     }
 
     if (knop) {
@@ -293,7 +364,7 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
         const link = linkToken(knop.url, inhoud.utmCampaign);
         json.content = { ...json.content, label: knop.label, ...(link && { link }) };
         if (!link) letOp.push(`De knop "${knop.label}" heeft geen link.`);
-        nieuw.push(schrijfBlok(proto, json));
+        delen.push({ proto, json, rol: "knop", kleur });
       }
     }
     if (titel) naTitel = true;
@@ -302,10 +373,12 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
   if (inhoud.afsluiting) {
     const proto = afsluitProto ?? tekstNa ?? tekstWit;
     const json = metKleur(kopie(proto.json), wit);
-    if (!afsluitProto) metPaddingBoven(json, 20);
     json.content = { ...json.content, text: tekstHtml(inhoud.afsluiting, inhoud.utmCampaign) };
-    nieuw.push(schrijfBlok(proto, json));
+    delen.push({ proto, json, rol: "afsluiting", kleur: wit });
   }
+
+  metRitme(delen, wit, zijkantVan(tekstWit));
+  const nieuw = delen.map((d) => schrijfBlok(d.proto, d.json));
 
   // Vervangingen van achter naar voor, zodat de posities kloppen.
   const vervangingen: { start: number; eind: number; tekst: string }[] = [];
@@ -315,9 +388,14 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
     vervangingen.push({ start: blokken[a].eind, eind: blokken[a].eind, tekst: nieuw.join("\n") });
   }
 
-  if (inhoud.aanhef) {
+  // De aanhef: de tekst uit de brief, en onder de aanhef dezelfde ruimte als tussen de rest.
+  const aanhefPadding = paddingVan(blokken[a].json, "text");
+  const aanhefOnder = aanhefPadding?.paddingBottom;
+  if (inhoud.aanhef || aanhefOnder !== RUIMTE.tussen) {
     const json = kopie(blokken[a].json);
-    json.content = { ...json.content, text: vulAanhef(tekstVan(blokken[a]), inhoud.aanhef) };
+    if (inhoud.aanhef) json.content = { ...json.content, text: vulAanhef(tekstVan(blokken[a]), inhoud.aanhef) };
+    const boven = typeof aanhefPadding?.paddingTop === "number" && aanhefPadding.paddingTop >= 0 ? aanhefPadding.paddingTop : RUIMTE.einde;
+    zetPadding(json, "text", boven, RUIMTE.tussen);
     vervangingen.push({ start: blokken[a].start, eind: blokken[a].eind, tekst: schrijfBlok(blokken[a], json) });
   }
 
@@ -353,6 +431,18 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
 /* ---------- Voor de tests en de controle ---------- */
 
 /** De blokken van een (gevuld) template: soort en inhoud, om te controleren wat erin staat. */
-export function blokkenVan(html: string): { soort: string; content: Record<string, unknown>; kleur?: string }[] {
-  return leesBlokken(html).map((b) => ({ soort: b.soort, content: b.json.content ?? {}, ...(kleurVan(b) && { kleur: kleurVan(b) }) }));
+export function blokkenVan(
+  html: string
+): { soort: string; content: Record<string, unknown>; kleur?: string; boven?: number; onder?: number; links?: number }[] {
+  return leesBlokken(html).map((b) => {
+    const p = paddingVan(b.json, b.soort);
+    const getal = (w: unknown) => (typeof w === "number" && w >= 0 ? w : undefined);
+    const ruimte = { boven: getal(p?.paddingTop), onder: getal(p?.paddingBottom), links: getal(p?.paddingLeft) };
+    return {
+      soort: b.soort,
+      content: b.json.content ?? {},
+      ...(kleurVan(b) && { kleur: kleurVan(b) }),
+      ...Object.fromEntries(Object.entries(ruimte).filter(([, w]) => w !== undefined)),
+    };
+  });
 }
