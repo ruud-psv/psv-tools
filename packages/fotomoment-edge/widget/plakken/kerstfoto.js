@@ -434,11 +434,19 @@ var PSVK_KF = {
     });
   }
 
+  /* Welk blok al gestart is, houden we bij in JavaScript en niet met een
+     attribuut in de HTML: Playable bouwt de pagina na het laden opnieuw op
+     uit de HTML, en dan zou een attribuut meekopiëren. De knoppen in de
+     nieuwe kopie kregen dan geen klik-afhandeling, en er gebeurde niets. */
+  var eersteRoot = null;
+
   function start(root) {
-    if (!root || root.getAttribute('data-psvk-kf') === '1') return;
+    if (!root || root.__psvkKf) return;
     var form = root.querySelector('#psvk-kf-form');
     if (!form) return;
-    root.setAttribute('data-psvk-kf', '1');
+    root.__psvkKf = true;
+    if (!eersteRoot) eersteRoot = root;
+    else uitklappers(root);
 
     var invoer = root.querySelector('#psvk-kf-code');
     var akkoord = root.querySelector('#psvk-kf-akkoord');
@@ -717,6 +725,20 @@ var PSVK_KF = {
   /* De Kit kan zijn psvk:ready al gestuurd hebben voordat deze code draait,
      en Playable bouwt het blok soms opnieuw op. Daarom starten we ook zelf,
      en opnieuw zodra er een nieuw #psvk-app verschijnt. */
+  /* De Kit start maar één keer, op het eerste blok. Is het blok opnieuw
+     opgebouwd, dan zetten we de uitklappers bij Vragen hier zelf aan. */
+  function uitklappers(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('[data-psvk-accordion]'), function (kop) {
+      kop.addEventListener('click', function () {
+        var item = kop.closest('.psvk-accordion-item');
+        var body = item && item.querySelector('.psvk-accordion-body');
+        var open = kop.getAttribute('aria-expanded') === 'true';
+        kop.setAttribute('aria-expanded', open ? 'false' : 'true');
+        if (body) body.hidden = open;
+      });
+    });
+  }
+
   function probeer() { start(document.getElementById('psvk-app')); }
   document.addEventListener('psvk:ready', function (e) { start(e.detail && e.detail.root); });
   probeer();
