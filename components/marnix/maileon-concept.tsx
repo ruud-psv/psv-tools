@@ -10,14 +10,16 @@ import { Label } from "@/components/ui/label";
 import type { MailOpzet, Punt } from "@/lib/asana/brief";
 import { builderPunten, mailUitOpzet } from "@/lib/asana/mail";
 import { MAX_NAAM, NAAM_ADVIES, conceptNaam } from "@/lib/maileon/concept-naam";
+import type { Editor, MaileonTemplate } from "@/lib/maileon/templates";
 import { generateEmailHTML, type MailBuilderState } from "@/lib/mail-builder/html";
 
 /**
  * Testpagina: een mail als concept in Maileon zetten en de voorbeeldlink
  * delen. De mail komt uit een taak in het Asana-testproject (de content brief
- * wordt omgezet met de generator van de Mail Builder), of uit een Download van
- * de Mail Builder. Bij een Asana-taak zet de server daarna een reactie met de
- * link op de taak. Server: `app/api/marnix/*`.
+ * wordt omgezet met de generator van de Mail Builder), uit een Download van
+ * de Mail Builder, of uit een template in Maileon zelf (dan een nieuw concept
+ * op dat template, de inhoud vul je in Maileon). Bij een Asana-taak zet de
+ * server daarna een reactie met de link op de taak. Server: `app/api/marnix/*`.
  */
 
 /** De staat die de Mail Builder achter de HTML zet bij Download. */
@@ -37,10 +39,13 @@ interface Uitkomst {
   naam: string;
   nieuw: boolean;
   vervangen: boolean;
-  voorbeeldUrl: string;
+  /** Leeg bij een concept op een template als Maileon geen voorbeeld gaf. */
+  voorbeeldUrl: string | null;
   voorbeeldBron: "maileon" | "export";
   bijgewerkt: string;
   asana?: { reactie: boolean; sectie?: string; fout?: string };
+  /** Gezet bij een concept op een template uit Maileon. */
+  template?: { pad: string; editor: Editor };
 }
 
 interface Bestaand {
@@ -78,6 +83,16 @@ const ACTIE_TEKST: Record<string, string> = {
   storing: "storing, de volgende ronde probeert het opnieuw",
   teruggezet: "brief niet veranderd, teruggezet",
 };
+
+const EDITOR: Record<Editor, string> = { cms2: "nieuwe editor", cms1: "oude editor" };
+
+function templateSleutel(t: Pick<MaileonTemplate, "editor" | "pad">): string {
+  return `${t.editor}:${t.pad}`;
+}
+
+function datum(iso: string): string {
+  return new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" });
+}
 
 function tijdstip(iso: string): string {
   return new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -139,6 +154,13 @@ export function MaileonConcept() {
   const [builderState, setBuilderState] = useState<MailBuilderState | null>(null);
   const [voorbeeld, setVoorbeeld] = useState("");
 
+  // Templates in Maileon
+  const [templates, setTemplates] = useState<MaileonTemplate[] | null>(null);
+  const [templatesFout, setTemplatesFout] = useState<string | null>(null);
+  const [templatesLetOp, setTemplatesLetOp] = useState<string[]>([]);
+  const [gekozenTemplate, setGekozenTemplate] = useState("");
+  const [template, setTemplate] = useState<MaileonTemplate | null>(null);
+
   // Automaat
   const [ronde, setRonde] = useState<Ronde | null>(null);
   const [rondeBezig, setRondeBezig] = useState(false);
@@ -169,6 +191,29 @@ export function MaileonConcept() {
   useEffect(() => {
     void laadTaken();
   }, [laadTaken]);
+
+  // De templates in Maileon, van de nieuwe en de oude editor.
+  const laadTemplates = useCallback(async () => {
+    try {
+      const res = await fetch("/api/marnix/maileon-templates");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTemplatesFout(data.error ?? `Maileon gaf een fout (${res.status}).`);
+        setTemplates([]);
+        return;
+      }
+      setTemplatesFout(null);
+      setTemplatesLetOp((data.fouten as string[] | undefined) ?? []);
+      setTemplates((data.templates as MaileonTemplate[] | undefined) ?? []);
+    } catch {
+      setTemplatesFout("PSV Tools is niet bereikbaar.");
+      setTemplates([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void laadTemplates();
+  }, [laadTemplates]);
 
   /** Eén ronde van de automaat, zonder op de cron te wachten. */
   async function draaiNu() {
@@ -225,6 +270,7 @@ export function MaileonConcept() {
   async function haalBrief() {
     if (!gekozen) return;
     wisUitkomst();
+    setTemplate(null);
     setBriefBezig(true);
     setBriefFout(null);
     setBrief(null);
@@ -283,8 +329,21 @@ export function MaileonConcept() {
     URL.revokeObjectURL(url);
   }
 
+  /** Een template uit Maileon als bron: dan geen Asana-brief of HTML. */
+  function kiesTemplate() {
+    const t = (templates ?? []).find((x) => templateSleutel(x) === gekozenTemplate);
+    if (!t) return;
+    wisUitkomst();
+    setBrief(null);
+    setBestand(null);
+    setBuilderState(null);
+    setVoorbeeld("");
+    setTemplate(t);
+  }
+
   function kiesBestand(file: File) {
     wisUitkomst();
+    setTemplate(null);
     setBrief(null);
     setBuilderState(null);
     setVoorbeeld("");
@@ -323,32 +382,45 @@ export function MaileonConcept() {
   }
 
   const problemen = [
-    !bestand && "Kies een Asana-taak of de HTML uit de Mail Builder.",
+    !bestand && !template && "Kies een Asana-taak, de HTML uit de Mail Builder of een template uit Maileon.",
     maileonNaam.length < 3 && "Vul de mailnaam in.",
     naamTeLang && `De naam in Maileon is te lang (${maileonNaam.length} tekens).`,
     !onderwerp.trim() && "Vul het onderwerp in.",
   ].filter((p): p is string => typeof p === "string");
 
   async function zetInMaileon(nieuw = false) {
-    if (!bestand || problemen.length > 0) return;
+    if ((!bestand && !template) || problemen.length > 0) return;
     setBezig(true);
     setFout(null);
     setUitkomst(null);
     setGekopieerd(false);
     try {
-      const res = await fetch("/api/marnix/maileon-concept", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          html: bestand.html,
-          naam,
-          dmid,
-          onderwerp,
-          previewTekst,
-          nieuw,
-          ...(bestand.asanaTaakId && { asanaTaakId: bestand.asanaTaakId }),
-        }),
-      });
+      // Een template: altijd een nieuw concept op dat template. Anders de HTML.
+      const res = template
+        ? await fetch("/api/marnix/maileon-templates", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              template: { pad: template.pad, editor: template.editor },
+              naam,
+              dmid,
+              onderwerp,
+              previewTekst,
+            }),
+          })
+        : await fetch("/api/marnix/maileon-concept", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              html: bestand?.html,
+              naam,
+              dmid,
+              onderwerp,
+              previewTekst,
+              nieuw,
+              ...(bestand?.asanaTaakId && { asanaTaakId: bestand.asanaTaakId }),
+            }),
+          });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFout({ melding: data.error ?? `Er ging iets mis (${res.status}).`, code: data.code });
@@ -363,7 +435,11 @@ export function MaileonConcept() {
   }
 
   const volledigeLink =
-    uitkomst && typeof window !== "undefined" ? new URL(uitkomst.voorbeeldUrl, window.location.origin).toString() : "";
+    uitkomst?.voorbeeldUrl && typeof window !== "undefined" ? new URL(uitkomst.voorbeeldUrl, window.location.origin).toString() : "";
+  // Een concept op een template is altijd nieuw; een eerder concept voor deze DMID blijft dan staan.
+  const bijwerken = !!bestaand && !template;
+  const beideEditors = new Set((templates ?? []).map((t) => t.editor)).size > 1;
+  const templateMappen = [...new Set((templates ?? []).map((t) => t.map))];
 
   async function kopieer() {
     await navigator.clipboard.writeText(volledigeLink);
@@ -501,6 +577,63 @@ export function MaileonConcept() {
             )}
             {bestandMelding && <div className={`alert alert--${bestandMelding.soort} mb-0`}>{bestandMelding.tekst}</div>}
           </div>
+
+          {/* Of een template uit Maileon */}
+          <div className="space-y-3 border-t border-border pt-5">
+            <Label htmlFor="mc-template">Of: een template uit Maileon</Label>
+            <p className="text-sm text-muted-foreground">
+              PSV Tools maakt een nieuw concept op het template, met de naam, het onderwerp en de preview-tekst hieronder.
+              De inhoud vul je daarna in Maileon in.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                id="mc-template"
+                className={SELECT_KLASSEN}
+                value={gekozenTemplate}
+                onChange={(e) => setGekozenTemplate(e.target.value)}
+                disabled={!templates || templates.length === 0}
+              >
+                <option value="">
+                  {templates === null ? "Templates laden…" : templates.length ? `Kies een template (${templates.length})` : "Geen templates gevonden"}
+                </option>
+                {templateMappen.map((map) => (
+                  <optgroup key={map || "-"} label={map || "Zonder map"}>
+                    {(templates ?? [])
+                      .filter((t) => t.map === map)
+                      .map((t) => (
+                        <option key={templateSleutel(t)} value={templateSleutel(t)}>
+                          {t.naam}
+                          {beideEditors ? ` · ${EDITOR[t.editor]}` : ""}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+              <Button type="button" variant="outline" onClick={kiesTemplate} disabled={!gekozenTemplate} className="shrink-0">
+                <Check />
+                Template kiezen
+              </Button>
+            </div>
+            {templatesFout && <div className="alert alert--error mb-0">{templatesFout}</div>}
+            {templatesLetOp.length > 0 && (
+              <div className="alert alert--warning mb-0">
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {templatesLetOp.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {template && (
+              <p className="text-sm">
+                <span className="font-bold">{template.naam}</span>{" "}
+                <span className="text-muted-foreground">
+                  · {template.map || "zonder map"} · {EDITOR[template.editor]}
+                  {template.aangemaakt ? ` · gemaakt ${datum(template.aangemaakt)}` : ""}
+                </span>
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
 
@@ -585,7 +718,7 @@ export function MaileonConcept() {
           <CardTitle className="text-xl">3. Naar Maileon</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {bestaand && !uitkomst && (
+          {bijwerken && bestaand && !uitkomst && (
             <div className="alert alert--info mb-0">
               Er staat al een concept voor deze mail: mailing {bestaand.mailingId}, bijgewerkt {tijdstip(bestaand.bijgewerkt)}.
               Opnieuw zetten werkt dat concept bij, met dezelfde{" "}
@@ -606,7 +739,7 @@ export function MaileonConcept() {
 
           <Button type="button" onClick={() => zetInMaileon(false)} disabled={bezig || problemen.length > 0}>
             {bezig ? <Loader2 className="animate-spin" /> : <Check />}
-            {bestaand ? "Concept bijwerken in Maileon" : "Als concept in Maileon zetten"}
+            {bijwerken ? "Concept bijwerken in Maileon" : "Als concept in Maileon zetten"}
           </Button>
           {bestand?.asanaTaakId && (
             <p className="text-xs text-muted-foreground">
@@ -637,28 +770,35 @@ export function MaileonConcept() {
                 <span className="font-bold">{uitkomst.nieuw ? "Nieuw concept in Maileon." : "Concept bijgewerkt in Maileon."}</span>{" "}
                 Mailing {uitkomst.mailingId}: {uitkomst.naam}.
                 {uitkomst.vervangen && " Het vorige concept bestond niet meer in Maileon; dit is een nieuw."}
+                {uitkomst.template && ` Op het template ${uitkomst.template.pad}; vul de inhoud in Maileon in.`}
               </p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input readOnly value={volledigeLink} onFocus={(e) => e.target.select()} className="font-text text-foreground" />
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={kopieer}>
-                    {gekopieerd ? <Check /> : <Copy />}
-                    {gekopieerd ? "Gekopieerd" : "Kopieer"}
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" asChild>
-                    <a href={uitkomst.voorbeeldUrl} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink />
-                      Open
-                    </a>
-                  </Button>
-                </div>
-              </div>
-              <p className="text-xs">
-                {uitkomst.voorbeeldBron === "maileon"
-                  ? "Het voorbeeld komt van Maileon zelf, met een algemeen contact (geen persoonsgegevens)."
-                  : "Maileon gaf geen voorbeeld; dit voorbeeld komt uit de export, zonder dynamische velden."}{" "}
-                De link werkt zonder inloggen en blijft hetzelfde bij een nieuwe versie.
-              </p>
+              {uitkomst.voorbeeldUrl ? (
+                <>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input readOnly value={volledigeLink} onFocus={(e) => e.target.select()} className="font-text text-foreground" />
+                    <div className="flex gap-2">
+                      <Button type="button" size="sm" variant="outline" onClick={kopieer}>
+                        {gekopieerd ? <Check /> : <Copy />}
+                        {gekopieerd ? "Gekopieerd" : "Kopieer"}
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" asChild>
+                        <a href={uitkomst.voorbeeldUrl} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink />
+                          Open
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="text-xs">
+                    {uitkomst.voorbeeldBron === "maileon"
+                      ? "Het voorbeeld komt van Maileon zelf, met een algemeen contact (geen persoonsgegevens)."
+                      : "Maileon gaf geen voorbeeld; dit voorbeeld komt uit de export, zonder dynamische velden."}{" "}
+                    De link werkt zonder inloggen{uitkomst.template ? "." : " en blijft hetzelfde bij een nieuwe versie."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs">Maileon gaf geen voorbeeld, dus er is geen voorbeeldlink. Bekijk het concept in Maileon.</p>
+              )}
               {uitkomst.asana && (
                 <p className="text-xs">
                   {uitkomst.asana.reactie
