@@ -593,9 +593,25 @@ var PSVK_KF = {
       titel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    /* ---------- Stap 1: code openen ---------- */
-    form.addEventListener('submit', function (event) {
+    /* ---------- Stap 1: code openen ----------
+       Geen submit-event: er is geen eigen <form> (zie de HTML). De knop en
+       Enter in het codeveld starten het openen. preventDefault op Enter
+       voorkomt dat een formulier van Playable eromheen de pagina verstuurt. */
+    openKnop.addEventListener('click', function (event) {
       event.preventDefault();
+      open();
+    });
+    invoer.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      open();
+    });
+    akkoord.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+
+    function open() {
+      if (openKnop.disabled) return;
       zetFout('');
       var code = normaliseer(invoer.value);
       if (!code) { zetFout('Vul de code van je kaartje in, precies zoals hij erop staat.', invoer); return; }
@@ -614,7 +630,7 @@ var PSVK_KF = {
         })
         .catch(function () { zetFout(STORING); })
         .then(function () { bezig(openKnop, false); });
-    });
+    }
 
     /* ---------- Promotie: aparte opt-in, direct opgeslagen ---------- */
     promotie.addEventListener('change', function () {
