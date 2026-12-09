@@ -10,24 +10,40 @@ import { paren, type Aanbeveling, type AanbevelingCijfers, type Niveau } from ".
 
 const ADS_MANAGER = "https://adsmanager.facebook.com/adsmanager/manage";
 
-/** Een link die het item direct opent in Ads Manager. */
-export function adsManagerLink(niveau: Niveau, id: string): string {
+const ID = /^\d{5,25}$/;
+
+/**
+ * Een link die het item opent in Ads Manager, in het bewerkscherm (`/edit`).
+ * Met de campagne en advertentieset erboven, zodat Ads Manager op dat ene
+ * item filtert in plaats van het hele account te tonen.
+ */
+export function adsManagerLink(
+  niveau: Niveau,
+  id: string,
+  ouders: { campagneId?: string; advertentiesetId?: string } = {}
+): string {
   const act = AD_ACCOUNT_ID.replace(/^act_/, "");
-  const [pad, param] =
-    niveau === "campagne"
-      ? ["campaigns", "selected_campaign_ids"]
-      : niveau === "advertentie"
-        ? ["ads", "selected_ad_ids"]
-        : ["adsets", "selected_adset_ids"];
-  return `${ADS_MANAGER}/${pad}?act=${act}&${param}=${encodeURIComponent(id)}`;
+  const pad = niveau === "campagne" ? "campaigns" : niveau === "advertentie" ? "ads" : "adsets";
+  const params = new URLSearchParams({ act });
+  const campagne = niveau === "campagne" ? id : ouders.campagneId;
+  const set = niveau === "advertentieset" ? id : niveau === "advertentie" ? ouders.advertentiesetId : undefined;
+  if (campagne && ID.test(campagne)) params.set("selected_campaign_ids", campagne);
+  if (set && ID.test(set)) params.set("selected_adset_ids", set);
+  if (niveau === "advertentie") params.set("selected_ad_ids", id);
+  return `${ADS_MANAGER}/${pad}/edit?${params.toString()}`;
 }
 
-/** Waar de regel over gaat in Ads Manager: de advertentieset bij een aanbeveling, anders het item zelf. */
+/** Het item van de regel in Ads Manager: waar de aanbeveling of het voorstel over gaat. */
 export function linkVoor(a: Aanbeveling): string | null {
-  if (a.advertentiesetId && !a.niveau) return adsManagerLink("advertentieset", a.advertentiesetId);
-  const id = a.argumenten?.entity_id ?? a.advertentiesetId;
-  if (typeof id !== "string" && typeof id !== "number") return null;
-  return adsManagerLink(a.niveau ?? "advertentieset", String(id));
+  const doel = a.itemId ?? a.argumenten?.entity_id ?? a.advertentiesetId;
+  if (doel === undefined || doel === null || !ID.test(String(doel))) return null;
+  // Oudere aanbevelingen zonder niveau gaan over de advertentieset.
+  const niveau = a.niveau ?? "advertentieset";
+  const id = !a.itemId && !a.niveau && a.advertentiesetId ? a.advertentiesetId : String(doel);
+  return adsManagerLink(niveau, id, {
+    campagneId: a.campagneId ?? a.cijfers?.campagneId,
+    advertentiesetId: a.advertentiesetId || undefined,
+  });
 }
 
 /** Een bedrag zonder centen als het een heel bedrag is: "€ 50", anders "€ 4,10". */

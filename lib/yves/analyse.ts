@@ -66,8 +66,12 @@ export interface Aanbeveling {
   melding?: string;
   /** Bij een aanbeveling uit de analyse. */
   cijfers?: AanbevelingCijfers;
-  /** Wat er verandert, als het bekend is (voorstellen uit de chat). */
+  /** Het item waar het om gaat (campagne, advertentieset of advertentie), voor de link naar Ads Manager. */
+  itemId?: string;
+  /** Wat voor item `itemId` is. */
   niveau?: Niveau;
+  /** De campagne erboven, zodat Ads Manager op het item filtert. */
+  campagneId?: string;
 }
 
 export interface Advies {
@@ -112,11 +116,17 @@ export const ANALYSE_SCHEMA = {
           "wijziging",
           "uitvoering",
           "tool_argumenten",
+          "item_id",
         ],
         properties: {
           campagne: { type: "string" },
           advertentieset: { type: "string" },
           advertentieset_id: { type: "string" },
+          item_id: {
+            type: "string",
+            description:
+              "Het ID van het item waar de aanbeveling over gaat: de advertentie, de advertentieset of de campagne. Bij twijfel het ID van de advertentieset.",
+          },
           dagen_online: { type: "integer" },
           titel: { type: "string", description: "De aanbeveling in één korte zin." },
           onderbouwing: { type: "string", description: "Wat je ziet, met cijfers en periode." },
@@ -241,8 +251,10 @@ export function leesAnalyse(
       if (!titel) return null;
       const argumenten = r.uitvoering === "doorvoeren" ? leesToolArgumenten(tekst(r.tool_argumenten, 10_000)) : null;
       const dagen = typeof r.dagen_online === "number" && Number.isFinite(r.dagen_online) ? Math.round(r.dagen_online) : 0;
+      const itemId = tekst(r.item_id, 40);
       return {
         id: nieuwId(),
+        ...(ID.test(itemId) ? { itemId } : {}),
         campagne: tekst(r.campagne, 300),
         advertentieset: tekst(r.advertentieset, 300),
         advertentiesetId: ID.test(tekst(r.advertentieset_id)) ? tekst(r.advertentieset_id) : "",
@@ -299,16 +311,21 @@ export function maakVoorstel(
   const raw = typeof r.argumenten === "string" ? r.argumenten : JSON.stringify(r.argumenten ?? null);
   const controle = controleerToolArgumenten(raw);
   if (!controle.ok) return controle;
-  const id = controle.argumenten.entity_id;
+  const id = String(controle.argumenten.entity_id);
   const niveau = (["campagne", "advertentieset", "advertentie"] as const).find((n) => n === r.niveau);
+  const campagneId = tekst(r.campagne_id, 40);
+  const setId = tekst(r.advertentieset_id, 40);
   return {
     ok: true,
     voorstel: {
       ...meta,
+      itemId: id,
       ...(niveau ? { niveau } : {}),
+      ...(ID.test(campagneId) ? { campagneId } : {}),
       campagne: "",
       advertentieset: tekst(r.naam, 300),
-      advertentiesetId: String(id),
+      // Het ID van de advertentieset: meegegeven, of het item zelf als dat een advertentieset is.
+      advertentiesetId: ID.test(setId) ? setId : niveau === "advertentieset" || !niveau ? id : "",
       dagenOnline: 0,
       titel,
       onderbouwing: tekst(r.reden),

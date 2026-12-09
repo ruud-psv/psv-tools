@@ -61,6 +61,7 @@ test("leesAnalyse: doorvoeren alleen met bruikbare argumenten, anders zelf; lege
           wijziging: "Einddatum van 15 naar 31 december",
           uitvoering: "doorvoeren",
           tool_argumenten: '{"entity_id":"120200000000001","fields":{"end_time":"2026-12-31T23:59:00+0100"}}',
+          item_id: "120200000000001",
         },
         {
           campagne: "Museum",
@@ -101,6 +102,8 @@ test("leesAnalyse: doorvoeren alleen met bruikbare argumenten, anders zelf; lege
   assert.equal(verleng.uitvoering, "doorvoeren");
   assert.equal(verleng.dagenOnline, 14);
   assert.equal(verleng.status, "open");
+  assert.equal(verleng.itemId, "120200000000001");
+  assert.equal(doelgroep.itemId, undefined);
   assert.deepEqual(verleng.argumenten, { entity_id: "120200000000001", fields: { end_time: "2026-12-31T23:59:00+0100" } });
   // Doelgroep mag niet via Doorvoeren: zelf doen, zonder argumenten. Een ongeldig ID wordt leeg.
   assert.equal(doelgroep.uitvoering, "zelf");
@@ -207,6 +210,7 @@ test("maakVoorstel: een voorstel uit de chat, of de reden waarom niet", () => {
   );
   assert.ok(uit.ok);
   if (uit.ok) {
+    assert.equal(uit.voorstel.itemId, "120200000000001");
     assert.equal(uit.voorstel.id, meta.id);
     assert.equal(uit.voorstel.door, "yves@psv.nl");
     assert.equal(uit.voorstel.advertentieset, "Museum | Nostalgie");
@@ -215,6 +219,28 @@ test("maakVoorstel: een voorstel uit de chat, of de reden waarom niet", () => {
     assert.equal(uit.voorstel.status, "open");
     assert.deepEqual(uit.voorstel.argumenten, { entity_id: "120200000000001", fields: { daily_budget: 7500 } });
   }
+  // Een advertentie, met de campagne en advertentieset erboven, voor de link naar Ads Manager.
+  const advertentie = maakVoorstel(
+    {
+      titel: "Pauzeer de advertentie",
+      wijziging: "Status naar gepauzeerd",
+      niveau: "advertentie",
+      campagne_id: "120200000000009",
+      advertentieset_id: "120200000000001",
+      argumenten: { entity_id: "120200000000777", fields: { status: "PAUSED" } },
+    },
+    meta
+  );
+  assert.ok(advertentie.ok);
+  if (advertentie.ok) {
+    assert.equal(advertentie.voorstel.niveau, "advertentie");
+    assert.equal(advertentie.voorstel.itemId, "120200000000777");
+    assert.equal(advertentie.voorstel.campagneId, "120200000000009");
+    assert.equal(advertentie.voorstel.advertentiesetId, "120200000000001");
+  }
+  // Een campagne zonder advertentieset: geen ID van een advertentieset.
+  const campagne = maakVoorstel({ titel: "t", wijziging: "w", niveau: "campagne", argumenten: { entity_id: "120200000000009", fields: { name: "x" } } }, meta);
+  assert.ok(campagne.ok && campagne.voorstel.advertentiesetId === "");
   // Argumenten als JSON-tekst mogen ook.
   assert.ok(maakVoorstel({ titel: "t", wijziging: "w", argumenten: '{"entity_id":"120200000000001","fields":{"name":"x"}}' }, meta).ok);
   // Zonder titel of wijziging, of buiten de grenzen: niet.

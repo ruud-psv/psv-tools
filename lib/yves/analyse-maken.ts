@@ -5,7 +5,7 @@ import { modelVoor } from "@/lib/modellen/store";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
-import { cijfersVoor, tabelTekst } from "./advertentiesets";
+import { cijfersVoor, itemVoor, tabelTekst } from "./advertentiesets";
 import { haalAdvertentiesetsOp } from "./advertentiesets-ophalen";
 import { ANALYSE_SCHEMA, AUTOMATISCH, leesAnalyse, type Analyse } from "./analyse";
 import { DOORVOER_TOOL, doorvoerSchema, metaMcpToken } from "./meta-mcp-lijst";
@@ -198,11 +198,13 @@ export async function maakAnalyse(opties: {
   const ruw = JSON.parse(json.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
 
   const analyse = leesAnalyse(ruw, meta, nieuwId);
-  // De cijfers uit stap 1 bij elke aanbeveling, voor de werklijst.
+  // De cijfers uit stap 1 bij elke aanbeveling, en het item voor de link naar Ads Manager.
   const perSet = new Map(selectie.regels.map((r) => [r.id, r]));
   for (const a of analyse.aanbevelingen) {
     const regel = perSet.get(a.advertentiesetId);
-    if (regel) a.cijfers = cijfersVoor(regel);
+    if (!regel) continue;
+    a.cijfers = cijfersVoor(regel);
+    Object.assign(a, itemVoor(a, regel));
   }
   await bewaarAnalyse(analyse);
   console.info("[yves/paid-ads/analyse]", opties.door, `${analyse.aanbevelingen.length} aanbevelingen, ${analyse.adviezen.length} adviezen`);

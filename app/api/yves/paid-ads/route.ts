@@ -48,7 +48,7 @@ const VOORSTEL_TOOL = "wijziging_voorstellen";
 function voorstelTool(schema: Record<string, unknown>): Anthropic.Beta.BetaTool {
   return {
     name: VOORSTEL_TOOL,
-    description: `Zet een voorstel klaar om een bestaande campagne, advertentieset of advertentie te wijzigen. Dit wijzigt NIETS: de gebruiker ziet het voorstel als kaart onder je antwoord en beslist zelf met Doorvoeren of Afwijzen. Bij Doorvoeren roept PSV Tools ${DOORVOER_TOOL} aan met precies deze argumenten. Grenzen: ${DOORVOER_GRENZEN} Lees het item eerst met ads_get_ad_entities, zodat naam, ID en de huidige waarde kloppen.`,
+    description: `Zet een voorstel klaar om een bestaande campagne, advertentieset of advertentie te wijzigen. Dit wijzigt NIETS: de gebruiker ziet het voorstel als kaart onder je antwoord en beslist zelf met Doorvoeren of Afwijzen. Bij Doorvoeren roept PSV Tools ${DOORVOER_TOOL} aan met precies deze argumenten. Grenzen: ${DOORVOER_GRENZEN} Lees het item eerst met ads_get_ad_entities, zodat naam, ID's en de huidige waarde kloppen; geef ook het niveau, de campagne en de advertentieset mee.`,
     input_schema: {
       type: "object",
       properties: {
@@ -57,6 +57,11 @@ function voorstelTool(schema: Record<string, unknown>): Anthropic.Beta.BetaTool 
           type: "string",
           enum: ["campagne", "advertentieset", "advertentie"],
           description: "Wat voor item het is; voor de link naar Ads Manager.",
+        },
+        campagne_id: { type: "string", description: "Het ID van de campagne waar het item onder valt (of het item zelf)." },
+        advertentieset_id: {
+          type: "string",
+          description: "Bij een advertentie of advertentieset: het ID van de advertentieset. Zo opent de link het item zelf in Ads Manager.",
         },
         titel: { type: "string", description: "Het voorstel in één korte zin." },
         wijziging: {

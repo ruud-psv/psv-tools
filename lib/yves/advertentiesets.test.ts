@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { budgetVan, cpaTekst, dagenOnline, euro, inFocus, selecteer, tabelTekst, vensters } from "./advertentiesets";
+import { budgetVan, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
 import { derive } from "@/lib/paid-ads/derive";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { PaidAdsAd, PaidAdsAdSet, PaidMetrics } from "@/lib/paid-ads/types";
@@ -157,4 +157,28 @@ test("tabelTekst: periodes, instellingen, cijfers en de leerfase", () => {
   assert.match(tekst, /daarvoor: liep toen niet of nauwelijks/);
   assert.match(tekst, /"Advertentie a1" \(ID a1, Video 9:16\)/);
   assert.match(tekst, /Nog in de leerfase \(geen aanbeveling\): Museum \| Nieuw \(3 dagen\)/);
+});
+
+test("itemVoor: de advertentie, de campagne of de advertentieset waar de aanbeveling over gaat", () => {
+  const regel = {
+    id: "120200000000001",
+    campagneId: "120200000000009",
+    advertenties: [{ id: "120200000000777", naam: "Video", format: null, m: derive(m(100, 10)) }],
+  };
+  // Wat de wijziging raakt, gaat voor.
+  assert.deepEqual(itemVoor({ argumenten: { entity_id: "120200000000777" }, itemId: "120200000000001" }, regel), {
+    itemId: "120200000000777",
+    niveau: "advertentie",
+    campagneId: "120200000000009",
+  });
+  assert.deepEqual(itemVoor({ argumenten: { entity_id: 120200000000009 } }, regel), {
+    itemId: "120200000000009",
+    niveau: "campagne",
+    campagneId: "120200000000009",
+  });
+  // Zonder wijziging: het item dat het model noemde.
+  assert.equal(itemVoor({ itemId: "120200000000777" }, regel).niveau, "advertentie");
+  // Onbekend of niets: de advertentieset.
+  assert.deepEqual(itemVoor({ itemId: "999999999" }, regel), { itemId: "120200000000001", niveau: "advertentieset", campagneId: "120200000000009" });
+  assert.deepEqual(itemVoor({}, regel), { itemId: "120200000000001", niveau: "advertentieset", campagneId: "120200000000009" });
 });

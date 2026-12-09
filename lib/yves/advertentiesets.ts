@@ -1,5 +1,5 @@
 import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
-import type { AanbevelingCijfers } from "./analyse";
+import type { Aanbeveling, AanbevelingCijfers, Niveau } from "./analyse";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
@@ -189,6 +189,22 @@ export function cijfersVoor(r: AdvertentiesetRegel): AanbevelingCijfers {
     budget: r.budget,
     campagneId: r.campagneId,
   };
+}
+
+/**
+ * Waar een aanbeveling over gaat, voor de link naar Ads Manager: het item dat
+ * de wijziging raakt, anders het item dat het model noemde. Een ID dat niet bij
+ * deze advertentieset hoort, wordt de advertentieset zelf.
+ */
+export function itemVoor(
+  a: Pick<Aanbeveling, "argumenten" | "itemId">,
+  r: Pick<AdvertentiesetRegel, "id" | "campagneId" | "advertenties">
+): { itemId: string; niveau: Niveau; campagneId: string } {
+  const doel = a.argumenten?.entity_id;
+  const id = doel !== undefined && doel !== null ? String(doel) : (a.itemId ?? r.id);
+  if (id === r.campagneId) return { itemId: id, niveau: "campagne", campagneId: r.campagneId };
+  if (r.advertenties.some((ad) => ad.id === id)) return { itemId: id, niveau: "advertentie", campagneId: r.campagneId };
+  return { itemId: r.id, niveau: "advertentieset", campagneId: r.campagneId };
 }
 
 /* ---------------------------------------------------------- tekst -- */

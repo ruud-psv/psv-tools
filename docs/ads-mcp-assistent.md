@@ -184,9 +184,17 @@ Het tabblad **Vandaag** (`components/yves/vandaag.tsx`) is het startpunt:
   de chat en de open aanbevelingen. Per regel: de advertentieset, de
   besteding, de CPA tegenover het doel, de trend tegenover de 10 dagen
   daarvoor, de actie in een paar woorden ("Dagbudget € 50 → € 60",
-  "Pauzeren"), en de knoppen Doorvoeren, Zelf gedaan, Afwijzen en een link die
-  het item direct opent in Ads Manager. Uitklappen toont de onderbouwing en
-  wat er precies naar Meta gaat;
+  "Pauzeren"), en de knoppen Doorvoeren, Zelf gedaan, Afwijzen en een link naar
+  Ads Manager. Uitklappen toont de onderbouwing en wat er precies naar Meta
+  gaat;
+- **de link naar Ads Manager** opent het bewerkscherm (`/edit`) van het item
+  waar de regel over gaat: de advertentie bij "pauzeer advertentie X", de
+  campagne bij een budget op campagneniveau, en anders de advertentieset. De
+  campagne en advertentieset erboven gaan mee (`selected_campaign_ids`,
+  `selected_adset_ids`, `selected_ad_ids`), zodat Ads Manager op dat item
+  filtert in plaats van het hele account te tonen. Welk item het is, bepaalt
+  `itemVoor` (`lib/yves/advertentiesets.ts`) met de ID's uit de tabel; bij een
+  voorstel uit de chat geeft het model de campagne en advertentieset mee;
 - **meerdere tegelijk doorvoeren**: vink regels aan en klik op "… doorvoeren".
   Eén bevestiging met alle wijzigingen; daarna gaan ze één voor één naar
   Meta, elk met een eigen regel in het logboek;

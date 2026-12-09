@@ -66,19 +66,36 @@ test("cpaRegel en cpaTrend: tegenover het doel en de periode daarvoor", () => {
   assert.equal(cpaTrend(cijfers({ cpaVorige: null })), null);
 });
 
-test("links naar Ads Manager: de advertentieset bij een aanbeveling, het item bij een voorstel", () => {
+test("links naar Ads Manager: het bewerkscherm van het item, gefilterd op de campagne en advertentieset erboven", () => {
+  const basis = "https://adsmanager.facebook.com/adsmanager/manage";
+  assert.equal(adsManagerLink("campagne", "120200000000009"), `${basis}/campaigns/edit?act=1062594023819316&selected_campaign_ids=120200000000009`);
   assert.equal(
-    adsManagerLink("campagne", "9"),
-    "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1062594023819316&selected_campaign_ids=9"
+    adsManagerLink("advertentieset", "120200000000001", { campagneId: "120200000000009" }),
+    `${basis}/adsets/edit?act=1062594023819316&selected_campaign_ids=120200000000009&selected_adset_ids=120200000000001`
   );
+  assert.equal(
+    adsManagerLink("advertentie", "120200000000777", { campagneId: "120200000000009", advertentiesetId: "120200000000001" }),
+    `${basis}/ads/edit?act=1062594023819316&selected_campaign_ids=120200000000009&selected_adset_ids=120200000000001&selected_ad_ids=120200000000777`
+  );
+  // Een ongeldig ID van een ouder laat hij weg.
+  assert.equal(adsManagerLink("advertentieset", "120200000000001", { campagneId: "onzin" }), `${basis}/adsets/edit?act=1062594023819316&selected_adset_ids=120200000000001`);
+
+  // Een aanbeveling over een advertentie (uit de analyse): de advertentie zelf, met set en campagne.
+  assert.equal(
+    linkVoor(rec({ itemId: "120200000000777", niveau: "advertentie", campagneId: "120200000000009" })),
+    `${basis}/ads/edit?act=1062594023819316&selected_campaign_ids=120200000000009&selected_adset_ids=120200000000001&selected_ad_ids=120200000000777`
+  );
+  // Een oudere aanbeveling zonder item: de advertentieset, met de campagne uit de cijfers.
   assert.equal(
     linkVoor(rec()),
-    "https://adsmanager.facebook.com/adsmanager/manage/adsets?act=1062594023819316&selected_adset_ids=120200000000001"
+    `${basis}/adsets/edit?act=1062594023819316&selected_campaign_ids=120200000000009&selected_adset_ids=120200000000001`
   );
+  // Een voorstel uit de chat over een campagne.
   assert.equal(
-    linkVoor(rec({ niveau: "advertentie", argumenten: { entity_id: "777" } })),
-    "https://adsmanager.facebook.com/adsmanager/manage/ads?act=1062594023819316&selected_ad_ids=777"
+    linkVoor(rec({ cijfers: undefined, advertentiesetId: "", itemId: "120200000000009", niveau: "campagne", argumenten: { entity_id: "120200000000009" } })),
+    `${basis}/campaigns/edit?act=1062594023819316&selected_campaign_ids=120200000000009`
   );
+  assert.equal(linkVoor(rec({ cijfers: undefined, advertentiesetId: "", argumenten: undefined })), null);
 });
 
 test("isOpen en kanDoorvoeren", () => {
