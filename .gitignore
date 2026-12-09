@@ -23,3 +23,6 @@ config/settings.json
 
 # Uitvoer van scripts/psv-domeinscan.mjs
 /domeinscan/
+
+# Kopie van de OCR-bestanden uit node_modules (scripts/kopieer-ocr.mjs)
+/public/ocr/

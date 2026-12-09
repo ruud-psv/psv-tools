@@ -7,7 +7,7 @@ content brief), uit de Mail Builder of op een **template uit Maileon** als
 Asana-taak zetten. De eerste versie van de flow Asana → PSV Tools → Maileon.
 
 De pagina staat bewust niet in het menu. Alles onder `/marnix` (en
-`/api/marnix`) is alleen voor admins: zie `TEST_HREF` en `TEST_API` in
+`/api/marnix`) is alleen voor admins: zie `TEST_HREFS` en `TEST_APIS` in
 `lib/access.ts`. De middleware stuurt anderen terug naar het dashboard, en de
 API-route controleert het nog een keer, omdat hij naar Maileon schrijft.
 
@@ -572,7 +572,7 @@ bij de eerste keer op het volgende:
 | Voorbeeldlink | `app/share/mail/[id]/route.ts` |
 | Pagina en layout zonder menu | `app/marnix/maileon-concept/page.tsx`, `app/marnix/layout.tsx` |
 | Formulier | `components/marnix/maileon-concept.tsx` |
-| Toegang (alleen admins) | `lib/access.ts` (`TEST_HREF`, `TEST_API`), `lib/marnix/toegang.ts` |
+| Toegang (alleen admins) | `lib/access.ts` (`TEST_HREFS`, `TEST_APIS`), `lib/marnix/toegang.ts` |
 | Asana: client, alleen het testproject | `lib/asana/client.ts` (met tests) |
 | Asana: brief naar Mail Builder, template kiezen | `lib/asana/brief.ts` (met tests op echte briefs in `brief.fixtures.ts`) |
 | Asana: beschrijving met opmaak lezen | `lib/asana/rijke-tekst.ts` |

@@ -89,6 +89,7 @@ const SPECS: SectionSpec[] = [
           "/dashboard/rapportage-generator",
           "/dashboard/kleurplaat",
           "/dashboard/groepsfoto",
+          "/dashboard/fotomoment",
         ],
       },
       {
