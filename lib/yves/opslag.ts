@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { get, list, put } from "@vercel/blob";
 
-import type { Analyse } from "./analyse";
+import type { Analyse, Voorstel } from "./analyse";
 import { tijdSleutel, type LogRegel } from "./logboek";
 
 /**
@@ -10,12 +10,17 @@ import { tijdSleutel, type LogRegel } from "./logboek";
  *   besluit (doorgevoerd, zelf gedaan, afgewezen).
  * - `yves-paid-ads/logboek/<tijd>-<id>.json`: één bestand per wijziging, zodat
  *   twee wijzigingen tegelijk elkaar niet overschrijven.
+ * - `yves-paid-ads/voorstellen/<id>.json`: één bestand per voorstel uit de chat,
+ *   met het besluit.
  */
 
 const PREFIX = "yves-paid-ads/";
 const ANALYSE = `${PREFIX}analyse.json`;
 const LOGBOEK = `${PREFIX}logboek/`;
+const VOORSTELLEN = `${PREFIX}voorstellen/`;
 const MAX_LOGBOEK = 200;
+const MAX_VOORSTELLEN = 30;
+const ID_RE = /^[a-f0-9]{16}$/;
 
 export function nieuwId(): string {
   return randomBytes(8).toString("hex");
@@ -60,4 +65,21 @@ export async function leesLogboek(max = MAX_LOGBOEK): Promise<LogRegel[]> {
   const nieuwste = paden.sort().reverse().slice(0, max);
   const regels = await Promise.all(nieuwste.map((p) => leesJson<LogRegel>(p).catch(() => null)));
   return regels.filter((r): r is LogRegel => r !== null);
+}
+
+export async function bewaarVoorstel(voorstel: Voorstel): Promise<void> {
+  await schrijfJson(`${VOORSTELLEN}${voorstel.id}.json`, voorstel);
+}
+
+export async function leesVoorstel(id: string): Promise<Voorstel | null> {
+  if (!ID_RE.test(id)) return null;
+  return leesJson<Voorstel>(`${VOORSTELLEN}${id}.json`);
+}
+
+/** De laatste voorstellen uit de chat, nieuwste eerst. */
+export async function leesVoorstellen(max = MAX_VOORSTELLEN): Promise<Voorstel[]> {
+  const { blobs } = await list({ prefix: VOORSTELLEN, limit: 1000 });
+  const recent = blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime()).slice(0, max);
+  const voorstellen = await Promise.all(recent.map((b) => leesJson<Voorstel>(b.pathname).catch(() => null)));
+  return voorstellen.filter((v): v is Voorstel => v !== null).sort((a, b) => b.gemaakt.localeCompare(a.gemaakt));
 }

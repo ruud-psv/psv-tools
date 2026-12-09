@@ -1,30 +1,24 @@
 "use client";
 
-import { Check, Loader2, Send, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { formatAnswer } from "@/components/chat-opmaak";
-import { Button } from "@/components/ui/button";
-import type { Aanbeveling, AanbevelingStatus } from "@/lib/yves/analyse";
-import { cn } from "@/lib/utils";
+import type { Besluit, Voorstel } from "@/lib/yves/analyse";
 
-import { AnalyseBalk, datumTijd, type AnalyseStand } from "./analyse-status";
-
-const STATUS_LABEL: Record<Exclude<AanbevelingStatus, "open">, string> = {
-  doorgevoerd: "Doorgevoerd",
-  mislukt: "Mislukt",
-  zelf_gedaan: "Zelf gedaan",
-  afgewezen: "Afgewezen",
-};
+import { AkkoordKaart, beslisOverVoorstel } from "./akkoord-kaart";
+import { AnalyseBalk, type AnalyseStand } from "./analyse-status";
 
 /**
- * Aanbevelingen per advertentieset uit de laatste analyse. Per aanbeveling
- * beslis je zelf: doorvoeren (alleen als Meta het niet blokkeert), gedaan
- * (zelf in Ads Manager) of afwijzen.
+ * Voorstellen uit de chat en aanbevelingen per advertentieset uit de laatste
+ * analyse. Per stuk beslis je zelf: doorvoeren (binnen de grenzen van de
+ * knop), zelf gedaan (in Ads Manager) of afwijzen.
  */
 export function Aanbevelingen({ stand }: { stand: AnalyseStand }) {
   const { analyse } = stand;
   return (
     <div className="space-y-4">
+      <ChatVoorstellen />
       <AnalyseBalk stand={stand} />
       {stand.laden ? (
         <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
@@ -42,7 +36,14 @@ export function Aanbevelingen({ stand }: { stand: AnalyseStand }) {
           {analyse.aanbevelingen.length === 0 ? (
             <p className="text-sm text-muted-foreground">Geen aanbevelingen in deze analyse.</p>
           ) : (
-            analyse.aanbevelingen.map((a) => <Kaart key={a.id} a={a} stand={stand} />)
+            analyse.aanbevelingen.map((a) => (
+              <AkkoordKaart
+                key={a.id}
+                a={a}
+                bezig={stand.bezigMet === a.id}
+                onBesluit={(id, b) => stand.besluit(id, b)}
+              />
+            ))
           )}
         </>
       )}
@@ -50,82 +51,61 @@ export function Aanbevelingen({ stand }: { stand: AnalyseStand }) {
   );
 }
 
-function Kaart({ a, stand }: { a: Aanbeveling; stand: AnalyseStand }) {
-  const open = a.status === "open" || a.status === "mislukt";
-  const bezig = stand.bezigMet === a.id;
-  const kanDoorvoeren = a.uitvoering === "doorvoeren" && Boolean(a.argumenten);
+/**
+ * De voorstellen die de chat klaarzette: eerst die nog open staan. Zo raak je
+ * een voorstel niet kwijt als je de chat sluit.
+ */
+function ChatVoorstellen() {
+  const [voorstellen, setVoorstellen] = useState<Voorstel[] | null>(null);
+  const [fout, setFout] = useState<string | null>(null);
+  const [bezigMet, setBezigMet] = useState<string | null>(null);
+  const [kaartFout, setKaartFout] = useState<{ id: string; fout: string } | null>(null);
 
-  function doorvoeren() {
-    const tekst = [
-      "Deze wijziging doorvoeren in Meta?",
-      a.wijziging || a.titel,
-      `${a.advertentieset} (${a.advertentiesetId || "zonder ID"})`,
-      `Naar Meta (budget in centen): ${JSON.stringify(a.argumenten)}`,
-    ].join("\n\n");
-    if (window.confirm(tekst)) stand.besluit(a.id, "doorvoeren");
-  }
+  useEffect(() => {
+    fetch("/api/yves/paid-ads/voorstellen", { cache: "no-store" })
+      .then(async (r) => {
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(b.error || "De voorstellen konden niet worden gelezen.");
+        setVoorstellen(b.voorstellen ?? []);
+      })
+      .catch((err) => setFout(err instanceof Error ? err.message : "De voorstellen konden niet worden gelezen."));
+  }, []);
+
+  const besluit = useCallback(async (id: string, b: Besluit) => {
+    setBezigMet(id);
+    setKaartFout(null);
+    try {
+      const nieuw = await beslisOverVoorstel(id, b);
+      setVoorstellen((v) => v?.map((x) => (x.id === id ? { ...x, ...nieuw } : x)) ?? null);
+    } catch (err) {
+      setKaartFout({ id, fout: err instanceof Error ? err.message : "Het besluit kon niet worden opgeslagen." });
+    } finally {
+      setBezigMet(null);
+    }
+  }, []);
+
+  if (fout) return <div className="alert alert--error text-sm">{fout}</div>;
+  if (!voorstellen?.length) return null;
+  const open = (v: Voorstel) => v.status === "open" || v.status === "mislukt";
+  const gesorteerd = [...voorstellen.filter(open), ...voorstellen.filter((v) => !open(v))];
 
   return (
-    <article className={cn("rounded-md border border-border bg-card p-4 sm:p-5", !open && "opacity-80")}>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        {kanDoorvoeren ? (
-          <span className="tag">Doorvoeren kan</span>
-        ) : (
-          <span className="tag tag--outlined">Zelf in Ads Manager</span>
-        )}
-        {a.status !== "open" && (
-          <span className={cn("tag", a.status === "mislukt" ? "tag--black" : "tag--gold")}>{STATUS_LABEL[a.status]}</span>
-        )}
+    <section className="space-y-3">
+      <div>
+        <h2 className="font-heading text-lg uppercase leading-tight">Voorstellen uit de chat</h2>
+        <p className="text-xs text-muted-foreground">
+          Wijzigingen waar iemand in de chat om vroeg. Er gebeurt niets tot je op Doorvoeren klikt.
+        </p>
       </div>
-      <p className="font-bold">{a.titel}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        {[a.campagne, a.advertentieset].filter(Boolean).join(" › ")}
-        {a.advertentiesetId && ` · ${a.advertentiesetId}`}
-        {a.dagenOnline > 0 && ` · ${a.dagenOnline} dagen online`}
-      </p>
-      {a.onderbouwing && <div className="mt-3 text-sm leading-relaxed">{formatAnswer(a.onderbouwing)}</div>}
-      {a.wijziging && (
-        <p className="mt-2 text-sm">
-          <strong>Wijziging:</strong> {a.wijziging}
-        </p>
-      )}
-      {kanDoorvoeren && (
-        <details className="mt-2 text-xs">
-          <summary className="cursor-pointer text-muted-foreground">Wat er naar Meta gaat</summary>
-          <pre className="mt-1 overflow-x-auto rounded-md bg-muted p-2 font-mono">{JSON.stringify(a.argumenten, null, 2)}</pre>
-        </details>
-      )}
-
-      {a.status === "mislukt" && a.melding && (
-        <div className="alert alert--error mt-3 text-sm">Meta gaf: {a.melding}</div>
-      )}
-      {!open && a.besluitOp && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {STATUS_LABEL[a.status as Exclude<AanbevelingStatus, "open">]} door {a.besluitDoor} op {datumTijd(a.besluitOp)}
-          {a.status === "doorgevoerd" && a.melding ? `. Meta gaf: ${a.melding}` : ""}
-        </p>
-      )}
-
-      {open && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {kanDoorvoeren && (
-            <Button size="sm" onClick={doorvoeren} disabled={bezig}>
-              {bezig ? <Loader2 className="animate-spin" /> : <Send />}
-              {a.status === "mislukt" ? "Opnieuw doorvoeren" : "Doorvoeren"}
-            </Button>
-          )}
-          {(!kanDoorvoeren || a.status === "mislukt") && (
-            <Button size="sm" variant="outline" onClick={() => stand.besluit(a.id, "gedaan")} disabled={bezig}>
-              <Check />
-              Zelf gedaan
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => stand.besluit(a.id, "afwijzen")} disabled={bezig}>
-            <X />
-            Afwijzen
-          </Button>
-        </div>
-      )}
-    </article>
+      {gesorteerd.map((v) => (
+        <AkkoordKaart
+          key={v.id}
+          a={v}
+          bezig={bezigMet === v.id}
+          onBesluit={besluit}
+          fout={kaartFout?.id === v.id ? kaartFout.fout : null}
+        />
+      ))}
+    </section>
   );
 }

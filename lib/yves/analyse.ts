@@ -178,17 +178,27 @@ function probeerJson(s: string): unknown {
  * Budget en bijvoorbeeld naam, planning of biedstrategie mogen.
  */
 export function leesToolArgumenten(raw: string): Record<string, unknown> | null {
+  const uit = controleerToolArgumenten(raw);
+  return uit.ok ? uit.argumenten : null;
+}
+
+/** Als `leesToolArgumenten`, maar met de reden als het niet mag; die gaat terug naar het model. */
+export function controleerToolArgumenten(
+  raw: string
+): { ok: true; argumenten: Record<string, unknown> } | { ok: false; reden: string } {
   const args = probeerJson(raw);
-  if (!args || typeof args !== "object" || Array.isArray(args)) return null;
+  if (!args || typeof args !== "object" || Array.isArray(args)) return { ok: false, reden: "de argumenten zijn geen JSON-object" };
   const obj = args as Record<string, unknown>;
   const id = typeof obj.entity_id === "number" ? String(obj.entity_id) : obj.entity_id;
-  if (typeof id !== "string" || !ID.test(id)) return null;
+  if (typeof id !== "string" || !ID.test(id)) return { ok: false, reden: "entity_id moet het volledige numerieke ID zijn" };
   for (const [k, w] of paren(obj)) {
-    if (VERBODEN_SLEUTEL.test(k)) return null;
-    if (STATUS_SLEUTEL.test(k) && w !== "PAUSED") return null;
+    if (VERBODEN_SLEUTEL.test(k)) return { ok: false, reden: `"${k}" mag niet: geen doelgroep, creative, publiceren of activeren` };
+    if (STATUS_SLEUTEL.test(k) && w !== "PAUSED") return { ok: false, reden: `"${k}" mag alleen naar PAUSED` };
   }
-  if (teksten(obj).some((t) => t.trim().toUpperCase() === "ACTIVE")) return null;
-  return obj;
+  if (teksten(obj).some((t) => t.trim().toUpperCase() === "ACTIVE")) {
+    return { ok: false, reden: "niets mag naar ACTIVE: aanzetten doet de gebruiker zelf in Ads Manager" };
+  }
+  return { ok: true, argumenten: obj };
 }
 
 /**
@@ -241,6 +251,48 @@ export function leesAnalyse(
     .filter((a): a is Advies => a !== null);
 
   return { ...meta, samenvatting: tekst(ruw.samenvatting), aanbevelingen, adviezen };
+}
+
+/**
+ * Een voorstel uit de chat: het model vroeg via `wijziging_voorstellen` om
+ * een bestaand item te wijzigen. Het staat klaar tot een admin beslist, net
+ * als een aanbeveling.
+ */
+export interface Voorstel extends Aanbeveling {
+  gemaakt: string;
+  /** Wie het in de chat vroeg. */
+  door: string;
+}
+
+/** Maakt een voorstel van de invoer van het model, of zegt waarom het niet kan. */
+export function maakVoorstel(
+  input: unknown,
+  meta: { id: string; gemaakt: string; door: string }
+): { ok: true; voorstel: Voorstel } | { ok: false; reden: string } {
+  const r = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const titel = tekst(r.titel, 300);
+  const wijziging = tekst(r.wijziging, 1_000);
+  if (!titel || !wijziging) return { ok: false, reden: "titel en wijziging zijn verplicht" };
+  const raw = typeof r.argumenten === "string" ? r.argumenten : JSON.stringify(r.argumenten ?? null);
+  const controle = controleerToolArgumenten(raw);
+  if (!controle.ok) return controle;
+  const id = controle.argumenten.entity_id;
+  return {
+    ok: true,
+    voorstel: {
+      ...meta,
+      campagne: "",
+      advertentieset: tekst(r.naam, 300),
+      advertentiesetId: String(id),
+      dagenOnline: 0,
+      titel,
+      onderbouwing: tekst(r.reden),
+      wijziging,
+      uitvoering: "doorvoeren",
+      argumenten: controle.argumenten,
+      status: "open",
+    },
+  };
 }
 
 /** Wat een besluit met de status doet; `null` als het besluit hier niet kan. */

@@ -5,8 +5,11 @@ import { AlertTriangle, ArrowUp, Check, Loader2, MessageSquarePlus, Sparkles } f
 
 import { formatAnswer } from "@/components/chat-opmaak";
 import { LEERFASE_DAGEN } from "@/lib/paid-ads/methode";
+import type { Aanbeveling, Besluit } from "@/lib/yves/analyse";
 import type { ToolStap } from "@/lib/yves/meta-mcp";
 import { cn } from "@/lib/utils";
+
+import { AkkoordKaart, beslisOverVoorstel } from "./akkoord-kaart";
 
 /** Lezen, aanbevelingen en een concept, zoals in de overdracht. */
 const SUGGESTIES = [
@@ -22,12 +25,15 @@ interface Bericht {
   content: string;
   fout?: boolean;
   stappen?: ToolStap[];
+  /** Voorstellen om een bestaand item te wijzigen; er gebeurt niets tot iemand op Doorvoeren klikt. */
+  voorstellen?: Aanbeveling[];
 }
 
 type Regel =
   | { t: "tekst"; d: string }
   | { t: "tool"; id: string; naam: string }
   | { t: "resultaat"; id: string; fout: boolean; melding?: string }
+  | { t: "voorstel"; voorstel: Aanbeveling }
   | { t: "fout"; d: string };
 
 /**
@@ -39,6 +45,8 @@ export function AdsAssistent() {
   const [berichten, setBerichten] = useState<Bericht[]>([]);
   const [invoer, setInvoer] = useState("");
   const [bezig, setBezig] = useState(false);
+  const [bezigMet, setBezigMet] = useState<string | null>(null);
+  const [kaartFout, setKaartFout] = useState<{ id: string; fout: string } | null>(null);
   const afbreken = useRef<AbortController | null>(null);
   const invoerRef = useRef<HTMLTextAreaElement>(null);
   const eindeRef = useRef<HTMLDivElement>(null);
@@ -69,8 +77,13 @@ export function AdsAssistent() {
     afbreken.current = controller;
     let antwoord = "";
     let stappen: ToolStap[] = [];
+    let voorstellen: Aanbeveling[] = [];
+    // De eerdere berichten uit de state: daar kan intussen een besluit over een voorstel in staan.
     const toon = (fout = false, content = antwoord) =>
-      setBerichten([...nieuw, { role: "assistant", content, fout, stappen }]);
+      setBerichten((vorige) => [
+        ...vorige.slice(0, nieuw.length),
+        { role: "assistant", content, fout, stappen, ...(voorstellen.length ? { voorstellen } : {}) },
+      ]);
 
     try {
       const res = await fetch("/api/yves/paid-ads", {
@@ -100,6 +113,7 @@ export function AdsAssistent() {
           else if (r.t === "tool") stappen = [...stappen, { id: r.id, naam: r.naam, fout: null }];
           else if (r.t === "resultaat")
             stappen = stappen.map((s) => (s.id === r.id ? { ...s, fout: r.fout, melding: r.melding } : s));
+          else if (r.t === "voorstel") voorstellen = [...voorstellen, r.voorstel];
           else if (r.t === "fout") throw new Error(r.d);
           toon();
         }
@@ -126,6 +140,23 @@ export function AdsAssistent() {
     }
   }
 
+  async function beslis(berichtIndex: number, id: string, besluit: Besluit) {
+    setBezigMet(id);
+    setKaartFout(null);
+    try {
+      const nieuw = await beslisOverVoorstel(id, besluit);
+      setBerichten((vorige) =>
+        vorige.map((b, i) =>
+          i === berichtIndex ? { ...b, voorstellen: b.voorstellen?.map((v) => (v.id === id ? nieuw : v)) } : b
+        )
+      );
+    } catch (err) {
+      setKaartFout({ id, fout: err instanceof Error ? err.message : "Het besluit kon niet worden opgeslagen." });
+    } finally {
+      setBezigMet(null);
+    }
+  }
+
   function opnieuw() {
     afbreken.current?.abort();
     setBerichten([]);
@@ -141,7 +172,7 @@ export function AdsAssistent() {
           <div>
             <h2 className="font-heading text-lg uppercase leading-tight">Vraag het advertentieaccount</h2>
             <p className="text-xs text-muted-foreground">
-              Rapporteren, aanbevelingen en concepten klaarzetten in account PSV. Wijzigen gaat via Aanbevelingen, na jouw akkoord.
+              Rapporteren, aanbevelingen en concepten in account PSV. Een wijziging komt als voorstel; er gebeurt niets zonder jouw akkoord.
             </p>
           </div>
         </div>
@@ -181,6 +212,16 @@ export function AdsAssistent() {
                     </span>
                   )}
                 </div>
+                {b.voorstellen?.map((v) => (
+                  <AkkoordKaart
+                    key={v.id}
+                    a={v}
+                    // Pas beslissen als het antwoord klaar is.
+                    bezig={bezigMet === v.id || (bezig && i === berichten.length - 1)}
+                    onBesluit={(id, besluit) => beslis(i, id, besluit)}
+                    fout={kaartFout?.id === v.id ? kaartFout.fout : null}
+                  />
+                ))}
               </div>
             )
           )}

@@ -17,8 +17,8 @@ export default function PaidAdsAssistentPage() {
         </div>
         <p className="max-w-3xl text-muted-foreground">
           Stel vragen over advertentieaccount PSV, laat concepten klaarzetten, en krijg aanbevelingen voor
-          advertentiesets die langer dan {LEERFASE_DAGEN} dagen lopen. Jij bepaalt per aanbeveling of hij wordt
-          doorgevoerd; adviezen voor de opdrachtgever kopieer je met één klik. Alles wat via deze pagina wordt gewijzigd,
+          advertentiesets die langer dan {LEERFASE_DAGEN} dagen lopen. Een wijziging komt als aanbeveling of voorstel,
+          en jij bepaalt of hij wordt doorgevoerd; adviezen voor de opdrachtgever kopieer je met één klik. Alles wat via deze pagina wordt gewijzigd,
           staat in het logboek.
         </p>
       </div>

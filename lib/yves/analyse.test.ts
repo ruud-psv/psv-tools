@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { adviesTekst, adviezenPerCampagne, leesAnalyse, leesToolArgumenten, nieuweStatus, type Aanbeveling } from "./analyse";
+import {
+  adviesTekst,
+  adviezenPerCampagne,
+  controleerToolArgumenten,
+  leesAnalyse,
+  leesToolArgumenten,
+  maakVoorstel,
+  nieuweStatus,
+  type Aanbeveling,
+} from "./analyse";
 import { invoerTekst, isWijziging, omschrijving, tijdSleutel } from "./logboek";
 
 const META = { id: "a1", gemaakt: "2026-12-09T10:00:00.000Z", door: "yves@psv.nl", focus: "" };
@@ -169,4 +178,48 @@ test("logboek: alleen aanmaken en aanpassen, met een leesbare omschrijving", () 
   assert.equal(omschrijving("ads_create_ad", null), "Conceptadvertentie aanmaken");
   assert.ok(invoerTekst({ x: "a".repeat(5000) }).endsWith("…"));
   assert.equal(tijdSleutel("2026-12-09T10:15:30.123Z"), "2026-12-09T10-15-30-123Z");
+});
+
+test("controleerToolArgumenten: de reden gaat terug naar het model", () => {
+  const reden = (raw: string) => {
+    const uit = controleerToolArgumenten(raw);
+    return uit.ok ? "" : uit.reden;
+  };
+  assert.match(reden("geen json"), /geen JSON-object/);
+  assert.match(reden('{"entity_id":"Museum"}'), /numerieke ID/);
+  assert.match(reden('{"entity_id":"120200000000001","fields":{"status":"ACTIVE"}}'), /alleen naar PAUSED/);
+  assert.match(reden('{"entity_id":"120200000000001","fields":{"state":"active"}}'), /ACTIVE/);
+  assert.match(reden('{"entity_id":"120200000000001","fields":{"targeting":{}}}'), /doelgroep, creative/);
+  assert.equal(reden('{"entity_id":"120200000000001","fields":{"daily_budget":7500}}'), "");
+});
+
+test("maakVoorstel: een voorstel uit de chat, of de reden waarom niet", () => {
+  const meta = { id: "abcdef0123456789", gemaakt: "2026-12-09T12:00:00.000Z", door: "yves@psv.nl" };
+  const uit = maakVoorstel(
+    {
+      naam: "Museum | Nostalgie",
+      titel: "Verhoog het dagbudget naar € 75",
+      wijziging: "Dagbudget van € 50 naar € 75",
+      reden: "Kosten per aankoop € 4,10, onder het doel.",
+      argumenten: { entity_id: "120200000000001", fields: { daily_budget: 7500 } },
+    },
+    meta
+  );
+  assert.ok(uit.ok);
+  if (uit.ok) {
+    assert.equal(uit.voorstel.id, meta.id);
+    assert.equal(uit.voorstel.door, "yves@psv.nl");
+    assert.equal(uit.voorstel.advertentieset, "Museum | Nostalgie");
+    assert.equal(uit.voorstel.advertentiesetId, "120200000000001");
+    assert.equal(uit.voorstel.uitvoering, "doorvoeren");
+    assert.equal(uit.voorstel.status, "open");
+    assert.deepEqual(uit.voorstel.argumenten, { entity_id: "120200000000001", fields: { daily_budget: 7500 } });
+  }
+  // Argumenten als JSON-tekst mogen ook.
+  assert.ok(maakVoorstel({ titel: "t", wijziging: "w", argumenten: '{"entity_id":"120200000000001","fields":{"name":"x"}}' }, meta).ok);
+  // Zonder titel of wijziging, of buiten de grenzen: niet.
+  const zonder = maakVoorstel({ argumenten: { entity_id: "120200000000001" } }, meta);
+  assert.ok(!zonder.ok && /verplicht/.test(zonder.reden));
+  const aanzetten = maakVoorstel({ titel: "Zet aan", wijziging: "Status naar actief", argumenten: { entity_id: "120200000000001", fields: { status: "ACTIVE" } } }, meta);
+  assert.ok(!aanzetten.ok && /PAUSED/.test(aanzetten.reden));
 });

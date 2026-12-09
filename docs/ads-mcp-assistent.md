@@ -4,12 +4,13 @@ Testpagina op `/yves/paid-ads` voor advertentieaccount **PSV**
 (`act_1062594023819316`), met vijf tabbladen:
 
 - **Assistent**: een chat die rapporteert, aanbevelingen geeft en
-  **concepten** klaarzet en aanpast (campagnes, advertentiesets en
-  advertenties die uit staan). Hij zet niets live en wijzigt niets wat al
-  bestaat: daar heeft hij geen tool voor.
-- **Aanbevelingen**: een analyse van de advertentiesets die langer dan 10
-  dagen lopen. Per aanbeveling beslis je zelf: doorvoeren, zelf gedaan of
-  afwijzen.
+  **concepten** klaarzet (campagnes, advertentiesets en advertenties die uit
+  staan). Een wijziging aan iets wat al bestaat zet hij klaar als
+  **voorstel**: een kaartje met Doorvoeren en Afwijzen. Zelf wijzigt hij
+  niets; daar heeft hij geen tool voor.
+- **Aanbevelingen**: de voorstellen uit de chat, en een analyse van de
+  advertentiesets die langer dan 10 dagen lopen. Per stuk beslis je zelf:
+  doorvoeren, zelf gedaan of afwijzen.
 - **Advies opdrachtgever**: uit dezelfde analyse, per campagne adviezen voor
   de collega die de campagne aanvroeg (nieuwe creatives, budget, extra copy),
   met een kopieerknop.
@@ -17,8 +18,8 @@ Testpagina op `/yves/paid-ads` voor advertentieaccount **PSV**
 - **Tools bij Meta**: de tools die Meta aanbiedt, naast de allowlist.
 
 Een bestaand item wijzigen kan alleen met **Doorvoeren** bij een
-aanbeveling: een admin keurt elke wijziging goed, en PSV Tools voert precies
-die wijziging uit.
+aanbeveling of voorstel: een admin keurt elke wijziging goed, en PSV Tools
+voert precies die wijziging uit.
 
 De pagina staat bewust niet in het menu. Alles onder `/yves` (en `/api/yves`)
 is alleen voor admins: zie `TEST_HREFS` en `TEST_APIS` in `lib/access.ts`. De
@@ -58,10 +59,20 @@ De afspraken staan in de instructie van de route (`INSTRUCTIES` in
 `app/api/yves/paid-ads/route.ts`):
 
 - **Concepten**: de assistent zet campagnes, advertentiesets en advertenties
-  klaar die uit staan. Een bestaand item (ook een concept) wijzigt hij niet:
+  klaar die uit staan.
+- **Voorstellen**: een bestaand item (ook een concept) wijzigt hij niet:
   `ads_update_entity` staat niet op zijn allowlist. Vraagt iemand om een
-  wijziging, dan verwijst hij naar het tabblad Aanbevelingen of naar Ads
-  Manager.
+  wijziging, of zegt hij ja op een aanbeveling, dan leest de assistent het
+  item en roept hij de eigen tool `wijziging_voorstellen` aan. Die wijzigt
+  niets: PSV Tools controleert het voorstel (`maakVoorstel` en
+  `controleerToolArgumenten` in `lib/yves/analyse.ts`, dezelfde grenzen als
+  Doorvoeren), bewaart het, en toont het als kaartje onder het antwoord.
+  Valt het buiten de grenzen, dan krijgt het model de reden terug en zegt
+  het dat je het zelf in Ads Manager doet. Het invoerschema van
+  `ads_update_entity` haalt de route bij Meta op (een uur bewaard); is Meta
+  even niet bereikbaar, dan werkt de chat zonder voorstellen.
+  Voorstellen staan ook op het tabblad Aanbevelingen, onder "Voorstellen uit
+  de chat", zodat je ze niet kwijtraakt als je de chat sluit.
 - **Aanbevelingen** gaan over advertentiesets die nu lopen en langer dan
   `LEERFASE_DAGEN` (10) dagen online staan, de leerfase uit de afgesproken
   aanpak (`lib/paid-ads/methode.ts`). Per advertentieset: wat hij ziet, wat
@@ -69,7 +80,7 @@ De afspraken staan in de instructie van de route (`INSTRUCTIES` in
   de vraagfunctie van het Paid Ads-dashboard). Hij voert ze niet zelf uit.
 
 Dat de chat niets wijzigt is een harde grens, geen afspraak met het model: hij
-heeft de tool er niet voor.
+heeft de tool er niet voor. Alleen de knop Doorvoeren wijzigt iets.
 
 ## Analyse: aanbevelingen en advies voor de opdrachtgever
 
@@ -132,7 +143,7 @@ Elke wijziging via de pagina komt in het logboek (`lib/yves/logboek.ts`,
 opslag in `lib/yves/opslag.ts`):
 
 - uit de chat: concepten aanmaken (`ads_create_*`);
-- doorgevoerde aanbevelingen.
+- doorgevoerde voorstellen uit de chat en aanbevelingen uit de analyse.
 
 Per regel: wanneer, wie, via de chat of een aanbeveling, wat, de invoer voor
 Meta, en wat Meta teruggaf. Ook wat mislukte. Wijzigingen die mensen in Ads
@@ -140,9 +151,10 @@ Manager zelf doen staan er niet in; die vraag je in de chat op ("Wat is er
 deze week gewijzigd?"), via het activiteitenlogboek van Meta.
 
 Opslag in Vercel Blob (privé): `yves-paid-ads/analyse.json` (de laatste
-analyse met de besluiten) en `yves-paid-ads/logboek/<tijd>-<id>.json` (één
-bestand per wijziging, zodat twee wijzigingen tegelijk elkaar niet
-overschrijven).
+analyse met de besluiten), `yves-paid-ads/voorstellen/<id>.json` (één bestand
+per voorstel uit de chat, met het besluit) en
+`yves-paid-ads/logboek/<tijd>-<id>.json` (één bestand per wijziging, zodat
+twee wijzigingen tegelijk elkaar niet overschrijven).
 
 ## Twee beveiligingslagen
 
@@ -154,9 +166,10 @@ overschrijven).
    verzoek zet alle tools uit (`default_config: { enabled: false }`) en alleen
    die op de lijst aan: rapportage, het activiteitenlogboek en concepten
    maken. Wijzigen kan het model niet.
-3. **De knop Doorvoeren**: de enige weg om een bestaand item te wijzigen. Een
-   admin keurt elke wijziging goed, en `leesToolArgumenten` bewaakt de
-   grenzen (nooit aanzetten, geen doelgroep of creative).
+3. **De knop Doorvoeren**: de enige weg om een bestaand item te wijzigen, bij
+   een aanbeveling of een voorstel uit de chat. Een admin keurt elke
+   wijziging goed, en `controleerToolArgumenten` bewaakt de grenzen (nooit
+   aanzetten, geen doelgroep of creative).
 
 ## Wat er in Meta aan moet
 
@@ -249,8 +262,10 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
   beter, en wat raad je aan?" Controleer dat er alleen advertentiesets van
   meer dan 10 dagen in staan, en dat de assistent niets heeft gewijzigd (het
   activiteitenlogboek).
-- Vraag in de chat iets aan te passen. De assistent hoort te zeggen dat dat
-  via Aanbevelingen of Ads Manager gaat.
+- Vraag in de chat iets aan te passen, bijvoorbeeld een dagbudget of een
+  naam. Er hoort een kaartje met Doorvoeren te komen, en er hoort nog niets
+  gewijzigd te zijn. Vraag ook iets wat niet mag (iets aanzetten, een
+  doelgroep wijzigen): dan hoort er geen kaartje te komen.
 - Een concept laten klaarzetten, en in Ads Manager controleren dat het uit
   staat. Staat "budget bewerken of instellen" in Meta nog uit, dan kan Meta
   een concept met budget weigeren; dat staat dan op de pagina.
@@ -280,7 +295,8 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Chat-route (MCP-connector) | `app/api/yves/paid-ads/route.ts` |
 | Tabbladen | `components/yves/paid-ads-test.tsx` |
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
-| Aanbevelingen en besluiten | `components/yves/aanbevelingen.tsx`, `components/yves/analyse-status.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
+| Aanbevelingen en besluiten | `components/yves/aanbevelingen.tsx`, `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
+| Voorstellen uit de chat | `wijziging_voorstellen` in `app/api/yves/paid-ads/route.ts`, `maakVoorstel` in `lib/yves/analyse.ts`, `app/api/yves/paid-ads/voorstellen/route.ts` |
 | Doorvoeren bij Meta | `lib/yves/meta-mcp-lijst.ts` (`voerDoor`, `doorvoerSchema`) |
 | Advies voor de opdrachtgever | `components/yves/adviezen.tsx` |
 | Logboek | `components/yves/logboek.tsx`, `app/api/yves/paid-ads/logboek/route.ts`, `lib/yves/logboek.ts` (met tests) |

@@ -10,7 +10,7 @@ import { datumTijd } from "./analyse-status";
 
 type Stand = { status: "laden" } | { status: "fout"; fout: string } | { status: "klaar"; regels: LogRegel[] };
 
-const BRON_LABEL: Record<LogRegel["bron"], string> = { chat: "Chat", aanbeveling: "Aanbeveling" };
+const BRON_LABEL: Record<LogRegel["bron"], string> = { chat: "Chat", voorstel: "Voorstel uit chat", aanbeveling: "Aanbeveling" };
 
 /**
  * Alle wijzigingen die via deze pagina in het advertentieaccount zijn gedaan:
@@ -42,7 +42,7 @@ export function Logboek() {
         <div>
           <h2 className="font-heading text-lg uppercase leading-tight">Logboek</h2>
           <p className="text-xs text-muted-foreground">
-            Wat er via deze pagina in account PSV is aangemaakt of aangepast, ook wat Meta weigerde. Wijzigingen in Ads
+            Wat er via deze pagina in account PSV is aangemaakt of doorgevoerd, ook wat Meta weigerde. Wijzigingen in Ads
             Manager zelf vraag je op in de chat (&quot;Wat is er deze week gewijzigd?&quot;).
           </p>
         </div>

@@ -1,11 +1,12 @@
 /**
  * Het logboek van `/yves/paid-ads`: elke wijziging die via PSV Tools in het
- * advertentieaccount is gedaan, uit de chat (concepten) of als doorgevoerde
- * aanbeveling. Ook wat mislukte, met de melding van Meta. Puur; de opslag
+ * advertentieaccount is gedaan: concepten uit de chat, en doorgevoerde
+ * voorstellen en aanbevelingen. Ook wat mislukte, met de melding van Meta. Puur; de opslag
  * staat in `./opslag.ts`.
  */
 
-export type LogBron = "chat" | "aanbeveling";
+/** `chat`: een concept uit de chat; `voorstel`: een goedgekeurd voorstel uit de chat; `aanbeveling`: uit de analyse. */
+export type LogBron = "chat" | "voorstel" | "aanbeveling";
 
 export interface LogRegel {
   id: string;
