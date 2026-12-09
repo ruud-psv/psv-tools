@@ -86,22 +86,40 @@ heeft de tool er niet voor. Alleen de knop Doorvoeren wijzigt iets.
 
 Op het tabblad **Aanbevelingen** (of **Advies opdrachtgever**) start je een
 analyse, eventueel alleen voor campagnes met een bepaalde tekst in de naam.
-De route `app/api/yves/paid-ads/analyse/route.ts` werkt in twee stappen:
+De route `app/api/yves/paid-ads/analyse/route.ts` werkt in drie stappen:
 
-1. Het model (plek **Meta Ads-analyse (test)** in de Model garden, standaard
-   Claude Opus 5.5, effort medium) bekijkt het account met **alleen de
-   leestools** (`META_MCP_LEES_TOOLS`): het kan in deze stap niets wijzigen.
-   Het bekijkt de advertentiesets die nu lopen en langer dan
-   `LEERFASE_DAGEN` (10) dagen online staan, toetst aan de afgesproken aanpak
-   (`METHODE_TEKST`) en schrijft een analyse. Daarvoor haalt de route eerst
-   het invoerschema van `ads_update_entity` bij Meta op, zodat het model voor
-   een wijziging de exacte argumenten kan geven.
-2. Een tweede aanroep zonder tools zet de analyse om naar JSON
+1. **De cijfers, zoals het Paid Ads-dashboard** (`lib/yves/advertentiesets-ophalen.ts`).
+   Met dezelfde koppeling (`META_ADS_ACCESS_TOKEN`, de functies
+   `fetchMetaKern`, `fetchMetaAdSetInstellingen` en `fetchMetaAdSetTotaal` in
+   `lib/paid-ads/connectors/meta.ts`) en dezelfde definities (`derive`). Per
+   advertentieset die aan staat en langer dan `LEERFASE_DAGEN` (10) dagen
+   loopt:
+   - de instellingen: budget en waar het staat (advertentieset of campagne),
+     biedstrategie, optimalisatie, dagen online, totaal besteed;
+   - de cijfers over de laatste 10 volledige dagen (tot en met gisteren) en
+     de 10 dagen daarvoor: besteding, resultaten, CPA, CTR, frequentie, CPM,
+     ROAS;
+   - het CPA-doel van de exploitatie, zoals collega's het in het dashboard
+     instellen (`lib/paid-ads/doelen-store.ts`), en hoeveel de CPA erboven of
+     eronder zit;
+   - de advertenties die aan staan (maximaal 6, grootste besteding eerst).
+
+   De regels staan in `lib/yves/advertentiesets.ts` (met tests). Leest Paid
+   Ads een ander account dan de assistent, dan stopt de analyse met een
+   melding. Is er niets te beoordelen, dan ook, zonder model.
+2. **Het model** (plek **Meta Ads-analyse (test)** in de Model garden,
+   standaard Claude Opus 5.5, effort medium) krijgt die tabel en schrijft een
+   analyse. Het haalt de cijfers niet opnieuw op; de **leestools** van Meta
+   (`META_MCP_LEES_TOOLS`) gebruikt het alleen voor wat niet in de tabel
+   staat. Het kan in deze stap niets wijzigen. Het toetst aan de afgesproken
+   aanpak (`METHODE_TEKST`). Daarvoor haalt de route ook het invoerschema van
+   `ads_update_entity` bij Meta op, zodat het model voor een wijziging de
+   exacte argumenten kan geven.
+3. **Omzetten naar JSON**: een tweede aanroep zonder tools
    (`ANALYSE_SCHEMA` in `lib/yves/analyse.ts`). `leesAnalyse` controleert het
    resultaat.
 
-Dat duurt een paar minuten. De analyse wordt bewaard; je ziet steeds de
-laatste.
+De analyse wordt bewaard; je ziet steeds de laatste.
 
 **Aanbevelingen** zijn voor het paid-team, per advertentieset. Een aanbeveling
 is "Doorvoeren kan" als hij met `ads_update_entity` kan en binnen de grenzen
@@ -296,6 +314,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Chat-route (MCP-connector) | `app/api/yves/paid-ads/route.ts` |
 | Tabbladen | `components/yves/paid-ads-test.tsx` |
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
+| Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
 | Aanbevelingen en besluiten | `components/yves/aanbevelingen.tsx`, `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
 | Voorstellen uit de chat | `wijziging_voorstellen` in `app/api/yves/paid-ads/route.ts`, `maakVoorstel` in `lib/yves/analyse.ts`, `app/api/yves/paid-ads/voorstellen/route.ts` |
 | Doorvoeren bij Meta | `lib/yves/meta-mcp-lijst.ts` (`voerDoor`, `doorvoerSchema`) |

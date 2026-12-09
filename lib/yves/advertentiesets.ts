@@ -1,0 +1,252 @@
+import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
+import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
+import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
+import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
+
+/**
+ * De cijfers voor de analyse op `/yves/paid-ads`, berekend zoals het Paid
+ * Ads-dashboard: dezelfde koppeling met Meta, dezelfde definities
+ * (`derive`), en de CPA-doelen per exploitatie uit het dashboard. Het model
+ * krijgt deze tabel en hoeft de cijfers niet zelf op te halen. Puur: het
+ * ophalen staat in `./advertentiesets-ophalen.ts`.
+ */
+
+const DAG_MS = 86_400_000;
+/** Zoveel advertenties per advertentieset gaan mee, de grootste besteding eerst. */
+const MAX_ADVERTENTIES = 6;
+
+export interface Budget {
+  /** Waar het budget staat: op de advertentieset, of op de campagne (CBO). */
+  niveau: "advertentieset" | "campagne";
+  soort: "dag" | "looptijd";
+  euro: number;
+  /** Het ID om een wijziging op te zetten. */
+  entityId: string;
+}
+
+export interface AdvertentieRegel {
+  id: string;
+  naam: string;
+  format: string | null;
+  m: DerivedMetrics;
+}
+
+export interface AdvertentiesetRegel {
+  id: string;
+  naam: string;
+  campagneId: string;
+  campagne: string;
+  exploitatie: string;
+  fase: PaidPhase;
+  dagenOnline: number;
+  budget: Budget | null;
+  biedstrategie: string | null;
+  optimalisatie: string | null;
+  /** Uitgegeven sinds de start, in euro's; `null` als het niet lukte. */
+  totaalBesteed: number | null;
+  /** De laatste volledige dagen. */
+  nu: DerivedMetrics;
+  /** Even lang daarvoor; `null` als hij toen niet of nauwelijks liep. */
+  vorige: DerivedMetrics | null;
+  cpaDoel: number | null;
+  /** Advertenties die aan staan, de grootste besteding eerst. */
+  advertenties: AdvertentieRegel[];
+}
+
+export interface Selectie {
+  regels: AdvertentiesetRegel[];
+  /** Advertentiesets die aan staan maar nog in de leerfase zitten. */
+  inLeerfase: { naam: string; dagenOnline: number }[];
+}
+
+export interface Vensters {
+  nu: FetchWindow;
+  vorige: FetchWindow;
+}
+
+function isoDag(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/** De laatste `dagen` volledige dagen tot en met gisteren, en even lang daarvoor. */
+export function vensters(vandaag: string, dagen: number): Vensters {
+  const t = new Date(`${vandaag}T00:00:00.000Z`).getTime();
+  const dag = (n: number) => isoDag(new Date(t - n * DAG_MS));
+  return {
+    nu: { from: dag(dagen), to: dag(1) },
+    vorige: { from: dag(2 * dagen), to: dag(dagen + 1) },
+  };
+}
+
+/** Hele dagen sinds de start; Meta schrijft de tijdzone als `+0100`. */
+export function dagenOnline(start: string | undefined, nu: Date): number | null {
+  if (!start) return null;
+  const t = Date.parse(start.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((nu.getTime() - t) / DAG_MS));
+}
+
+function centen(waarde: string | undefined): number {
+  const n = Number(waarde);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Waar het budget staat en hoeveel; Meta geeft het in centen. */
+export function budgetVan(inst: MetaAdSetInstellingen, adSetId: string, campagneId: string): Budget | null {
+  if (centen(inst.daily_budget)) return { niveau: "advertentieset", soort: "dag", euro: centen(inst.daily_budget) / 100, entityId: adSetId };
+  if (centen(inst.lifetime_budget)) {
+    return { niveau: "advertentieset", soort: "looptijd", euro: centen(inst.lifetime_budget) / 100, entityId: adSetId };
+  }
+  const c = inst.campaign ?? {};
+  const id = c.id ?? campagneId;
+  if (centen(c.daily_budget)) return { niveau: "campagne", soort: "dag", euro: centen(c.daily_budget) / 100, entityId: id };
+  if (centen(c.lifetime_budget)) return { niveau: "campagne", soort: "looptijd", euro: centen(c.lifetime_budget) / 100, entityId: id };
+  return null;
+}
+
+export interface SelectieInvoer {
+  context: Map<string, CampaignContext>;
+  /** Advertentiesets met cijfers over de laatste dagen. */
+  adSets: PaidAdsAdSet[];
+  ads: PaidAdsAd[];
+  /** Dezelfde advertentiesets over de periode daarvoor. */
+  vorige: PaidAdsAdSet[];
+  instellingen: Map<string, MetaAdSetInstellingen>;
+  totaal: Map<string, number>;
+  /** CPA-doel in euro's per exploitatie, zoals het dashboard ze bewaart. */
+  doelen: Record<string, number>;
+  nu: Date;
+  /** Leerfase in dagen: wie korter loopt, krijgt geen aanbeveling. */
+  minDagen: number;
+}
+
+/** Hoort deze campagne bij de focus (tekst in de naam, hoofdletters maken niet uit)? */
+export function inFocus(campagne: string, focus: string): boolean {
+  const f = focus.trim().toLowerCase();
+  return !f || campagne.toLowerCase().includes(f);
+}
+
+/**
+ * De advertentiesets voor de analyse: ze staan nu aan (effective_status
+ * ACTIVE) en lopen langer dan de leerfase. De rest die aan staat, gaat als
+ * "in leerfase" mee. De grootste besteding eerst.
+ */
+export function selecteer(input: SelectieInvoer): Selectie {
+  const vorige = new Map(input.vorige.map((s) => [s.id, s]));
+  const regels: AdvertentiesetRegel[] = [];
+  const inLeerfase: Selectie["inLeerfase"] = [];
+
+  for (const set of input.adSets) {
+    const inst = input.instellingen.get(set.id);
+    if (!inst || inst.effective_status !== "ACTIVE") continue;
+    const dagen = dagenOnline(inst.start_time, input.nu);
+    if (dagen === null) continue;
+    if (dagen <= input.minDagen) {
+      inLeerfase.push({ naam: set.name, dagenOnline: dagen });
+      continue;
+    }
+    const ctx = input.context.get(set.campaignId);
+    const exploitatie = ctx?.businessUnit ?? "Onbekend";
+    const eerder = vorige.get(set.id);
+    regels.push({
+      id: set.id,
+      naam: set.name,
+      campagneId: set.campaignId,
+      campagne: ctx?.name ?? set.campaignId,
+      exploitatie,
+      fase: set.phase,
+      dagenOnline: dagen,
+      budget: budgetVan(inst, set.id, set.campaignId),
+      biedstrategie: inst.bid_strategy ?? inst.campaign?.bid_strategy ?? null,
+      optimalisatie: inst.optimization_goal ?? null,
+      totaalBesteed: input.totaal.get(set.id) ?? null,
+      nu: derive(set.metrics),
+      vorige: eerder ? derive(eerder.metrics) : null,
+      cpaDoel: input.doelen[exploitatie] ?? null,
+      advertenties: input.ads
+        .filter((a) => a.adSetId === set.id && a.active !== false)
+        .sort((a, b) => b.metrics.spend - a.metrics.spend)
+        .slice(0, MAX_ADVERTENTIES)
+        .map((a) => ({ id: a.id, naam: a.name, format: a.format, m: derive(a.metrics) })),
+    });
+  }
+
+  regels.sort((a, b) => b.nu.spend - a.nu.spend);
+  inLeerfase.sort((a, b) => b.dagenOnline - a.dagenOnline);
+  return { regels, inLeerfase };
+}
+
+/* ---------------------------------------------------------- tekst -- */
+
+const getal = (n: number, decimalen: number) =>
+  new Intl.NumberFormat("nl-NL", { minimumFractionDigits: decimalen, maximumFractionDigits: decimalen }).format(n);
+
+/** "€ 1.234" vanaf 100 euro, anders "€ 4,17". */
+export function euro(n: number): string {
+  return `€ ${getal(n, Math.abs(n) >= 100 ? 0 : 2)}`;
+}
+
+function datum(iso: string): string {
+  return new Date(`${iso}T12:00:00.000Z`).toLocaleDateString("nl-NL", { day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+/** CPA tegenover het doel: "CPA € 4,17 (doel € 6,00, 31% eronder)". */
+export function cpaTekst(m: DerivedMetrics, doel: number | null, exploitatie: string): string {
+  if (m.costPerResult === null) return `geen resultaten (besteed ${euro(m.spend)})`;
+  const cpa = `CPA ${euro(m.costPerResult)}`;
+  if (doel === null) return `${cpa} (geen CPA-doel voor ${exploitatie})`;
+  const verschil = Math.round(((m.costPerResult - doel) / doel) * 100);
+  const richting = verschil === 0 ? "precies op het doel" : verschil < 0 ? `${-verschil}% eronder` : `${verschil}% erboven`;
+  return `${cpa} (doel ${euro(doel)}, ${richting})`;
+}
+
+function cijfers(m: DerivedMetrics, doel: number | null, exploitatie: string): string {
+  const delen = [
+    `besteed ${euro(m.spend)}`,
+    `${getal(m.results, 0)} resultaten`,
+    cpaTekst(m, doel, exploitatie),
+    m.ctr !== null ? `CTR ${getal(m.ctr, 2)}%` : null,
+    m.frequency !== null ? `frequentie ${getal(m.frequency, 1)}` : null,
+    m.cpm !== null ? `CPM ${euro(m.cpm)}` : null,
+    m.roas !== null ? `ROAS ${getal(m.roas, 1)}` : null,
+  ];
+  return delen.filter(Boolean).join(", ");
+}
+
+function budgetTekst(b: Budget | null): string {
+  if (!b) return "budget onbekend";
+  const soort = b.soort === "dag" ? "dagbudget" : "looptijdbudget";
+  return `${soort} ${euro(b.euro)} op de ${b.niveau} (ID ${b.entityId})`;
+}
+
+/** De tabel voor het model: per advertentieset de instellingen, de cijfers nu en daarvoor, en de advertenties. */
+export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number): string {
+  const periode = (w: FetchWindow) => `${datum(w.from)} t/m ${datum(w.to)}`;
+  const regels = [
+    `CIJFERS PER ADVERTENTIESET, berekend zoals het Paid Ads-dashboard (attributievenster van het account).`,
+    `"Nu" is ${periode(v.nu)}; "daarvoor" is ${periode(v.vorige)}. Alleen advertentiesets die aan staan en langer dan ${minDagen} dagen lopen. Bedragen in euro's; Meta rekent budgetten in centen.`,
+    "",
+  ];
+  for (const r of selectie.regels) {
+    regels.push(`- ${r.naam} (advertentieset ${r.id})`);
+    regels.push(`  campagne "${r.campagne}" (ID ${r.campagneId}), exploitatie ${r.exploitatie}, fase ${r.fase}`);
+    regels.push(
+      `  ${r.dagenOnline} dagen online, ${budgetTekst(r.budget)}, biedstrategie ${r.biedstrategie ?? "onbekend"}, optimalisatie ${r.optimalisatie ?? "onbekend"}${r.totaalBesteed !== null ? `, totaal besteed ${euro(r.totaalBesteed)}` : ""}`
+    );
+    regels.push(`  nu: ${cijfers(r.nu, r.cpaDoel, r.exploitatie)}`);
+    regels.push(`  daarvoor: ${r.vorige ? cijfers(r.vorige, r.cpaDoel, r.exploitatie) : "liep toen niet of nauwelijks"}`);
+    if (r.advertenties.length) {
+      regels.push(`  advertenties die aan staan (nu, grootste besteding eerst):`);
+      for (const a of r.advertenties) {
+        regels.push(`    - "${a.naam}" (ID ${a.id}${a.format ? `, ${a.format}` : ""}): ${cijfers(a.m, r.cpaDoel, r.exploitatie)}`);
+      }
+    }
+    regels.push("");
+  }
+  if (selectie.inLeerfase.length) {
+    regels.push(
+      `Nog in de leerfase (geen aanbeveling): ${selectie.inLeerfase.map((s) => `${s.naam} (${s.dagenOnline} dagen)`).join("; ")}.`
+    );
+  }
+  return regels.join("\n").trim();
+}

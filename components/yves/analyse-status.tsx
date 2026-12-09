@@ -170,8 +170,8 @@ export function AnalyseBalk({ stand }: { stand: AnalyseStand }) {
         </Button>
       </form>
       <p className="mt-2 text-xs text-muted-foreground">
-        Bekijkt de advertentiesets die langer dan {LEERFASE_DAGEN} dagen lopen, met alleen de leestools van Meta. Dit
-        duurt een paar minuten. Er wordt niets gewijzigd.
+        Haalt de cijfers op zoals het Paid Ads-dashboard, met de CPA-doelen per exploitatie, en beoordeelt de
+        advertentiesets die langer dan {LEERFASE_DAGEN} dagen lopen. Dit duurt even. Er wordt niets gewijzigd.
         {stand.analyse && !stand.bezig && (
           <>
             {" "}
