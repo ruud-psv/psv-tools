@@ -167,6 +167,13 @@ link bewaard (een knop als link met de knoptekst erop). Template en DMID komen
 uit de platte tekst (`notes`); de versie van de brief (`briefHash`) ook, zodat
 taken die de automaat al kent niet opnieuw een reactie krijgen.
 
+**Taal.** De tekst blijft wat de aanvrager schreef, op echte fouten en de
+huisstijl na: ontbrekende spaties (ook rond emoji), een punt achter de footer
+en gewone alinea's, en bedragen, tijden, wedstrijden en namen zoals in het
+Rood-Witte Boekje. Dat verbetert PSV Tools in de mail (niet in de brief), en
+de reactie noemt het onder **Verbeterd in de mail**. Regels, woordenlijst en
+tests: `lib/taal/`, uitleg in `docs/taalcontrole.md`.
+
 De brief begint bij "Content brief", "Briefing Digital" of "Briefing MI" (het
 sjabloon van FANclub en Phoxy Club) en stopt bij "Creative brief" of
 "Briefing B&D" (de brief voor de vormgeving, met een eigen Copy en CTA). In
@@ -399,5 +406,6 @@ bij de eerste keer op het volgende:
 | Asana: taken en één taak | `app/api/marnix/asana/route.ts`, `app/api/marnix/asana/[taak]/route.ts` |
 | HTML van de Mail Builder (pagina, server, Mail Builder zelf) | `lib/mail-builder/html.ts` |
 | Van opzet naar mail | `lib/asana/mail.ts` |
+| Taalfouten en huisstijl verbeteren (regels, woordenlijst) | `lib/taal/` (met tests), zie `docs/taalcontrole.md` |
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |

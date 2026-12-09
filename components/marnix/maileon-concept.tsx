@@ -89,6 +89,7 @@ const SELECT_KLASSEN =
 function PuntenLijst({ punten }: { punten: Punt[] }) {
   const nodig = punten.filter((p) => p.soort === "nodig");
   const letOp = punten.filter((p) => p.soort === "let-op");
+  const verbeterd = punten.filter((p) => p.soort === "verbeterd");
   return (
     <>
       {nodig.length > 0 && (
@@ -106,6 +107,17 @@ function PuntenLijst({ punten }: { punten: Punt[] }) {
           <p className="font-bold">Let op</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {letOp.map((p) => (
+              <li key={p.tekst}>{p.tekst}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {verbeterd.length > 0 && (
+        <div className="alert alert--info mb-0">
+          <p className="font-bold">Verbeterd in de mail</p>
+          <p className="text-sm">Taalfouten en huisstijl; de brief in Asana blijft zoals hij is.</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {verbeterd.map((p) => (
               <li key={p.tekst}>{p.tekst}</li>
             ))}
           </ul>

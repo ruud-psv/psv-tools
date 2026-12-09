@@ -49,3 +49,21 @@ test("conceptReactie: bijgewerkt en zonder punten", () => {
   assert.match(html, /bijgewerkt/);
   assert.doesNotMatch(html, /Nog nodig|Let op/);
 });
+
+test("conceptReactie: verbeterde taalfouten onder een eigen kopje, na Let op", () => {
+  const html = conceptReactie({
+    mailingId: 8279,
+    naam: "TEST 65538 PSV Kaartverkoop - PSV-Vitesse Zien we - DMID26-23688",
+    nieuw: true,
+    voorbeeldUrl: "https://tools.psv.nl/share/mail/abc",
+    punten: [
+      { soort: "let-op", tekst: "Opt-in is leeg." },
+      { soort: "verbeterd", tekst: 'Punt aan het eind (footer): "…hebt in PSV Kaartverkoop."' },
+    ],
+  });
+  assert.match(html, /<strong>Let op<\/strong><ul><li>Opt-in is leeg\.<\/li><\/ul>\n<strong>Verbeterd in de mail<\/strong> \(de brief in Asana is niet aangepast\)<ul><li>Punt aan het eind \(footer\): &quot;…hebt in PSV Kaartverkoop\.&quot;<\/li><\/ul>/);
+  alleenToegestaneTags(html);
+
+  // Een brief die nog niet klaar is: de verbeteringen komen pas bij het concept.
+  assert.doesNotMatch(wachtReactie([{ soort: "nodig", tekst: "Copy ontbreekt." }, { soort: "verbeterd", tekst: "Punt aan het eind" }]), /Verbeterd/);
+});
