@@ -10,6 +10,7 @@ import { toonCode, type CodeFoto } from "@/lib/fotomoment/code";
 import type { FotomomentEvent, Koppeling } from "@/lib/fotomoment/event";
 import { deelIn, koppelingen, rolVan, sorteer, type Groep, type Opname } from "@/lib/fotomoment/koppelen";
 import { leesFoto, maakUpload, tegelijk } from "./beeld";
+import { CodesInvullen } from "./invullen";
 
 interface Bestand {
   file: File;
@@ -38,6 +39,7 @@ export function FotosKoppelen({
   const [lezen, setLezen] = useState<{ klaar: number; totaal: number } | null>(null);
   const [nietGelezen, setNietGelezen] = useState<string[]>([]);
   const [alleenAandacht, setAlleenAandacht] = useState(false);
+  const [weergave, setWeergave] = useState<"invullen" | "gezinnen">("invullen");
   const [vervang, setVervang] = useState(false);
   const [status, setStatus] = useState<Record<string, { status: UploadStatus; fout?: string }>>({});
   const [bezig, setBezig] = useState(false);
@@ -107,6 +109,19 @@ export function FotosKoppelen({
   function pas(id: string, wijziging: Partial<Opname>) {
     setOpnames((lijst) => lijst.map((o) => (o.id === id ? { ...o, ...wijziging } : o)));
   }
+
+  /** Een code getypt bij een foto: dan is het een kaartje. Leeggemaakt: weer gewoon een foto. */
+  const zetCode = useCallback((id: string, waarde: string) => {
+    setOpnames((lijst) =>
+      lijst.map((o) => {
+        if (o.id !== id) return o;
+        if (waarde.trim() === "") return { ...o, code: o.qr ? "" : undefined, rol: o.qr ? "foto" : undefined };
+        return { ...o, code: waarde, rol: "kaartje" };
+      })
+    );
+  }, []);
+  const thumbVan = useCallback((id: string) => bestanden.current.get(id)?.thumb, []);
+  const bestandVan = useCallback((id: string) => bestanden.current.get(id)?.file, []);
 
   async function upload() {
     setBezig(true);
@@ -247,7 +262,7 @@ export function FotosKoppelen({
       {opnames.length > 0 && (
         <>
           <section className="rounded-lg border border-border bg-card p-4 shadow-card">
-            <h2 className="font-heading text-xl uppercase">2. Controleer</h2>
+            <h2 className="font-heading text-xl uppercase">2. Codes invullen en controleren</h2>
             <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
               <span><strong>{opnames.length}</strong> foto&apos;s</span>
               <span><strong>{indeling.groepen.length}</strong> kaartjes</span>
@@ -261,20 +276,63 @@ export function FotosKoppelen({
                 bestandsnaam. Klopt die volgorde met de volgorde van fotograferen?
               </div>
             )}
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-              <li>Klik op een foto om hem groot te zien.</li>
-              <li>
-                Zie je een kaartje tussen de foto&apos;s staan? Klik eronder op <em>Is een kaartje</em> en typ de code
-                over. Alles erna gaat dan naar die code.
-              </li>
-              <li>Mislukte of dubbele foto&apos;s haal je eruit met <em>Overslaan</em>.</li>
-            </ul>
-            <label className="mt-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={alleenAandacht} onChange={(e) => setAlleenAandacht(e.target.checked)} className="h-4 w-4 accent-primary" />
-              Toon alleen wat aandacht vraagt
-            </label>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {([
+                ["invullen", "Foto voor foto"],
+                ["gezinnen", "Per gezin bekijken"],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setWeergave(id)}
+                  className={cn(
+                    "rounded-md border px-3 py-1.5 font-heading text-sm uppercase tracking-wide",
+                    weergave === id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {weergave === "invullen" ? (
+              <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                <li>Alle foto&apos;s staan op volgorde van opname. Klik in het eerste codeveld.</li>
+                <li>
+                  Zie je rechts een kaartje? Typ de code over en druk op Enter. Een gezinsfoto: alleen Enter. Elke foto
+                  na een kaartje hoort bij die code, tot het volgende kaartje.
+                </li>
+                <li>Kaartjes met een QR-code die Tools kon lezen, zijn al ingevuld.</li>
+                <li>Klaar? Kijk bij <em>Per gezin bekijken</em> of alles klopt, en haal mislukte foto&apos;s eruit met <em>Overslaan</em>.</li>
+              </ul>
+            ) : (
+              <>
+                <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                  <li>Klik op een foto om hem groot te zien.</li>
+                  <li>
+                    Staat er een kaartje tussen de foto&apos;s? Klik eronder op <em>Is een kaartje</em> en typ de code over.
+                  </li>
+                  <li>Mislukte of dubbele foto&apos;s haal je eruit met <em>Overslaan</em>.</li>
+                </ul>
+                <label className="mt-3 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={alleenAandacht} onChange={(e) => setAlleenAandacht(e.target.checked)} className="h-4 w-4 accent-primary" />
+                  Toon alleen wat aandacht vraagt
+                </label>
+              </>
+            )}
           </section>
 
+          {weergave === "invullen" && (
+            <CodesInvullen
+              opnames={gesorteerd}
+              thumbVan={thumbVan}
+              bestandVan={bestandVan}
+              indeling={indeling}
+              geldig={geldig}
+              onCode={zetCode}
+            />
+          )}
+
+          {weergave === "gezinnen" && (<>
           {indeling.zonderKaartje.length > 0 && !alleenAandacht && (
             <section className="rounded-lg border border-warning bg-card p-4 shadow-card">
               <h3 className="font-heading text-lg uppercase">Vóór het eerste kaartje</h3>
@@ -307,7 +365,7 @@ export function FotosKoppelen({
                         <QrCode className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <Input
                           aria-label="Code van het kaartje"
-                          className="h-9 font-mono uppercase"
+                          className="h-9 font-mono"
                           placeholder="ABCD-EFGH"
                           value={kaartje?.code ?? (kaartje?.qr ? toonCode(kaartje.qr) : "")}
                           onChange={(e) => pas(g.kaartje, { code: e.target.value })}
@@ -359,7 +417,9 @@ export function FotosKoppelen({
             </section>
           )}
 
-          <section className="sticky bottom-0 z-10 rounded-lg border border-border bg-card p-4 shadow-card">
+          </>)}
+
+          <section className={cn("rounded-lg border border-border bg-card p-4 shadow-card", weergave === "gezinnen" && "sticky bottom-0 z-10")}>
             <h2 className="font-heading text-xl uppercase">3. Zet online</h2>
             {fouten.length > 0 ? (
               <p className="mt-1 text-sm text-destructive">

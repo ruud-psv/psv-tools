@@ -89,7 +89,7 @@ export const MELDING = {
   onbekend: "Deze pagina bestaat niet.",
   gesloten: "Het bekijken van de foto's is gesloten.",
   akkoord: "Vink eerst aan dat je 16 jaar of ouder bent en de foto mag bekijken.",
-  code: "Deze code kennen we niet. Controleer de code op je kaartje: 8 tekens, letters en cijfers.",
+  code: "Deze code kennen we niet. Controleer de code op je kaartje en vul hem precies zo in.",
   teVaak: "Je hebt te vaak een verkeerde code ingevuld. Probeer het over een kwartier opnieuw.",
   nogNiet: "Je foto staat er nog niet. We zetten de foto's zo snel mogelijk online. Probeer het later nog eens.",
   verwijderd: "De foto bij deze code is op verzoek verwijderd.",

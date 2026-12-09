@@ -5,16 +5,19 @@ import * as BunnySDK from "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0";
 var CODE_ALFABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 var CODE_LENGTE = 8;
 var CODE_PATROON = new RegExp(`^[${CODE_ALFABET}]{${CODE_LENGTE}}$`);
+var MIN_LENGTE = 6;
+var MAX_LENGTE = 24;
+var VRIJ_PATROON = new RegExp(`^[A-Z0-9]{${MIN_LENGTE},${MAX_LENGTE}}$`);
 function normaliseerCode(invoer) {
   if (typeof invoer !== "string") return null;
   let tekst = invoer.trim();
-  const uitLink = /[#?&]code=([A-Za-z0-9-]+)/.exec(tekst);
+  const uitLink = /[#?&]code=([A-Za-z0-9.\s-]+)/.exec(tekst);
   if (uitLink) tekst = uitLink[1];
-  const kaal = tekst.toUpperCase().replace(/[\s-]+/g, "");
-  return CODE_PATROON.test(kaal) ? kaal : null;
+  const kaal = tekst.toUpperCase().replace(/[\s.-]+/g, "");
+  return VRIJ_PATROON.test(kaal) ? kaal : null;
 }
 function toonCode(code) {
-  return code.length === CODE_LENGTE ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+  return CODE_PATROON.test(code) ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
 async function codeSleutel(event, code) {
   const data = new TextEncoder().encode(`fotomoment:${event}:${code}`);
@@ -115,7 +118,7 @@ var MELDING = {
   onbekend: "Deze pagina bestaat niet.",
   gesloten: "Het bekijken van de foto's is gesloten.",
   akkoord: "Vink eerst aan dat je 16 jaar of ouder bent en de foto mag bekijken.",
-  code: "Deze code kennen we niet. Controleer de code op je kaartje: 8 tekens, letters en cijfers.",
+  code: "Deze code kennen we niet. Controleer de code op je kaartje en vul hem precies zo in.",
   teVaak: "Je hebt te vaak een verkeerde code ingevuld. Probeer het over een kwartier opnieuw.",
   nogNiet: "Je foto staat er nog niet. We zetten de foto's zo snel mogelijk online. Probeer het later nog eens.",
   verwijderd: "De foto bij deze code is op verzoek verwijderd.",

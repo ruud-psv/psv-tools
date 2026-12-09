@@ -18,21 +18,25 @@ var PSVK_KF = {
 (function () {
   'use strict';
 
+  /* Zelfde regels als normaliseerCode() in lib/fotomoment/code.ts:
+     6 tot 24 letters en cijfers; spaties, streepjes en punten tellen niet. */
+  var CODE = /^[A-Z0-9]{6,24}$/;
   var ALFABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  var CODE = new RegExp('^[' + ALFABET + ']{8}$');
+  var EIGEN = new RegExp('^[' + ALFABET + ']{8}$');
   var OPSLAG = 'psvk-kf-code';
   var STORING = 'Er ging iets mis. Controleer je internetverbinding en probeer het opnieuw.';
 
   /* Zelfde regels als normaliseerCode() in lib/fotomoment/code.ts */
   function normaliseer(tekst) {
     var t = String(tekst || '').trim();
-    var uitLink = /[#?&]code=([A-Za-z0-9-]+)/.exec(t);
+    var uitLink = /[#?&]code=([A-Za-z0-9.\s-]+)/.exec(t);
     if (uitLink) t = uitLink[1];
-    t = t.toUpperCase().replace(/[\s-]+/g, '');
+    t = t.toUpperCase().replace(/[\s.-]+/g, '');
     return CODE.test(t) ? t : null;
   }
 
-  function toon(code) { return code.slice(0, 4) + '-' + code.slice(4); }
+  /* Codes van Tools als ABCD-EFGH, andere codes zoals ze zijn. */
+  function toon(code) { return EIGEN.test(code) ? code.slice(0, 4) + '-' + code.slice(4) : code; }
 
   function meet(naam, extra) {
     try {
@@ -99,8 +103,6 @@ var PSVK_KF = {
     }
 
     invoer.addEventListener('input', function () {
-      var kaal = invoer.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-      invoer.value = kaal.length > 4 ? kaal.slice(0, 4) + '-' + kaal.slice(4) : kaal;
       invoer.removeAttribute('aria-invalid');
     });
 
@@ -226,7 +228,7 @@ var PSVK_KF = {
       event.preventDefault();
       zetFout('');
       var code = normaliseer(invoer.value);
-      if (!code) { zetFout('Vul de code van je kaartje in: 8 tekens, letters en cijfers.', invoer); return; }
+      if (!code) { zetFout('Vul de code van je kaartje in, precies zoals hij erop staat.', invoer); return; }
       if (!akkoord.checked) { zetFout('Vink eerst aan dat je 16 jaar of ouder bent.', akkoord); return; }
 
       bezig(openKnop, true);

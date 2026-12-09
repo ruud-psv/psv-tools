@@ -20,24 +20,49 @@ export function isGeldigeEventSlug(slug: unknown): slug is string {
   return typeof slug === "string" && SLUG_PATROON.test(slug);
 }
 
+/** Codes van buiten (bijv. al gedrukt) mogen elk formaat van letters en cijfers hebben. */
+export const MIN_LENGTE = 6;
+export const MAX_LENGTE = 24;
+const VRIJ_PATROON = new RegExp(`^[A-Z0-9]{${MIN_LENGTE},${MAX_LENGTE}}$`);
+
 /**
  * Maakt van wat iemand intypt of wat een QR-code bevat een kale code:
- * hoofdletters, zonder spaties en streepjes. Een volledige link
+ * hoofdletters, zonder spaties, streepjes en punten. Een volledige link
  * (`…#code=ABCD-EFGH` of `…?code=…`) mag ook. Geeft `null` als het geen
- * geldige code is.
+ * geldige code is (6 tot 24 letters en cijfers).
  */
 export function normaliseerCode(invoer: unknown): string | null {
   if (typeof invoer !== "string") return null;
   let tekst = invoer.trim();
-  const uitLink = /[#?&]code=([A-Za-z0-9-]+)/.exec(tekst);
+  const uitLink = /[#?&]code=([A-Za-z0-9.\s-]+)/.exec(tekst);
   if (uitLink) tekst = uitLink[1];
-  const kaal = tekst.toUpperCase().replace(/[\s-]+/g, "");
-  return CODE_PATROON.test(kaal) ? kaal : null;
+  const kaal = tekst.toUpperCase().replace(/[\s.-]+/g, "");
+  return VRIJ_PATROON.test(kaal) ? kaal : null;
 }
 
-/** `ABCDEFGH` → `ABCD-EFGH`, zoals op het kaartje. */
+/** Een code die Tools zelf maakte: `ABCDEFGH` → `ABCD-EFGH`. Andere codes zoals ze zijn. */
 export function toonCode(code: string): string {
-  return code.length === CODE_LENGTE ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+  return CODE_PATROON.test(code) ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+}
+
+/**
+ * Bezwaren tegen een lijst codes van buiten. `fout` houdt de import tegen,
+ * `waarschuwing` niet. Korte of opvolgende codes maken van "privé" alsnog
+ * een openbare map, alleen omslachtiger.
+ */
+export function beoordeelCodes(codes: string[]): { fout?: string; waarschuwing?: string } {
+  if (codes.length === 0) return { fout: "Geen codes gevonden." };
+  const kort = codes.filter((c) => c.length < 8).length;
+  const cijfers = codes.filter((c) => /^\d+$/.test(c)).map(Number).sort((a, b) => a - b);
+  let opvolgend = 0;
+  for (let i = 1; i < cijfers.length; i++) if (cijfers[i] - cijfers[i - 1] <= 2) opvolgend++;
+  if (cijfers.length > 10 && opvolgend > cijfers.length / 2) {
+    return { fout: "Deze codes lopen op (zoals 0001, 0002). Dan kan iemand alle foto's bekijken door codes af te lopen. Gebruik willekeurige codes." };
+  }
+  if (kort > 0) {
+    return { waarschuwing: `${kort} code(s) zijn korter dan 8 tekens. Die zijn makkelijker te raden.` };
+  }
+  return {};
 }
 
 /** Eén willekeurige code, met rejection sampling zodat elk teken even vaak voorkomt. */

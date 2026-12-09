@@ -46,7 +46,7 @@ export const NIEUW: NieuwItem[] = [
     soort: "nieuwe-tool",
     titel: "Foto's van een fotomoment privé bij het juiste gezin",
     tekst:
-      "Maak codes voor de kaartjes, kies de map van de fotograaf en Tools koppelt elke foto aan het kaartje ervoor. Elk gezin ziet alleen de eigen foto, en je ziet per foto wie toestemming gaf voor promotie.",
+      "Importeer de codes van de kaartjes, kies de map van de fotograaf en typ per kaartje de code over: de foto's erna horen bij die code. Elk gezin ziet alleen de eigen foto, en je ziet per foto wie toestemming gaf voor promotie.",
     href: "/dashboard/fotomoment",
   },
   {

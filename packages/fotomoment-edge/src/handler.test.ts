@@ -131,6 +131,7 @@ test("de foto alleen met een geldige sessie, en alleen een foto van die code", a
 
 test("onbekende code, nog geen foto's en verwijderd geven elk een eigen melding", async () => {
   assert.equal((await open("ZZZZ-ZZZZ")).body.code, "code");
+  assert.equal((await open("ab")).body.code, "code", "te kort");
   assert.equal((await open("CCCC-DDDD")).body.code, "nogNiet");
   bestanden.set(
     bunnyPaden.code(EVENT, await sleutel()),

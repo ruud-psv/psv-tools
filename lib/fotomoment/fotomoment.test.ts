@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CODE_ALFABET, codeSleutel, maakCode, maakCodes, normaliseerCode, promotieAan, toonCode, vatSamen } from "./code";
+import { beoordeelCodes, CODE_ALFABET, codeSleutel, maakCode, maakCodes, normaliseerCode, promotieAan, toonCode, vatSamen } from "./code";
 import { leesOpnametijd } from "./exif";
+import { leesCodesCsv } from "./import";
 import { drukkerCsv, isVoorbij, qrLink, valideerEvent, type FotomomentEvent } from "./event";
 import { deelIn, heeftFouten, koppelingen, sorteer, VEEL_FOTOS, type Opname } from "./koppelen";
 
@@ -27,10 +28,13 @@ test("normaliseren: intypen, streepje, spaties, kleine letters en een hele link"
   assert.equal(normaliseerCode(" ABCD EFGH "), "ABCDEFGH");
   assert.equal(normaliseerCode("https://club.psv.nl/kerstfoto#code=ABCD-EFGH"), "ABCDEFGH");
   assert.equal(normaliseerCode("https://club.psv.nl/kerstfoto?code=abcdefgh"), "ABCDEFGH");
-  assert.equal(normaliseerCode("ABCD-EFG"), null);
-  assert.equal(normaliseerCode("ABCD-EFG0"), null, "0 zit niet in het alfabet");
+  assert.equal(normaliseerCode("KRST-2026-0815"), "KRST20260815", "codes van buiten: elk formaat letters en cijfers");
+  assert.equal(normaliseerCode("ab.12.cd"), "AB12CD");
+  assert.equal(normaliseerCode("ABC12"), null, "te kort");
+  assert.equal(normaliseerCode("ABCD_EFGH"), null);
   assert.equal(normaliseerCode(42), null);
   assert.equal(toonCode("ABCDEFGH"), "ABCD-EFGH");
+  assert.equal(toonCode("KRST20260815"), "KRST20260815", "andere codes zoals ze zijn");
 });
 
 test("de sleutel in de opslag hangt af van event en code, en verraadt de code niet", async () => {
@@ -207,4 +211,32 @@ test("QR-link met # en CSV voor de drukker", () => {
 test("einddatum in Nederlandse tijd", () => {
   assert.equal(isVoorbij("2027-01-31", new Date("2027-01-31T22:30:00Z")), false);
   assert.equal(isVoorbij("2027-01-31", new Date("2027-01-31T23:30:00Z")), true);
+});
+
+/* ---------- import ---------- */
+
+test("CSV van de drukker: puntkomma, kopregel, kolom code en nummer, dubbel en ongeldig", () => {
+  const u = leesCodesCsv("\uFEFFnummer;Code;qr_link\r\n1;K7XP-92MQ;https://x\r\n2;h3rt 88zw;https://x\r\n3;;\r\n4;K7XP92MQ;x\r\n");
+  assert.equal(u.kolom, "code");
+  assert.deepEqual(u.codes, [
+    { code: "K7XP92MQ", nummer: 1 },
+    { code: "H3RT88ZW", nummer: 2 },
+  ]);
+  assert.deepEqual(u.ongeldig, [{ regel: 4, waarde: "" }]);
+  assert.deepEqual(u.dubbel, ["K7XP92MQ"]);
+});
+
+test("CSV zonder kopregel, met komma's of één kolom", () => {
+  assert.deepEqual(leesCodesCsv("K7XP92MQ,iets\nH3RT88ZW,iets\n").codes.map((c) => c.code), ["K7XP92MQ", "H3RT88ZW"]);
+  const een = leesCodesCsv("K7XP92MQ\nH3RT88ZW");
+  assert.equal(een.codes.length, 2);
+  assert.equal(een.codes[0].nummer, null);
+});
+
+test("opvolgende codes houden de import tegen, korte codes geven een waarschuwing", () => {
+  const oplopend = Array.from({ length: 50 }, (_, i) => String(100000 + i));
+  assert.ok(beoordeelCodes(oplopend).fout);
+  assert.ok(beoordeelCodes(["ABC123", "QWE987"]).waarschuwing);
+  assert.deepEqual(beoordeelCodes(maakCodes(100)), {});
+  assert.ok(beoordeelCodes([]).fout);
 });

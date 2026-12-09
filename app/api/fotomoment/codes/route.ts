@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
 import { isGeldigeEventSlug } from "@/lib/fotomoment/code";
 import { drukkerCsv } from "@/lib/fotomoment/event";
-import { leesEvent, maakNieuweCodes } from "@/lib/fotomoment/opslag";
+import { importeerCodes, leesEvent, maakNieuweCodes } from "@/lib/fotomoment/opslag";
 import { fout, leesJson, ongeldig } from "../hulp";
 
 export const runtime = "nodejs";
@@ -30,6 +30,14 @@ export async function POST(req: NextRequest) {
   const body = await leesJson(req);
   if (!body || !isGeldigeEventSlug(body.slug)) return ongeldig();
   try {
+    // Een lijst van buiten (CSV), of zelf maken.
+    if (Array.isArray(body.codes)) {
+      const codes = body.codes.map((c) => {
+        const r = (c ?? {}) as Record<string, unknown>;
+        return { code: String(r.code ?? ""), nummer: typeof r.nummer === "number" ? r.nummer : null };
+      });
+      return NextResponse.json(await importeerCodes(body.slug, codes, body.ondanks === true));
+    }
     return NextResponse.json({ event: await maakNieuweCodes(body.slug, Number(body.aantal)) });
   } catch (err) {
     return fout(err, "Codes maken mislukt.", 400);

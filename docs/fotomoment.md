@@ -39,15 +39,23 @@ De browser van de fan praat alleen met het script op Bunny, nooit met
 1. **Instellingen**: naam, sleutel (bijv. `kerstfoto-2026`), einddatum, de
    Playable-pagina en de pagina's die het script mogen aanroepen. Opslaan zet de
    config meteen op Bunny.
-2. **Kaartjes**: maak codes (ruim meer dan je verwacht). Download de CSV voor de
-   drukker (nummer, code, link voor de QR-code) of print zelf een proefvel.
-   De QR-code linkt naar `<pagina>#code=ABCD-EFGH`: met `#` komt de code niet in
-   serverlogs of Google Analytics, en de pagina haalt hem direct uit de adresbalk.
+2. **Kaartjes**: importeer de codes uit het CSV-bestand dat naar de drukker ging
+   (kolom met "code" in de naam, anders de eerste kolom; een kolom "nummer" mag).
+   Codes van 6 tot 24 letters en cijfers; spaties, streepjes en punten tellen
+   niet. Oplopende codes (0001, 0002) houdt Tools tegen, tenzij je het risico
+   bewust accepteert; codes korter dan 8 tekens geven een waarschuwing.
+   Of laat Tools zelf codes maken (8 tekens, zonder lookalikes) en download die als
+   CSV of print een proefvel. Een eventuele QR-code linkt naar
+   `<pagina>#code=…`: met `#` komt de code niet in serverlogs of Google Analytics.
 3. **Op de dag**: kaartje eerst, groot en recht in beeld, dan het gezin. Eén
    camera per map, klok goed.
-4. **Foto's koppelen**: kies de map. Tools leest de opnametijd (EXIF) en zoekt op
-   elke foto een QR-code. Een kaartje begint een nieuw gezin; elke foto erna hoort
-   erbij. Wat aandacht vraagt is rood (geen of onbekende code) of oranje (meer dan
+4. **Foto's koppelen**: kies de map. Tools zet de foto's op volgorde van
+   opnametijd (EXIF). **Foto voor foto**: links alle foto's met een codeveld,
+   rechts groot de foto waar je bent. Staat er een kaartje, typ de code over en
+   druk op Enter; een gezinsfoto: alleen Enter. Een foto met een code is een
+   kaartje; elke foto erna hoort bij die code tot het volgende kaartje. Staat er
+   toch een QR-code op een kaartje, dan vult Tools die zelf in.
+   **Per gezin bekijken** toont het resultaat per kaartje. Wat aandacht vraagt is rood (geen of onbekende code) of oranje (meer dan
    8 foto's, of meer dan 3 minuten tussen twee foto's: misschien een gemist
    kaartje). Corrigeren met *Is een kaartje* + code overtypen, *Is geen kaartje*
    of *Overslaan*. Daarna **Zet online**: elke foto wordt in de browser verkleind
@@ -58,7 +66,8 @@ De browser van de fan praat alleen met het script op Bunny, nooit met
    en het volledige logboek (voor legal). *Offline halen* ontkoppelt één code.
 6. **Na de einddatum**: *Ongebruikte foto's verwijderen*.
 
-Getest: QR-herkenning en koppelen op 12-megapixelfoto's in Chromium (ook een klein
+Getest: codes invullen met het toetsenbord en CSV importeren in het beheerscherm
+(met nagebootste API's); QR-herkenning en koppelen op 12-megapixelfoto's in Chromium (ook een klein
 kaartje, ook bestanden in verkeerde volgorde), ±0,2 s per foto; het beheerscherm
 met nagebootste API's; de Playable-pagina tegen het echte script met nagebootste
 opslag (desktop en iPhone). Niet getest tegen een echte Bunny-zone.

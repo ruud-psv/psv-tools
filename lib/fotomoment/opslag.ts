@@ -14,9 +14,11 @@ import { del, list, put } from "@vercel/blob";
 
 import { leesPriveBlob, meldOpslagfout } from "@/lib/blob/beelden";
 import {
+  beoordeelCodes,
   bunnyPaden,
   codeSleutel,
   maakCodes,
+  normaliseerCode,
   type CodeBestand,
   type CodeFoto,
   type Logboek,
@@ -206,6 +208,41 @@ export async function maakNieuweCodes(slug: string, aantal: number): Promise<Fot
   await publiceerGeldig(event);
   await schrijfEvent(event);
   return event;
+}
+
+/**
+ * Codes van buiten toevoegen, bijvoorbeeld de lijst die al naar de drukker
+ * ging. Codes die er al zijn, slaan we over. Opvolgende codes weigeren we,
+ * tenzij `ondanks` (de collega zag de waarschuwing en koos er bewust voor).
+ */
+export async function importeerCodes(
+  slug: string,
+  ruw: { code: string; nummer: number | null }[],
+  ondanks: boolean
+): Promise<{ event: FotomomentEvent; toegevoegd: number; alBekend: number }> {
+  const event = await leesEvent(slug);
+  if (!event) throw new Error("Dit event bestaat niet (meer).");
+  if (ruw.length > MAX_CODES) throw new Error(`Maximaal ${MAX_CODES} codes per keer.`);
+
+  const codes: { code: string; nummer: number | null }[] = [];
+  for (const r of ruw) {
+    const code = normaliseerCode(r.code);
+    if (!code) throw new Error(`"${String(r.code).slice(0, 30)}" is geen geldige code.`);
+    codes.push({ code, nummer: Number.isInteger(r.nummer) ? r.nummer : null });
+  }
+  const oordeel = beoordeelCodes(codes.map((c) => c.code));
+  if (oordeel.fout && !ondanks) throw new Error(oordeel.fout);
+
+  const bestaand = new Set(event.codes.map((c) => c.code));
+  const nieuw = codes.filter((c) => !bestaand.has(c.code) && (bestaand.add(c.code), true));
+  if (event.codes.length + nieuw.length > MAX_CODES) throw new Error(`Een event heeft maximaal ${MAX_CODES} codes.`);
+
+  let volgend = event.codes.reduce((max, c) => Math.max(max, c.nummer), 0);
+  event.codes.push(...nieuw.map((c) => ({ code: c.code, nummer: c.nummer ?? ++volgend })));
+  event.bijgewerktOp = new Date().toISOString();
+  await publiceerGeldig(event);
+  await schrijfEvent(event);
+  return { event, toegevoegd: nieuw.length, alBekend: codes.length - nieuw.length };
 }
 
 /* ------------------------------------------------------------------ */

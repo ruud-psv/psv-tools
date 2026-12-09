@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Plus, Printer, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Download, FileUp, Loader2, Plus, Printer, RefreshCw, Save, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { toonCode, type Gebeurtenis } from "@/lib/fotomoment/code";
+import { beoordeelCodes, toonCode, type Gebeurtenis } from "@/lib/fotomoment/code";
+import { leesCodesCsv, type CsvUitslag } from "@/lib/fotomoment/import";
 import {
   csv,
   isVoorbij,
@@ -213,6 +214,110 @@ async function printKaartjes(event: FotomomentEvent) {
   setTimeout(() => venster.print(), 300);
 }
 
+function CodesImporteren({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerkt: (e: FotomomentEvent) => void }) {
+  const [bestand, setBestand] = useState<string | null>(null);
+  const [uitslag, setUitslag] = useState<CsvUitslag | null>(null);
+  const [ondanks, setOndanks] = useState(false);
+  const [bezig, setBezig] = useState(false);
+  const [fout, setFout] = useState<string | null>(null);
+  const [klaar, setKlaar] = useState<string | null>(null);
+
+  async function kies(file: File | undefined) {
+    setFout(null);
+    setKlaar(null);
+    setOndanks(false);
+    if (!file) return;
+    setBestand(file.name);
+    setUitslag(leesCodesCsv(await file.text()));
+  }
+
+  const oordeel = uitslag ? beoordeelCodes(uitslag.codes.map((c) => c.code)) : null;
+  const bekend = new Set(event.codes.map((c) => c.code));
+  const nieuw = uitslag ? uitslag.codes.filter((c) => !bekend.has(c.code)).length : 0;
+
+  async function importeer() {
+    if (!uitslag) return;
+    setBezig(true);
+    setFout(null);
+    try {
+      const res = await vraag<{ event: FotomomentEvent; toegevoegd: number; alBekend: number }>(
+        "/api/fotomoment/codes",
+        post({ slug: event.slug, codes: uitslag.codes, ondanks })
+      );
+      onBijgewerkt(res.event);
+      setKlaar(`${res.toegevoegd} codes toegevoegd${res.alBekend ? `, ${res.alBekend} stonden er al in` : ""}.`);
+      setUitslag(null);
+      setBestand(null);
+    } catch (err) {
+      setFout(err instanceof Error ? err.message : "Importeren mislukt.");
+    } finally {
+      setBezig(false);
+    }
+  }
+
+  return (
+    <section className="max-w-2xl space-y-3 rounded-lg border border-border bg-card p-4 shadow-card">
+      <h2 className="font-heading text-xl uppercase">Codes importeren</h2>
+      <p className="text-sm text-muted-foreground">
+        Heb je de codes al naar de drukker gestuurd? Kies dan dat CSV-bestand. Tools zoekt de kolom met &quot;code&quot;
+        in de naam (anders de eerste kolom) en een kolom &quot;nummer&quot; als die er is. Hoofdletters, spaties en
+        streepjes maken niet uit.
+      </p>
+      <label className="inline-flex">
+        <span className="sr-only">CSV-bestand met codes</span>
+        <input
+          type="file"
+          accept=".csv,.txt,text/csv,text/plain"
+          className="text-sm file:mr-3 file:rounded-md file:border file:border-primary file:bg-background file:px-3 file:py-2 file:font-heading file:text-sm file:uppercase file:tracking-wide file:text-primary"
+          onChange={(e) => kies(e.target.files?.[0])}
+        />
+      </label>
+
+      {uitslag && (
+        <div className="space-y-2 text-sm">
+          <p>
+            <strong>{bestand}</strong>: {uitslag.codes.length} codes in kolom &quot;{uitslag.kolom}&quot;
+            {nieuw < uitslag.codes.length ? `, waarvan ${uitslag.codes.length - nieuw} al in dit event` : ""}.
+          </p>
+          {uitslag.codes.length > 0 && (
+            <p className="text-muted-foreground">
+              Bijvoorbeeld: {uitslag.codes.slice(0, 3).map((c) => toonCode(c.code)).join(", ")}
+              {uitslag.codes[0].nummer !== null ? ` (met nummers, de eerste is ${uitslag.codes[0].nummer})` : ""}
+            </p>
+          )}
+          {uitslag.dubbel.length > 0 && (
+            <div className="alert alert--info">{uitslag.dubbel.length} code(s) staan dubbel in het bestand; die tellen één keer.</div>
+          )}
+          {uitslag.ongeldig.length > 0 && (
+            <div className="alert alert--warning">
+              {uitslag.ongeldig.length} regel(s) overgeslagen, geen code van 6 tot 24 letters en cijfers:{" "}
+              {uitslag.ongeldig.slice(0, 5).map((o) => `regel ${o.regel} (${o.waarde || "leeg"})`).join(", ")}
+              {uitslag.ongeldig.length > 5 ? " …" : ""}
+            </div>
+          )}
+          {oordeel?.waarschuwing && <div className="alert alert--warning">{oordeel.waarschuwing}</div>}
+          {oordeel?.fout && (
+            <div className="alert alert--error space-y-2">
+              <p>{oordeel.fout}</p>
+              {uitslag.codes.length > 0 && (
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" checked={ondanks} onChange={(e) => setOndanks(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
+                  Ik begrijp het risico en importeer ze toch
+                </label>
+              )}
+            </div>
+          )}
+          <Button onClick={importeer} disabled={bezig || nieuw === 0 || (!!oordeel?.fout && !ondanks)}>
+            {bezig ? <Loader2 className="animate-spin" /> : <FileUp />} Importeer {nieuw} codes
+          </Button>
+        </div>
+      )}
+      {fout && <div className="alert alert--error text-sm">{fout}</div>}
+      {klaar && <div className="alert alert--success text-sm">{klaar}</div>}
+    </section>
+  );
+}
+
 function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerkt: (e: FotomomentEvent) => void }) {
   const [aantal, setAantal] = useState(500);
   const [bezig, setBezig] = useState(false);
@@ -233,44 +338,47 @@ function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerk
 
   return (
     <div className="space-y-4">
-      <section className="max-w-2xl space-y-3 rounded-lg border border-border bg-card p-4 shadow-card">
-        <h2 className="font-heading text-xl uppercase">Codes</h2>
-        <p className="text-sm text-muted-foreground">
-          Er zijn <strong>{event.codes.length}</strong> codes. Elke code is willekeurig (8 tekens, zonder letters die op
-          cijfers lijken) en hoort bij één kaartje. Maak er ruim meer dan je verwacht: een kaartje dat niet wordt
-          gebruikt, kost niets.
-        </p>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="form-group">
-            <Label htmlFor="fm-aantal">Aantal erbij</Label>
-            <Input
-              id="fm-aantal"
-              type="number"
-              min={1}
-              max={MAX_PER_KEER}
-              className="w-32"
-              value={aantal}
-              onChange={(e) => setAantal(Number(e.target.value))}
-            />
+      <CodesImporteren event={event} onBijgewerkt={onBijgewerkt} />
+
+      <details className="max-w-2xl rounded-lg border border-border bg-card p-4 shadow-card">
+        <summary className="cursor-pointer font-heading text-xl uppercase">Of laat Tools codes maken</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Er zijn nu <strong>{event.codes.length}</strong> codes. Tools maakt willekeurige codes van 8 tekens, zonder
+            letters die op cijfers lijken.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="form-group">
+              <Label htmlFor="fm-aantal">Aantal erbij</Label>
+              <Input
+                id="fm-aantal"
+                type="number"
+                min={1}
+                max={MAX_PER_KEER}
+                className="w-32"
+                value={aantal}
+                onChange={(e) => setAantal(Number(e.target.value))}
+              />
+            </div>
+            <Button variant="outline" onClick={maak} disabled={bezig}>
+              {bezig ? <Loader2 className="animate-spin" /> : <Plus />} Maak codes
+            </Button>
           </div>
-          <Button onClick={maak} disabled={bezig}>
-            {bezig ? <Loader2 className="animate-spin" /> : <Plus />} Maak codes
-          </Button>
+          {fout && <div className="alert alert--error text-sm">{fout}</div>}
         </div>
-        {fout && <div className="alert alert--error text-sm">{fout}</div>}
-      </section>
+      </details>
 
       {event.codes.length > 0 && (
         <section className="max-w-2xl space-y-3 rounded-lg border border-border bg-card p-4 shadow-card">
-          <h2 className="font-heading text-xl uppercase">Naar de drukker</h2>
+          <h2 className="font-heading text-xl uppercase">Codes in dit event ({event.codes.length})</h2>
           <p className="text-sm text-muted-foreground">
-            Het CSV-bestand heeft per kaartje een nummer, de code en de link voor de QR-code. Daarmee drukt de drukker
-            de kaartjes in één keer. Zet de code ook leesbaar op het kaartje: lukt scannen niet, dan typ je hem over.
+            Download alle codes met nummer en een link naar de pagina met de code erin (voor een QR-code, als je die nog
+            wilt laten drukken), of print zelf kaartjes.
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild>
               <a href={`/api/fotomoment/codes?slug=${encodeURIComponent(event.slug)}`}>
-                <Download /> CSV voor de drukker
+                <Download /> Codes downloaden (CSV)
               </a>
             </Button>
             <Button variant="outline" onClick={() => printKaartjes(event)}>
@@ -289,8 +397,8 @@ function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerk
         <ol className="list-decimal space-y-1 pl-5">
           <li>Geef elk gezin bij de ingang een kaartje.</li>
           <li>
-            Eerste foto: het kaartje, groot en recht in beeld, scherp. Laat iemand het voor de borst houden, of leg het
-            op een vaste plek op een standaard.
+            Eerste foto: het kaartje, groot, recht en scherp in beeld, zodat de code goed te lezen is. Laat iemand het
+            voor de borst houden, of leg het op een vaste plek op een standaard.
           </li>
           <li>Daarna de foto&apos;s van het gezin. Bij het volgende gezin weer eerst het kaartje.</li>
           <li>Klok van de camera goed zetten. Werk met één camera per map.</li>
