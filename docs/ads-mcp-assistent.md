@@ -1,9 +1,10 @@
 # Paid Ads-assistent via de MCP-server van Meta (test)
 
 Testpagina op `/yves/paid-ads`: een chat over advertentieaccount **PSV**
-(`act_1062594023819316`). De assistent kan rapporteren en **concepten**
-klaarzetten (campagnes, advertentiesets en advertenties die uit staan), maar
-niets live zetten of wijzigen.
+(`act_1062594023819316`). De assistent kan rapporteren, **concepten**
+klaarzetten (campagnes, advertentiesets en advertenties die uit staan) en
+bestaande items aanpassen, maar niets live zetten. Status, budget, doelgroep
+en creative wijzigen blokkeert Meta.
 
 De pagina staat bewust niet in het menu. Alles onder `/yves` (en `/api/yves`)
 is alleen voor admins: zie `TEST_HREFS` en `TEST_APIS` in `lib/access.ts`. De
@@ -47,8 +48,8 @@ Het model is de plek **Meta Ads-assistent (test)** in Beheer > Model garden
    andere advertentieaccounts zijn niet aan de system user toegewezen.
 2. **Allowlist** in `lib/yves/meta-mcp.ts` (`META_MCP_ALLOWED_TOOLS`). Het
    verzoek zet alle tools uit (`default_config: { enabled: false }`) en alleen
-   die op de lijst aan. Alleen tools voor rapportage, het activiteitenlogboek
-   en concepten maken.
+   die op de lijst aan: rapportage, het activiteitenlogboek, concepten maken
+   en bestaande items aanpassen.
 
 ## Wat er bij Meta is ingericht
 
@@ -67,7 +68,7 @@ Het model is de plek **Meta Ads-assistent (test)** in Beheer > Model garden
 ## Welke tools aan staan
 
 Meta biedt 118 tools (december 2026; de actuele lijst staat op de pagina
-onder **Tools bij Meta**). Aan staan er 23, in `META_MCP_ALLOWED_TOOLS`:
+onder **Tools bij Meta**). Aan staan er 24, in `META_MCP_ALLOWED_TOOLS`:
 
 - **Rapportage** (lezen): `ads_get_ad_accounts`, `ads_get_ad_entities`
   (campagnes, advertentiesets en advertenties met cijfers),
@@ -79,14 +80,20 @@ onder **Tools bij Meta**). Aan staan er 23, in `META_MCP_ALLOWED_TOOLS`:
 - **Concepten maken**: `ads_create_campaign`, `ads_create_ad_set`,
   `ads_create_ad`. Meta maakt ze op PAUSED, of als concept in Ads Manager.
   Een advertentie gebruikt een bestaande creative.
+- **Bestaande items aanpassen**: `ads_update_entity`. Meta blokkeert voor dit
+  account status, budget, doelgroep en creative. Wat Meta **niet** blokkeert,
+  bijvoorbeeld de naam, de planning (start- en einddatum) of de
+  biedstrategie, kan de assistent wél wijzigen, ook bij items die live staan.
+  De instructie zegt hem alleen iets te wijzigen als de gebruiker daar
+  uitdrukkelijk om vraagt, en daarna te noemen wat er was en wat het nu is;
+  dat is een afspraak met het model, geen harde blokkade. Elke aanroep staat
+  met e-mailadres en invoer in de logs.
 - **Opzoeken voor een concept** (lezen): pagina's, Instagram-accounts,
   aangepaste doelgroepen, pixels (datasets) en aangepaste conversies.
 
 Bewust uit, onder meer:
 
 - `ads_activate_entity`: zet live en kan geld uitgeven.
-- `ads_update_entity`: wijzigt bestaande campagnes, advertentiesets en
-  advertenties.
 - `ads_duplicate_entity` en `ads_boost_ig_post`.
 - `ads_create_creative` en de uploadtools: nieuwe creatives vallen buiten de
   eerste test. Zet ze aan als de assistent ook copy en beeld moet klaarzetten.
@@ -98,8 +105,8 @@ Bewust uit, onder meer:
   daar vraag naar is).
 
 Een test in `lib/yves/meta-mcp.test.ts` bewaakt dat er niets op de lijst komt
-dat live zet, wijzigt, verwijdert of kopieert, en dat alleen de drie
-concept-tools schrijven.
+dat live zet, verwijdert of kopieert, dat `ads_update_entity` de enige
+wijzigtool is, en dat verder alleen de drie concept-tools schrijven.
 
 Een tool erbij: zet de naam in de lijst. Een naam die Meta niet kent, geeft
 bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.

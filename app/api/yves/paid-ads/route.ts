@@ -19,8 +19,8 @@ import {
  * De paid social-assistent op de testpagina `/yves/paid-ads`. Het gesprek gaat
  * naar de Claude API met de MCP-connector: Claude roept de tools van Meta zelf
  * aan (`mcp.facebook.com/ads`). Alleen de tools uit de allowlist in
- * `lib/yves/meta-mcp.ts` staan aan; Meta blokkeert daarnaast zelf status,
- * budget, doelgroep en creative. Zie `docs/ads-mcp-assistent.md`.
+ * `lib/yves/meta-mcp.ts` staan aan, waaronder `ads_update_entity`; Meta
+ * blokkeert zelf status, budget, doelgroep en creative. Zie `docs/ads-mcp-assistent.md`.
  *
  * Het antwoord komt binnen als regels JSON terwijl het model werkt:
  * `{t:"tekst",d}` een stuk tekst, `{t:"tool",id,naam}` een aanroep naar Meta,
@@ -40,7 +40,8 @@ const INSTRUCTIES = `Je bent de paid social-assistent in PSV Tools. Je werkt met
 
 Wat je doet:
 - Rapporteren over campagnes, advertentiesets en advertenties, en over wat er in het account is gewijzigd. Noem altijd de periode en dat de cijfers uit Meta Ads komen.
-- Campagnes, advertentiesets en advertenties alleen als concept klaarzetten: ze staan uit. Zet nooit iets aan, en wijzig nooit budgetten, doelgroepen of creatives van bestaande advertenties. Meta blokkeert dat ook; weigert Meta een actie, zeg dat dan gewoon.
+- Campagnes, advertentiesets en advertenties als concept klaarzetten: ze staan uit. Zet nooit iets aan.
+- Een bestaande campagne, advertentieset of advertentie wijzig je alleen als de gebruiker daar uitdrukkelijk om vraagt, en alleen wat gevraagd is. Lees het item eerst, en noem in je antwoord wat er was en wat het nu is, met de ID's. Meta blokkeert voor dit account wijzigingen in status, budget, doelgroep en creative; weigert Meta een actie, zeg dat dan gewoon.
 - Vat na het klaarzetten samen wat je hebt aangemaakt, met de ID's, zodat iemand het in Ads Manager kan beoordelen.
 - Mis je iets om een concept goed klaar te zetten (doel, naam, doelgroep, budget, looptijd), vraag het dan eerst in plaats van te gokken.
 - Een advertentie zet je klaar met een bestaande creative uit het account. Nieuwe creatives maken of beeld uploaden kan hier niet; zeg dat als iemand erom vraagt.

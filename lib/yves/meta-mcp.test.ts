@@ -16,12 +16,13 @@ test("metaToolset: alles uit, alleen de allowlist aan", () => {
   assert.deepEqual(metaToolset([]).default_config, { enabled: false });
 });
 
-test("allowlist: niets dat live zet, wijzigt, verwijdert of kopieert", () => {
-  for (const verboden of ["ads_activate_entity", "ads_update_entity", "ads_duplicate_entity", "ads_boost_ig_post"]) {
+test("allowlist: niets dat live zet, verwijdert of kopieert; alleen ads_update_entity wijzigt", () => {
+  for (const verboden of ["ads_activate_entity", "ads_duplicate_entity", "ads_boost_ig_post"]) {
     assert.ok(!META_MCP_ALLOWED_TOOLS.includes(verboden), verboden);
   }
   for (const naam of META_MCP_ALLOWED_TOOLS) {
-    assert.doesNotMatch(naam, /activate|update|delete|duplicate|boost|upload|permission|disconnect/, naam);
+    assert.doesNotMatch(naam, /activate|delete|duplicate|boost|upload|permission|disconnect/, naam);
+    if (/update/.test(naam)) assert.equal(naam, "ads_update_entity");
     // Schrijven mag alleen via de drie concept-tools.
     if (!naam.startsWith("ads_create_")) continue;
     assert.ok(["ads_create_campaign", "ads_create_ad_set", "ads_create_ad"].includes(naam), naam);

@@ -27,13 +27,17 @@ export const AD_ACCOUNT_ID = "act_1062594023819316";
 /**
  * De tools die de assistent mag gebruiken. Alles wat hier niet staat, staat
  * uit. Alleen rapportage, het activiteitenlogboek en concepten maken
- * (campagne, advertentieset, advertentie), plus de leestools die nodig zijn om
- * een concept goed in te vullen. De namen komen uit "Tools bij Meta" op
- * `/yves/paid-ads` (118 tools, december 2026).
+ * (campagne, advertentieset, advertentie), bestaande items aanpassen, plus de
+ * leestools die nodig zijn om een concept goed in te vullen. De namen komen
+ * uit "Tools bij Meta" op `/yves/paid-ads` (118 tools, december 2026).
+ *
+ * `ads_update_entity` staat aan: Meta blokkeert voor dit account status,
+ * budget, doelgroep en creative, maar niet bijvoorbeeld naam, planning of
+ * biedstrategie, ook niet bij items die live staan.
  *
  * Bewust uit, onder meer: `ads_activate_entity` (zet live),
- * `ads_update_entity` (wijzigt bestaande items), `ads_duplicate_entity`,
- * `ads_boost_ig_post`, nieuwe creatives en uploads, en alles wat catalogi,
+ * `ads_duplicate_entity`, `ads_boost_ig_post`, nieuwe creatives en uploads,
+ * en alles wat catalogi,
  * pixels, doelgroepen, tests of rechten wijzigt. Zie
  * `docs/ads-mcp-assistent.md`.
  *
@@ -63,6 +67,9 @@ export const META_MCP_ALLOWED_TOOLS: string[] = [
   "ads_create_campaign",
   "ads_create_ad_set",
   "ads_create_ad",
+
+  // Bestaande items aanpassen (Meta blokkeert status, budget, doelgroep en creative)
+  "ads_update_entity",
 
   // Opzoeken om een concept in te vullen (alleen lezen)
   "ads_get_ad_account_pages",

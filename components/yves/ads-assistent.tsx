@@ -140,7 +140,7 @@ export function AdsAssistent() {
           <div>
             <h2 className="font-heading text-lg uppercase leading-tight">Vraag het advertentieaccount</h2>
             <p className="text-xs text-muted-foreground">
-              Rapporteren en concepten klaarzetten in account PSV. Live zetten of wijzigen kan niet.
+              Rapporteren, concepten klaarzetten en bestaande items aanpassen in account PSV. Live zetten kan niet.
             </p>
           </div>
         </div>

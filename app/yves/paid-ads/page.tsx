@@ -16,8 +16,9 @@ export default function PaidAdsAssistentPage() {
           <span className="tag tag--gold">Meta MCP</span>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Stel vragen over advertentieaccount PSV, of laat een campagne, advertentieset of advertentie als concept
-          klaarzetten. Concepten staan uit; aanzetten, budgetten, doelgroepen en creatives wijzigen blokkeert Meta.
+          Stel vragen over advertentieaccount PSV, laat een campagne, advertentieset of advertentie als concept
+          klaarzetten, of laat iets aanpassen. Concepten staan uit; aanzetten, budgetten, doelgroepen en creatives
+          wijzigen blokkeert Meta.
         </p>
       </div>
       <div className="space-y-6">
