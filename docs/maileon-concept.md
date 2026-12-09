@@ -342,10 +342,25 @@ Kaartverkoop, FANstore en Soccer School.
   `TEMPLATE_NAMEN` in `lib/asana/brief.ts`). Staat de variant niet in
   Maileon, dan het template zelf, met een "let op".
 - **Alleen wat PSV Tools kan vullen** (`TE_VULLEN` in
-  `lib/maileon/template-naam.ts`): Kaartverkoop, FANstore, Business,
-  Partnerships, Soccer School, Tours en FC PSV O12/O16. Pre-match (PSV 1 en
-  Vrouwen), PSV Play, Enquête en Phoxy hebben een eigen opbouw en blijven uit
+  `lib/maileon/template-naam.ts`): Kaartverkoop, Pre-match (PSV 1 en
+  Vrouwen), FANstore, Business, Partnerships, Soccer School, Tours en FC PSV
+  O12/O16. PSV Play, Enquête en Phoxy hebben een eigen opbouw en blijven uit
   de Mail Builder komen, ook als er een template met die naam in de map staat.
+- **Namen** worden vergeleken op losse woorden, zonder "TEMPLATE" en "PSV" en
+  in willekeurige volgorde: `TEMPLATE - Pre-match - PSV 1` hoort bij `PSV 1
+  Pre-match`. Een woord meer telt wel (`Kaartverkoop Vrouwen` is een ander
+  template dan `Kaartverkoop`).
+
+**Pre-match** (PSV 1 en Vrouwen) heeft geen aanhef, maar onder de header (bij
+PSV 1 met een zwarte knop) blokken van beeld, titel, tekst en knop, wit of
+grijs, met losse beelden ertussen ("Live op ESPN"). Elk blok uit de brief
+wordt een kopie van het voorbeeldblok in die kleur (grijs alleen als het
+template een grijs blok heeft), met het beeld uit `blok-1.jpg`, … Zonder
+bijlage blijft het beeld van het voorbeeldblok staan, met een "let op". De
+voorbeeldblokken en de losse beelden verdwijnen, net als in de Mail Builder
+("let op"). De zwarte knop krijgt de link uit de brief en "ALLES OVER DE
+WEDSTRIJD". Het laatste beeld vóór de feedback en socials is de footer en
+blijft. De marges komen hier van de voorbeeldblokken zelf.
 
 Werkwijze (`lib/maileon/template-concept.ts`, `lib/maileon/template-vullen.ts`,
 met tests op de drie templates in `lib/maileon/fixtures/`):
@@ -412,11 +427,9 @@ geen melding in "Wat is er nieuw".
 
 **In PSV Tools:**
 
-- **Pre-match vullen** (PSV 1 en Vrouwen): de templates staan in de map
-  (`TEMPLATE - Pre-match - PSV 1`, `TEMPLATE - PSV Vrouwen - Pre-match`), maar
-  PSV Tools kan ze nog niet vullen (blokken met beeld). Nodig: de zips van
-  die templates. De naam `Pre-match - PSV 1` past nu niet bij `PSV 1
-  Pre-match`; bij het bouwen komt daar een alias voor.
+- **Losse beelden bij Pre-match** ("Live op ESPN", "Tickets beschikbaar"):
+  die haalt PSV Tools weg, zoals de Mail Builder. Als ze standaard in elke
+  pre-match horen, kunnen ze ook blijven staan.
 - **PSV Play, Enquête en Phoxy**: nog geen template in Maileon; ook een eigen
   opbouw. Business, Partnerships, Tours en FC PSV O12/O16 werken zodra ze in
   de map staan.

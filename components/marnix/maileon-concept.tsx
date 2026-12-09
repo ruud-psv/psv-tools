@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TEMPLATES, type MailOpzet, type Punt } from "@/lib/asana/brief";
-import { builderPunten, mailUitOpzet } from "@/lib/asana/mail";
+import { builderPunten, mailUitOpzet, zonderFooterbeeld } from "@/lib/asana/mail";
 import { MAX_NAAM, NAAM_ADVIES, conceptNaam } from "@/lib/maileon/concept-naam";
 import { TE_VULLEN, kiesMaileonTemplate } from "@/lib/maileon/template-naam";
 import type { Template } from "@/lib/mail-builder/html";
@@ -564,7 +564,7 @@ export function MaileonConcept() {
                     </>
                   )}
                 </p>
-                <PuntenLijst punten={brief.punten} />
+                <PuntenLijst punten={startTemplate ? zonderFooterbeeld(brief.punten) : brief.punten} />
                 {bestand?.briefTemplate && templates !== null && (
                   <p className="text-sm">
                     {startTemplate ? (

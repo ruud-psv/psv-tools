@@ -4,7 +4,7 @@ import type { BeeldOpslag } from "@/lib/bunny/opslag";
 
 import type { MailOpzet, Punt } from "./brief";
 import { AsanaFout, TESTPROJECT, vanTestproject, type AsanaApi, type AsanaBijlage, type AsanaTaak } from "./client";
-import { builderPunten } from "./mail";
+import { builderPunten, zonderFooterbeeld } from "./mail";
 import { conceptReactie, foutReactie, wachtReactie } from "./reactie";
 import type { TaakStatus, TaakStatusOpslag } from "./automaat-opslag";
 import { alleBijlagen, briefHash, briefVoorTaak } from "./taak-brief";
@@ -166,7 +166,7 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
       }
 
       for (const tekst of concept.letOp ?? []) punten.push({ soort: "let-op", tekst });
-      await asana.plaatsReactie(taak.gid, conceptReactie({ ...concept, punten }));
+      await asana.plaatsReactie(taak.gid, conceptReactie({ ...concept, punten: concept.template ? zonderFooterbeeld(punten) : punten }));
       await verplaats(feedback);
       await bewaar({ status: "concept", mailingId: concept.mailingId });
       verslag.verwerkt.push({ gid: taak.gid, naam: taak.naam, actie: "concept", mailingId: concept.mailingId });

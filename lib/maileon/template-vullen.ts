@@ -1,5 +1,5 @@
-import type { BlokOpzet, MailOpzet } from "@/lib/asana/brief";
-import { applyUtm, normalizeUrl } from "@/lib/mail-builder/html";
+import type { BlokOpzet, MailOpzet, PrematchBlokOpzet } from "@/lib/asana/brief";
+import { applyUtm, makeInitialState, normalizeUrl } from "@/lib/mail-builder/html";
 
 /**
  * Een template uit Maileon (nieuwe editor) vullen met de inhoud van een
@@ -42,6 +42,12 @@ export interface TemplateInhoud {
   /** De regel "Je ontvangt deze e-mail omdat…". */
   footer?: string;
   utmCampaign: string;
+  /**
+   * Pre-match (PSV 1 en Vrouwen): blokken met beeld, titel, tekst en knop, en
+   * de knop onder de header (`null`: geen link in de brief). Dan gelden
+   * `blokken`, `aanhef` en `afsluiting` niet.
+   */
+  prematch?: { blokken: PrematchBlokOpzet[]; knop: { label: string; url: string } | null };
 }
 
 /** De inhoud uit de opzet van de brief, met titels apart (`copyBlokken`). */
@@ -58,6 +64,15 @@ export function inhoudUitOpzet(opzet: MailOpzet): TemplateInhoud {
     ...(opzet.heeftAfsluitRegel && opzet.afsluitRegel && { afsluiting: opzet.afsluitRegel }),
     ...(opzet.disclaimerTekst && { footer: opzet.disclaimerTekst }),
     utmCampaign: opzet.utmCampaign,
+    ...(opzet.prematchBlocks && {
+      prematch: {
+        blokken: opzet.prematchBlocks,
+        knop:
+          opzet.prematchHeeftCta && opzet.prematchCtaUrl
+            ? { label: makeInitialState("prematch").prematchCtaLabel, url: opzet.prematchCtaUrl }
+            : null,
+      },
+    }),
   };
 }
 
@@ -298,6 +313,51 @@ export interface GevuldTemplate {
  * `TemplateVorm` als het template niet de opzet heeft die PSV Tools kent.
  */
 export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplate {
+  return inhoud.prematch ? vulPrematch(html, inhoud, inhoud.prematch) : vulGewoon(html, inhoud);
+}
+
+interface Vervanging {
+  start: number;
+  eind: number;
+  tekst: string;
+}
+
+/** De header (beeld, alt-tekst, link) uit de brief; wat ontbreekt, blijft van het template. */
+function vervangHeader(header: Blok | undefined, inhoud: TemplateInhoud, vervangingen: Vervanging[]): void {
+  if (!inhoud.header || !header) return;
+  const json = kopie(header.json);
+  const link = inhoud.header.link ? linkToken(inhoud.header.link, inhoud.utmCampaign) : null;
+  json.content = {
+    ...json.content,
+    ...(inhoud.header.url && { url: inhoud.header.url }),
+    ...(inhoud.header.alt && { alt: inhoud.header.alt }),
+    ...(link && { link }),
+  };
+  vervangingen.push({ start: header.start, eind: header.eind, tekst: schrijfBlok(header, json) });
+}
+
+/** De zin "Je ontvangt deze e-mail omdat…" uit de brief. */
+function vervangFooter(blokken: Blok[], inhoud: TemplateInhoud, vervangingen: Vervanging[], letOp: string[]): void {
+  if (!inhoud.footer) return;
+  const footer = blokken.find((b) => b.soort === "text" && /Je ontvangt deze e-?mail omdat/i.test(tekstVan(b)));
+  if (!footer) {
+    letOp.push("Het template heeft geen regel \"Je ontvangt deze e-mail omdat…\"; de footer uit de brief staat er niet in.");
+    return;
+  }
+  const json = kopie(footer.json);
+  json.content = { ...json.content, text: vulFooter(tekstVan(footer), inhoud.footer) };
+  vervangingen.push({ start: footer.start, eind: footer.eind, tekst: schrijfBlok(footer, json) });
+}
+
+function pasToe(html: string, vervangingen: Vervanging[]): string {
+  // Van achter naar voor, zodat de posities kloppen.
+  let uit = html;
+  for (const v of [...vervangingen].sort((x, y) => y.start - x.start)) uit = uit.slice(0, v.start) + v.tekst + uit.slice(v.eind);
+  return uit;
+}
+
+/** Templates met een aanhef en daaronder tekst en knoppen (Kaartverkoop, FANstore, Soccer School, …). */
+function vulGewoon(html: string, inhoud: TemplateInhoud): GevuldTemplate {
   const blokken = leesBlokken(html);
   const letOp: string[] = [];
 
@@ -380,8 +440,7 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
   metRitme(delen, wit, zijkantVan(tekstWit));
   const nieuw = delen.map((d) => schrijfBlok(d.proto, d.json));
 
-  // Vervangingen van achter naar voor, zodat de posities kloppen.
-  const vervangingen: { start: number; eind: number; tekst: string }[] = [];
+  const vervangingen: Vervanging[] = [];
   if (inhoudBlokken.length > 0) {
     vervangingen.push({ start: inhoudBlokken[0].start, eind: inhoudBlokken[inhoudBlokken.length - 1].eind, tekst: nieuw.join("\n") });
   } else {
@@ -399,33 +458,140 @@ export function vulTemplate(html: string, inhoud: TemplateInhoud): GevuldTemplat
     vervangingen.push({ start: blokken[a].start, eind: blokken[a].eind, tekst: schrijfBlok(blokken[a], json) });
   }
 
-  const header = blokken.slice(0, a).filter((b) => b.soort === "image").pop();
-  if (inhoud.header && header) {
-    const json = kopie(header.json);
-    const link = inhoud.header.link ? linkToken(inhoud.header.link, inhoud.utmCampaign) : null;
-    json.content = {
-      ...json.content,
-      ...(inhoud.header.url && { url: inhoud.header.url }),
-      ...(inhoud.header.alt && { alt: inhoud.header.alt }),
-      ...(link && { link }),
-    };
-    vervangingen.push({ start: header.start, eind: header.eind, tekst: schrijfBlok(header, json) });
-  }
+  vervangHeader(blokken.slice(0, a).filter((b) => b.soort === "image").pop(), inhoud, vervangingen);
+  vervangFooter(blokken, inhoud, vervangingen, letOp);
+  return { html: pasToe(html, vervangingen), letOp };
+}
 
-  if (inhoud.footer) {
-    const footer = blokken.find((b) => b.soort === "text" && /Je ontvangt deze e-?mail omdat/i.test(tekstVan(b)));
-    if (footer) {
-      const json = kopie(footer.json);
-      json.content = { ...json.content, text: vulFooter(tekstVan(footer), inhoud.footer) };
-      vervangingen.push({ start: footer.start, eind: footer.eind, tekst: schrijfBlok(footer, json) });
-    } else {
-      letOp.push("Het template heeft geen regel \"Je ontvangt deze e-mail omdat…\"; de footer uit de brief staat er niet in.");
+/* ---------- Pre-match ---------- */
+
+interface PrematchProto {
+  beeld: Blok;
+  titel: Blok;
+  tekst?: Blok;
+  knop?: Blok;
+  kleur: string | undefined;
+}
+
+/**
+ * Pre-match (PSV 1 en Vrouwen): geen aanhef, maar onder de header (en bij
+ * PSV 1 een zwarte knop) blokken van beeld, titel, tekst en knop, wit of
+ * grijs, met losse beelden ertussen (zoals "Live op ESPN"). Het laatste beeld
+ * vóór de feedback en socials is de footer en blijft.
+ *
+ * Elk blok uit de brief wordt een kopie van het voorbeeldblok in die kleur,
+ * met het beeld uit de bijlagen (`blok-1.jpg`, …). De voorbeeldblokken en de
+ * losse beelden verdwijnen, net als in de Mail Builder. De marges komen van
+ * het voorbeeldblok zelf: dat staat steeds op zijn eigen plek.
+ */
+function vulPrematch(html: string, inhoud: TemplateInhoud, prematch: NonNullable<TemplateInhoud["prematch"]>): GevuldTemplate {
+  const blokken = leesBlokken(html);
+  const letOp: string[] = [];
+
+  const begin = blokken.findIndex((b, i) => b.soort === "image" && !!blokken[i + 1] && isTitel(blokken[i + 1]));
+  if (begin < 0) throw new TemplateVorm("Dit template heeft geen blok met beeld en titel, dus PSV Tools weet niet waar de blokken moeten komen.");
+  // Het einde: het laatste beeld vóór de scheidingslijn (of de socials) is de footer.
+  const scheiding = blokken.findIndex((b, i) => i > begin && (b.soort === "divider" || b.soort === "social-links"));
+  const tot = scheiding < 0 ? blokken.length : scheiding;
+  let footerBeeld = tot - 1;
+  while (footerBeeld > begin && blokken[footerBeeld].soort !== "image") footerBeeld--;
+  const gebied = blokken.slice(begin, footerBeeld > begin ? footerBeeld : tot);
+
+  // De voorbeeldblokken: beeld, titel, en eventueel tekst en knop.
+  const protos: PrematchProto[] = [];
+  let losseBeelden = 0;
+  for (let i = 0; i < gebied.length; i++) {
+    const b = gebied[i];
+    if (b.soort !== "image") continue;
+    if (!gebied[i + 1] || !isTitel(gebied[i + 1])) {
+      losseBeelden++;
+      continue;
     }
+    const titel = gebied[i + 1];
+    const tekst = gebied[i + 2]?.soort === "text" && !isTitel(gebied[i + 2]) ? gebied[i + 2] : undefined;
+    const knopPlek = i + (tekst ? 3 : 2);
+    const knop = gebied[knopPlek]?.soort === "button" ? gebied[knopPlek] : undefined;
+    protos.push({ beeld: b, titel, tekst, knop, kleur: kleurVan(titel) });
+  }
+  const wit = protos[0];
+  const grijs = protos.find((p) => p.kleur && p.kleur !== wit.kleur);
+  const tekstProto = protos.find((p) => p.tekst)?.tekst;
+  const knopProto = protos.find((p) => p.knop)?.knop;
+
+  const nieuw: string[] = [];
+  prematch.blokken.forEach((blok, i) => {
+    const proto = blok.bg === "lichtgrijs" && grijs ? grijs : wit;
+
+    const beeld = kopie(proto.beeld.json);
+    const beeldLink = blok.imageLink ? linkToken(blok.imageLink, inhoud.utmCampaign) : null;
+    beeld.content = {
+      ...beeld.content,
+      ...(blok.imageUrl && { url: blok.imageUrl }),
+      alt: blok.imageAlt || blok.titel,
+      ...(beeldLink && { link: beeldLink }),
+    };
+    nieuw.push(schrijfBlok(proto.beeld, beeld));
+
+    const titel = metKleur(kopie(proto.titel.json), proto.kleur);
+    titel.content = { ...titel.content, text: `<b>${escapeHtml(blok.titel.trim())}</b>` };
+    const delen: { blok: Blok; json: BlokJson }[] = [{ blok: proto.titel, json: titel }];
+
+    const tekstBron = proto.tekst ?? tekstProto;
+    if (blok.tekst.trim() && tekstBron) {
+      const json = metKleur(kopie(tekstBron.json), proto.kleur);
+      json.content = { ...json.content, text: tekstHtml(blok.tekst, inhoud.utmCampaign) };
+      delen.push({ blok: tekstBron, json });
+    }
+
+    const knopBron = proto.knop ?? knopProto;
+    const label = blok.ctaLabel.trim();
+    if (blok.heeftCta && label) {
+      if (!knopBron) {
+        letOp.push(`Het template heeft geen knop; de knop "${label}" in blok ${i + 1} staat er niet in. Voeg hem toe in Maileon.`);
+      } else {
+        const json = metKleur(kopie(knopBron.json), proto.kleur);
+        const link = linkToken(blok.ctaUrl, inhoud.utmCampaign);
+        json.content = { ...json.content, label, ...(link && { link }) };
+        if (!link) letOp.push(`De knop "${label}" in blok ${i + 1} heeft geen link.`);
+        delen.push({ blok: knopBron, json });
+      }
+    }
+
+    // Zonder knop krijgt het laatste deel de ruimte die de knop eronder had.
+    const laatste = delen[delen.length - 1];
+    if (laatste.blok.soort !== "button" && knopBron) {
+      const onder = paddingVan(knopBron.json, "button")?.paddingBottom;
+      const p = paddingVan(laatste.json, "text");
+      if (typeof onder === "number" && onder >= 0) zetPadding(laatste.json, "text", typeof p?.paddingTop === "number" ? p.paddingTop : 0, onder);
+    }
+    for (const d of delen) nieuw.push(schrijfBlok(d.blok, d.json));
+  });
+
+  if (losseBeelden > 0) {
+    letOp.push(
+      `De losse beelden uit het template (${losseBeelden}, zoals "Live op ESPN") staan er niet in. Zet ze in Maileon terug als ze in deze mail horen.`
+    );
   }
 
-  let uit = html;
-  for (const v of vervangingen.sort((x, y) => y.start - x.start)) uit = uit.slice(0, v.start) + v.tekst + uit.slice(v.eind);
-  return { html: uit, letOp };
+  const vervangingen: Vervanging[] = [{ start: gebied[0].start, eind: gebied[gebied.length - 1].eind, tekst: nieuw.join("\n") }];
+
+  // De zwarte knop onder de header (PSV 1): label en link uit de brief.
+  const headerKnop = blokken.slice(0, begin).find((b) => b.soort === "button");
+  if (headerKnop) {
+    const json = kopie(headerKnop.json);
+    if (prematch.knop) {
+      const link = linkToken(prematch.knop.url, inhoud.utmCampaign);
+      json.content = { ...json.content, label: prematch.knop.label, ...(link && { link }) };
+    } else {
+      json.content = { ...json.content, label: makeInitialState("prematch").prematchCtaLabel };
+      letOp.push("De brief heeft geen link voor de knop onder de header; die gaat nog naar de link van het template.");
+    }
+    vervangingen.push({ start: headerKnop.start, eind: headerKnop.eind, tekst: schrijfBlok(headerKnop, json) });
+  }
+
+  vervangHeader(blokken.slice(0, begin).find((b) => b.soort === "image"), inhoud, vervangingen);
+  vervangFooter(blokken, inhoud, vervangingen, letOp);
+  return { html: pasToe(html, vervangingen), letOp };
 }
 
 /* ---------- Voor de tests en de controle ---------- */

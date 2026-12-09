@@ -47,6 +47,11 @@ export function mailUitOpzet(opzet: MailOpzet): {
 /** Beelden komen niet uit de brief: een ontbrekend beeld is een "let op", geen blokkade. */
 const BEELD = /afbeelding ontbreekt|alt-tekst ontbreekt|footerbeeld/i;
 
+/** Het footerbeeld zit in een template uit Maileon zelf: die melding van de Mail Builder geldt dan niet. */
+export function zonderFooterbeeld(punten: Punt[]): Punt[] {
+  return punten.filter((p) => !/^Mail Builder: Footerbeeld/i.test(p.tekst));
+}
+
 /** De controle van de Mail Builder als punten: beelden "let op", de rest "nodig". */
 export function builderPunten(problemen: string[]): Punt[] {
   return problemen.map((tekst) =>

@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import type { BlokOpzet } from "@/lib/asana/brief";
+import type { BlokOpzet, PrematchBlokOpzet } from "@/lib/asana/brief";
 
 import { RUIMTE, TemplateVorm, blokkenVan, tekstHtml, vulTemplate, type TemplateInhoud } from "./template-vullen";
 
 const fixture = (naam: string) => readFileSync(new URL(`./fixtures/template-${naam}.html`, import.meta.url), "utf8");
-const TEMPLATES = ["kaartverkoop", "fanstore", "soccer-school"].map((naam) => ({ naam, html: fixture(naam) }));
+const TEMPLATES = ["kaartverkoop", "fanstore", "soccer-school", "kaartverkoop-vrouwen"].map((naam) => ({ naam, html: fixture(naam) }));
 
 const UTM = "dmid26-99";
 
@@ -173,4 +173,96 @@ test("tekst: alinea's als <br>, links getrackt met UTM", () => {
     'Eerste.<br>Lees <a href="[[LINK|&quot;https://www.psv.nl/nieuws?a=1&amp;b=2&amp;utm_source=maileon&amp;utm_medium=email&amp;utm_campaign=dmid26-99&quot;]]" rel="noopener noreferrer" target="_blank">meer</a>.'
   );
   assert.equal(tekstHtml('<a href="mailto:fans@psv.nl">mail</a>', UTM), '<a href="mailto:fans@psv.nl">mail</a>');
+});
+
+/* ---------- Pre-match ---------- */
+
+function prematchBlok(b: Partial<PrematchBlokOpzet> & { titel: string }): PrematchBlokOpzet {
+  return { type: "content", bg: "wit", tekst: "", heeftCta: false, ctaLabel: "", ctaUrl: "", imageUrl: "", imageAlt: "", imageLink: "", ...b };
+}
+
+const PREMATCH: TemplateInhoud = {
+  header: { url: "https://cdn.psv.nl/mail/header.jpg", alt: "Klaar voor PSV - Ajax?", link: "https://www.psv.nl/wedstrijden" },
+  blokken: [],
+  footer: "Je ontvangt deze e-mail omdat je een ticket hebt gekocht voor PSV - Ajax.",
+  utmCampaign: UTM,
+  prematch: {
+    blokken: [
+      prematchBlok({
+        titel: "De trainer blikt vooruit",
+        tekst: "Lees wat de trainer verwacht.",
+        heeftCta: true,
+        ctaLabel: "VOORBESCHOUWING",
+        ctaUrl: "https://www.psv.nl/nieuws",
+        imageUrl: "https://cdn.psv.nl/mail/blok-1.jpg",
+        imageAlt: "De trainer",
+        imageLink: "https://www.psv.nl/nieuws",
+      }),
+      prematchBlok({ titel: "Bereikbaarheid", tekst: "Kom met de trein.", bg: "lichtgrijs" }),
+      prematchBlok({ titel: "Matchcenter", heeftCta: true, ctaLabel: "MATCHCENTER", ctaUrl: "https://www.psv.nl/matchcenter" }),
+    ],
+    knop: { label: "ALLES OVER DE WEDSTRIJD", url: "https://www.psv.nl/wedstrijden" },
+  },
+};
+
+/** De blokken tussen de header (en de knop eronder) en het footerbeeld. */
+function prematchDelen(html: string) {
+  const b = blokkenVan(html);
+  const eind = b.findIndex((x) => x.soort === "divider");
+  return b.slice(0, eind);
+}
+
+for (const naam of ["prematch-psv1", "prematch-vrouwen"]) {
+  const html = fixture(naam);
+
+  test(`pre-match (${naam}): elk blok uit de brief met beeld, titel, tekst en knop`, () => {
+    const { html: uit, letOp } = vulTemplate(html, PREMATCH);
+    const delen = prematchDelen(uit);
+    const samen = delen.map((d) => `${d.soort}:${String(d.content.text ?? d.content.label ?? d.content.alt ?? "").replace(/<[^>]+>/g, "")}`);
+    // Header, dan (PSV 1) de knop, de drie blokken en het footerbeeld; de voorbeeldblokken en losse beelden zijn weg.
+    const verwacht = [
+      "image:Klaar voor PSV - Ajax?",
+      ...(naam === "prematch-psv1" ? ["button:ALLES OVER DE WEDSTRIJD"] : []),
+      "image:De trainer",
+      "text:De trainer blikt vooruit",
+      "text:Lees wat de trainer verwacht.",
+      "button:VOORBESCHOUWING",
+      "image:Bereikbaarheid",
+      "text:Bereikbaarheid",
+      "text:Kom met de trein.",
+      "image:Matchcenter",
+      "text:Matchcenter",
+      "button:MATCHCENTER",
+      "image:Footer",
+    ];
+    assert.deepEqual(samen.filter((x) => !x.startsWith("text:") || !/Bekijk online/.test(x)), verwacht);
+    assert.match(letOp.join("\n"), /losse beelden uit het template/);
+
+    // Beeld en links met UTM.
+    const beeld = delen.find((d) => d.content.alt === "De trainer");
+    assert.equal(beeld?.content.url, "https://cdn.psv.nl/mail/blok-1.jpg");
+    assert.match(String(beeld?.content.link), /^\[\[LINK\|"https:\/\/www\.psv\.nl\/nieuws\?.*utm_campaign=dmid26-99/);
+    for (const knop of delen.filter((d) => d.soort === "button")) assert.match(String(knop.content.link), /utm_campaign=dmid26-99/);
+
+    // De footer uit de brief.
+    assert.ok(blokkenVan(uit).some((d) => String(d.content.text ?? "").includes("een ticket hebt gekocht voor PSV - Ajax.")));
+  });
+
+  test(`pre-match (${naam}): een blok zonder knop houdt de ruimte eronder`, () => {
+    const delen = prematchDelen(vulTemplate(html, PREMATCH).html);
+    const tekst = delen.find((d) => d.content.text === "Kom met de trein.");
+    assert.equal(tekst?.onder, 25);
+  });
+}
+
+test("pre-match (PSV 1): grijs uit de brief op het grijze voorbeeldblok, en zonder link geen nieuwe link onder de header", () => {
+  const html = fixture("prematch-psv1");
+  const delen = prematchDelen(vulTemplate(html, PREMATCH).html);
+  const kleur = (tekst: string) => delen.find((d) => String(d.content.text).includes(tekst))?.kleur;
+  assert.notEqual(kleur("Bereikbaarheid"), kleur("De trainer blikt vooruit"));
+  assert.equal(kleur("Matchcenter"), kleur("De trainer blikt vooruit"));
+
+  const zonder = vulTemplate(html, { ...PREMATCH, prematch: { ...PREMATCH.prematch!, knop: null } });
+  assert.match(zonder.letOp.join("\n"), /geen link voor de knop onder de header/);
+  assert.ok(prematchDelen(zonder.html).some((d) => d.content.label === "ALLES OVER DE WEDSTRIJD"));
 });
