@@ -41,15 +41,6 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
-    id: "2026-12-fotomoment",
-    datum: "2026-12-09",
-    soort: "nieuwe-tool",
-    titel: "Foto's van een fotomoment privé bij het juiste gezin",
-    tekst:
-      "Importeer de codes van de kaartjes en kies de map van de fotograaf: Tools leest de code van elk kaartje en zet de gezinsfoto's erna klaar, jij controleert alleen nog. Elk gezin ziet alleen de eigen foto, en je ziet per foto wie toestemming gaf voor promotie.",
-    href: "/dashboard/fotomoment",
-  },
-  {
     id: "2026-12-dm-accounts-triggers",
     datum: "2026-12-04",
     soort: "nieuw-in",
