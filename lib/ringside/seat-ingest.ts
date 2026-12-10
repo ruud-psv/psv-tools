@@ -140,8 +140,9 @@ export async function runSeatIngest(state: SeatIngestState, deadline: number): P
   } else {
     events = await readAllEventSeats(liveIndex);
     if (rebuilding) {
-      // De opbouw is kwijt: dan helemaal opnieuw, vanaf het begin van beide stromen.
-      console.error("[ringside/stoelen] opbouw niet gevonden; begint opnieuw.");
+      // Een opbouw zonder bestanden: net gevraagd via "Opnieuw beginnen"
+      // (`requestSeatRebuild()`), of kwijtgeraakt. Dan helemaal opnieuw, vanaf
+      // het begin van beide stromen.
       for (const event of events.values()) {
         event.seats = {};
         event.ga = {};
@@ -451,6 +452,23 @@ export async function runLockedSeatIngest(budgetMs: number, force = false): Prom
   await writeSeatState(state);
   const readAfter = state.manifestsRead + state.salesRead + state.capacityRead + state.reservationRead + state.venueResaleRead + state.resoldRead + state.detailsRead + state.gaRead;
   return { ran: true, state, result, error, progressed: readAfter > readBefore };
+}
+
+/**
+ * "Opnieuw beginnen" in Beheer > Crons: leest stoelen en tickets van alle
+ * komende wedstrijden opnieuw in, in een aparte opbouw. De pagina's houden
+ * zolang de huidige stand. Weigert (`false`) als er een run bezig is: die zou
+ * de toestand daarna overschrijven.
+ */
+export async function requestSeatRebuild(): Promise<boolean> {
+  const state = await readSeatState();
+  if (isSeatIngestLocked(state)) return false;
+  // Een halve opbouw van eerder weg, zodat de volgende run vanaf het begin begint.
+  const previous = await readRebuildIndex();
+  if (previous) await clearSeatRebuild(Object.keys(previous));
+  state.rebuild = { manifests: true, sales: true, startedAt: new Date().toISOString(), read: 0 };
+  await writeSeatState(state);
+  return true;
 }
 
 export type CatchUp = "bijgewerkt" | "overgeslagen" | "mislukt";

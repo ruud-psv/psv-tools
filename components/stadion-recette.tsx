@@ -170,11 +170,17 @@ export function StadionRecette({
   recette,
   editable,
   onSaved,
+  played = false,
+  hasSeats = true,
 }: {
   eventId: string;
   recette: Recette | null;
   editable: boolean;
   onSaved: () => void;
+  /** Gespeeld: alleen wat er is opgehaald, geen verwachtingen. */
+  played?: boolean;
+  /** Is de stand per stoel bekend? Zonder is niet bekend hoeveel er nog vrij was. */
+  hasSeats?: boolean;
 }) {
   if (!recette) {
     return (
@@ -196,7 +202,11 @@ export function StadionRecette({
             value={money(recette.targetCents)}
             hint={recette.customTarget ? "aangepast voor deze wedstrijd" : "standaard per thuiswedstrijd"}
           />
-          <Gap label="Status" cents={recette.statusCents} hint="nog te gaan tot het target" />
+          <Gap
+            label={played ? "Eindstand" : "Status"}
+            cents={recette.statusCents}
+            hint={played ? "onder het target gebleven" : "nog te gaan tot het target"}
+          />
         </div>
         <RecetteBar recette={recette} />
       </div>
@@ -205,19 +215,27 @@ export function StadionRecette({
         <section className="space-y-3 border-t border-border pt-4">
           <h3 className="text-lg">Vrije verkoop</h3>
           <div className="grid grid-cols-2 gap-4">
-            <Stat
-              label="Verkocht"
-              value={pct(free.soldShare)}
-              hint={`${number.format(free.sold)} van ${number.format(free.offered)} aangeboden · ${number.format(free.available)} nog vrij`}
-            />
+            {hasSeats ? (
+              <Stat
+                label="Verkocht"
+                value={pct(free.soldShare)}
+                hint={`${number.format(free.sold)} van ${number.format(free.offered)} aangeboden · ${number.format(free.available)} ${played ? "onverkocht" : "nog vrij"}`}
+              />
+            ) : (
+              <Stat label="Verkocht" value={number.format(free.sold)} hint="tickets in de vrije verkoop" />
+            )}
             <Stat label="Opbrengst" value={money(free.revenueCents)} hint={`gem. ${price(free.averageCents)} per ticket`} />
-            <Stat label="Potentie" value={money(free.potentialCents)} hint="als alles verkocht wordt" />
-            <Stat label="xOVV" value={money(free.expectedCents)} hint={`verwacht bij ${pct(recette.uptake)} afname`} />
-            <Stat
-              label="Voortgang t.o.v. xOVV"
-              value={pct(free.progressShare)}
-              hint={`${money(free.revenueCents)} van ${money(free.expectedCents)}`}
-            />
+            {!played && (
+              <>
+                <Stat label="Potentie" value={money(free.potentialCents)} hint="als alles verkocht wordt" />
+                <Stat label="xOVV" value={money(free.expectedCents)} hint={`verwacht bij ${pct(recette.uptake)} afname`} />
+                <Stat
+                  label="Voortgang t.o.v. xOVV"
+                  value={pct(free.progressShare)}
+                  hint={`${money(free.revenueCents)} van ${money(free.expectedCents)}`}
+                />
+              </>
+            )}
           </div>
         </section>
 
@@ -229,24 +247,37 @@ export function StadionRecette({
               value={money(resale.revenueCents)}
               hint={`${number.format(resale.sold)} verkocht · gem. ${price(resale.averageCents)}`}
             />
-            <Stat
-              label="Verwacht resale-target"
-              value={money(resale.expectedTargetCents)}
-              hint={`target − xOVV · minimum ${money(resale.minimumTargetCents)}`}
-            />
-            <Gap label="Tekort op verwacht target" cents={resale.shortfallCents} hint="nog nodig uit de resale" />
-            <Stat
-              label="Nu aangeboden"
-              value={number.format(resale.offered)}
-              hint={`waarde ${money(resale.offeredValueCents)} · gem. ${price(resale.offeredAverageCents)}`}
-            />
-            <Stat label="Verkocht" value={pct(resale.soldShare)} hint="van verkocht + nu aangeboden" />
+            {!played && (
+              <>
+                <Stat
+                  label="Verwacht resale-target"
+                  value={money(resale.expectedTargetCents)}
+                  hint={`target − xOVV · minimum ${money(resale.minimumTargetCents)}`}
+                />
+                <Gap label="Tekort op verwacht target" cents={resale.shortfallCents} hint="nog nodig uit de resale" />
+              </>
+            )}
+            {hasSeats && (
+              <>
+                <Stat
+                  label={played ? "Onverkocht aangeboden" : "Nu aangeboden"}
+                  value={number.format(resale.offered)}
+                  hint={`waarde ${money(resale.offeredValueCents)} · gem. ${price(resale.offeredAverageCents)}`}
+                />
+                <Stat
+                  label="Verkocht"
+                  value={pct(resale.soldShare)}
+                  hint={played ? "van verkocht + onverkocht aangeboden" : "van verkocht + nu aangeboden"}
+                />
+              </>
+            )}
           </div>
         </section>
       </div>
 
       <p className="text-xs text-muted-foreground max-w-3xl">
-        Bedragen inclusief btw, uit de prijs per verkocht ticket in Ringside. Potentie: de opbrengst tot nu toe plus elke
+        Bedragen inclusief btw, uit de prijs per verkocht ticket in Ringside.
+        {played && " Gespeeld: alleen wat er is opgehaald, zonder verwachtingen."} Potentie: de opbrengst tot nu toe plus elke
         vrije plaats tegen de prijs van zijn vak. Een aangeboden resale-ticket telt tegen de prijs van zijn vak in de vrije
         verkoop; die is in de resale altijd gelijk. Het uitvak telt niet mee.
         {free.unpricedSeats > 0 &&

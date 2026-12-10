@@ -74,6 +74,13 @@ const NEARLY_SOLD_OUT = 0.95;
 function PlayedMatchExports({ match, perSeat }: { match: MatchDetail; perSeat: boolean }) {
   return (
     <>
+      <Link
+        href={`/dashboard/ticketing-stadion/${match.productId}`}
+        title="De wedstrijdpagina: verkoop, recette en vergelijking, en de eindstand per stoel als die bewaard is"
+        className="btn btn--medium inline-flex items-center justify-center gap-2 whitespace-nowrap"
+      >
+        Bekijk wedstrijd
+      </Link>
       <a
         href={`/api/ticketing-stadion/${match.productId}/export/verkoop`}
         download
@@ -446,7 +453,8 @@ export function TicketingStadion() {
           <h2 className="text-xl">Gespeelde wedstrijden vergelijken</h2>
           <p className="text-sm text-muted-foreground max-w-3xl">
             Zoek een eerdere thuiswedstrijd en zie de verkoop per dag tot de aftrap. Leg er tot drie andere naast, zoals
-            dezelfde tegenstander in een ander seizoen. Met de exportknoppen download je de gekozen wedstrijd als CSV.
+            dezelfde tegenstander in een ander seizoen. Via &quot;Bekijk wedstrijd&quot; open je de pagina van de gekozen
+            wedstrijd; met de exportknoppen download je hem als CSV.
           </p>
         </div>
         <RingsideMatchSales

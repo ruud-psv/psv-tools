@@ -53,6 +53,10 @@ interface MatchResponse {
     wheelchairTotal?: Occupancy;
     flexArea?: FlexAreaStatus;
   };
+  /** Gespeeld: de cijfers zijn de eindstand. Ontbreekt in antwoorden van vóór gespeelde wedstrijden. */
+  played?: boolean;
+  /** `live` (komend), `archief` (bewaarde eindstand) of `null` (geen stoelen bewaard). */
+  seatSource?: "live" | "archief" | null;
   seatMaps: SeatMaps;
   freeGroups: { total: FreeGroups; byArea: Record<string, FreeGroups> };
   sales: { perOffset: Record<string, number>; total: number; season: string } | null;
@@ -422,6 +426,10 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
   const { match, pace, comparison, freeGroups, seats, salesStatus } = data;
   const { total } = match;
   const groups = freeGroups.total;
+  const played = data.played ?? false;
+  const seatSource = data.seatSource === undefined ? "live" : data.seatSource;
+  const hasSeats = seatSource !== null;
+  const hasSupplyHistory = (data.supply ?? []).some((point) => point.free !== null);
 
   return (
     <div className="space-y-6">
@@ -432,7 +440,11 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
             {shared && <p className="label text-xs text-muted-foreground">PSV · Ticketing Stadion</p>}
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-3xl">{match.name ?? "Onbekende wedstrijd"}</h1>
-              <span className={`tag ${match.daysOut <= 7 ? "" : "tag--outlined"}`}>{daysLabel(match.daysOut)}</span>
+              {played ? (
+                <span className="tag tag--black">Gespeeld</span>
+              ) : (
+                <span className={`tag ${match.daysOut <= 7 ? "" : "tag--outlined"}`}>{daysLabel(match.daysOut)}</span>
+              )}
               <FlexAreaTag flex={match.flexArea} />
             </div>
             <p className="text-muted-foreground">{formatEventDate(match.eventDate)}</p>
@@ -441,7 +453,15 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
         </div>
       </div>
 
-      {(!seats.capacityComplete || !seats.reservationComplete) && (
+      {played && (
+        <div className="alert alert--info text-sm">
+          {hasSeats
+            ? "Deze wedstrijd is gespeeld. Je ziet de eindstand: hoe het stadion er na afloop voor stond."
+            : "Deze wedstrijd is gespeeld voordat de eindstand per stoel werd bewaard (dat gebeurt sinds 13 november 2026). Daarom staan bezetting, plattegrond en aanbod er niet bij; de verkoop per dag, de recette en de vergelijking wel."}
+        </div>
+      )}
+
+      {seatSource === "live" && (!seats.capacityComplete || !seats.reservationComplete) && (
         <div className="alert alert--warning text-sm">
           Nog niet alle cijfers zijn betrouwbaar: de tool vult eenmalig capaciteit en reserveringen aan. Dat gaat vanzelf
           en duurt een paar uur.
@@ -450,6 +470,22 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
 
       <Card>
         <CardContent className="p-6 space-y-5">
+          {!hasSeats && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <Stat
+                label="Verkocht voor deze wedstrijd"
+                value={data.sales ? number.format(data.sales.total) : "–"}
+                hint="losse verkoop en resale, zonder seizoenkaarten en vrijkaarten"
+              />
+              <Stat
+                label="Via de resale"
+                value={data.resale?.sold != null ? number.format(data.resale.sold) : "–"}
+                hint="doorverkocht door houders"
+              />
+            </div>
+          )}
+          {hasSeats && (
+          <>
           <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-4">
               <p className="text-3xl font-heading tabular-nums">{share(total.sold, total.capacity)}</p>
@@ -461,33 +497,40 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
           </div>
           <FlexAreaStatusLine flex={match.flexArea} wheelchair={match.wheelchairTotal} />
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            <Stat label="Vrij" value={number.format(total.free)} hint="nog te koop" />
+            <Stat label="Vrij" value={number.format(total.free)} hint={played ? "niet verkocht" : "nog te koop"} />
             <Stat label="Gereserveerd" value={number.format(total.reserved)} hint="nog niet afgenomen" />
             <Stat
               label="In de resale"
               value={number.format(total.resale)}
               hint={
-                data.resale?.soldShare != null
-                  ? `nu aangeboden · ${percent.format(data.resale.soldShare)} van het aanbod verkocht (${number.format(data.resale.sold ?? 0)})`
-                  : "nu aangeboden door de houder"
+                played
+                  ? `aangeboden maar niet verkocht · ${number.format(data.resale?.sold ?? 0)} doorverkocht`
+                  : data.resale?.soldShare != null
+                    ? `nu aangeboden · ${percent.format(data.resale.soldShare)} van het aanbod verkocht (${number.format(data.resale.sold ?? 0)})`
+                    : "nu aangeboden door de houder"
               }
             />
-            <Stat
-              label="Laatste 7 dagen"
-              value={pace ? number.format(pace.last7Days) : "–"}
-              hint={pace ? `${number.format(pace.today)} vandaag` : "nog geen verkoop per dag"}
-            />
+            {!played && (
+              <Stat
+                label="Laatste 7 dagen"
+                value={pace ? number.format(pace.last7Days) : "–"}
+                hint={pace ? `${number.format(pace.today)} vandaag` : "nog geen verkoop per dag"}
+              />
+            )}
             <Stat
               label="Vrije stoelen naast elkaar"
               value={number.format(groups.two + groups.threeOrMore)}
               hint={`plekken voor 2 of meer · ${number.format(groups.one)} losse stoelen`}
             />
           </div>
+          </>
+          )}
 
           {(comparison.sameOpponent || comparison.previousSeason) && (
             <div className="space-y-3 border-t border-border pt-4">
               <p className="label text-xs text-muted-foreground">
-                Vergeleken met eerder, {match.daysOut === 0 ? "op de wedstrijddag" : `${match.daysOut} dagen voor de aftrap`}
+                Vergeleken met eerder,{" "}
+                {played ? "eindstand" : match.daysOut === 0 ? "op de wedstrijddag" : `${match.daysOut} dagen voor de aftrap`}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {comparison.sameOpponent && (
@@ -516,15 +559,24 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
         <StadionChat
           eventId={match.eventId}
           compareIds={compareIds}
-          suggestions={[
-            "Hoeveel tweetjes zijn er nog?",
-            "Welke vakken zijn het minst vol?",
-            "Loopt de verkoop voor of achter op de vorige keer?",
-            "Waar zitten nog 4 stoelen naast elkaar?",
-          ]}
+          suggestions={
+            played
+              ? [
+                  "Hoe verliep de verkoop vergeleken met de vorige keer?",
+                  "Hebben we het target gehaald?",
+                  "Hoeveel is er via de resale verkocht?",
+                ]
+              : [
+                  "Hoeveel tweetjes zijn er nog?",
+                  "Welke vakken zijn het minst vol?",
+                  "Loopt de verkoop voor of achter op de vorige keer?",
+                  "Waar zitten nog 4 stoelen naast elkaar?",
+                ]
+          }
         />
       )}
 
+      {hasSeats && (
       <Card>
         <CardContent className="p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -536,7 +588,7 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
                 {number.format(groups.threeOrMore)}× drie of meer ({number.format(groups.seatsInThreeOrMore)} stoelen).
               </p>
             </div>
-            {!shared && (
+            {!shared && !played && (
               <Link
                 href="/dashboard/aangrenzende-stoelen"
                 className="inline-flex items-center gap-1.5 text-xs font-heading uppercase tracking-wide text-muted-foreground hover:text-foreground transition-colors"
@@ -563,20 +615,26 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
           )}
         </CardContent>
       </Card>
+      )}
+
+      {hasSeats && (
 
       <Card>
         <CardContent className="p-6 space-y-4">
           <div>
             <h2 className="text-xl">Aanbod</h2>
             <p className="text-sm text-muted-foreground max-w-3xl">
-              Wat er nu nog te koop is: vrije plaatsen in de vrije verkoop en kaarten die houders in de resale hebben
-              aangeboden. Een kaart in de resale is al verkocht en telt dus ook mee in de bezetting.
+              {played ? "Wat er na afloop nog te koop stond" : "Wat er nu nog te koop is"}: vrije plaatsen in de vrije
+              verkoop en kaarten die houders in de resale hebben aangeboden. Een kaart in de resale is al verkocht en telt
+              dus ook mee in de bezetting.
             </p>
           </div>
           <StadionSupplyChart total={match.total} areas={match.areas} />
         </CardContent>
       </Card>
+      )}
 
+      {(!played || hasSupplyHistory) && (
       <Card>
         <CardContent className="p-6 space-y-4">
           <div>
@@ -589,6 +647,7 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
           <StadionSupplyHistoryChart points={data.supply ?? []} />
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardContent className="p-6 space-y-4">
@@ -619,6 +678,8 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
             <StadionRecette
               eventId={match.eventId}
               recette={data.recette ?? null}
+              played={played}
+              hasSeats={hasSeats}
               editable
               onSaved={() => setReload((value) => value + 1)}
             />
@@ -627,7 +688,12 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
       )}
 
       <p className="text-xs text-muted-foreground">
-        Stoelstatus van {formatDateTime(seats.caughtUpAt)}, verkoop per dag van {formatDateTime(salesStatus.updatedAt)}.
+        {seatSource === "live"
+          ? `Stoelstatus van ${formatDateTime(seats.caughtUpAt)}, verkoop per dag`
+          : seatSource === "archief"
+            ? "Stoelen: de eindstand na afloop. Verkoop per dag"
+            : "Verkoop per dag"}{" "}
+        van {formatDateTime(salesStatus.updatedAt)}.
         De verkoop per dag telt geen reserveringen, seizoenkaarten en vrijkaarten.
       </p>
     </div>

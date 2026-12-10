@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const data = await loadStadionMatch(eventId);
     if (!data) {
       return NextResponse.json(
-        { error: "Deze wedstrijd is niet meer beschikbaar. Waarschijnlijk is hij al gespeeld." },
+        { error: "Deze wedstrijd is niet (meer) beschikbaar." },
         { status: 404 }
       );
     }

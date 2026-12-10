@@ -133,7 +133,9 @@ function JobCard({
               onClick={() => {
                 if (
                   window.confirm(
-                    "Opnieuw beginnen leest de hele verkoopstroom opnieuw in (een paar uur). De pagina's houden zolang de huidige cijfers. Doorgaan?"
+                    job.id === "ringside-stoelen"
+                      ? "Opnieuw beginnen leest de stoelen en tickets van alle komende wedstrijden opnieuw in uit Ringside (een paar uur). De pagina's houden zolang de huidige stand. Doorgaan?"
+                      : "Opnieuw beginnen leest de hele verkoopstroom opnieuw in (een paar uur). De pagina's houden zolang de huidige cijfers. Doorgaan?"
                   )
                 ) {
                   onAction(job.id, "restart");

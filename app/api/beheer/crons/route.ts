@@ -3,6 +3,7 @@ import { readJsonBody, requireAdmin } from "@/lib/api-admin";
 import { isControlledJob, readPauses, setPaused, type ControlledJob } from "@/lib/beheer/cron-control";
 import { isLocked, readState } from "@/lib/ringside/store";
 import { isSeatIngestLocked, readSeatState, SEAT_PHASE_LABELS, seatIngestProgress } from "@/lib/ringside/seat-store";
+import { requestSeatRebuild } from "@/lib/ringside/seat-ingest";
 
 /**
  * Beheer > Crons: welke crons er zijn, wat ze nu doen, en ze stoppen,
@@ -141,7 +142,7 @@ async function jobs() {
       schedule: "Elk kwartier",
       description:
         "Houdt per komende wedstrijd bij welke stoel vrij, verkocht of in de resale is. Voedt de bezetting, Aangrenzende stoelen en het aanbod.",
-      canRestart: false,
+      canRestart: true,
       paused: pauses["ringside-stoelen"] ?? null,
       running: isSeatIngestLocked(seats),
       runningUntil: seats.runningUntil,
@@ -159,7 +160,7 @@ async function jobs() {
             summary: `Bezig met de ronde ${SEAT_PHASE_LABELS[seatProgress.busyWith ?? ""] ?? seatProgress.busyWith}`,
             detail:
               seatProgress.busyWith === "opbouw"
-                ? "SeatGeek heeft de dataset in Ringside ververst. De stoelstatus wordt apart opnieuw opgebouwd; de pagina's tonen tot hij klaar is de vorige stand."
+                ? "De stoelstatus wordt apart opnieuw opgebouwd, na een verversing door SeatGeek of via \"Opnieuw beginnen\". De pagina's tonen tot hij klaar is de vorige stand."
                 : "Een eenmalige extra ronde door de stroom; de gewone stand van de stoelen blijft intussen bij.",
           },
       checks: [] as { label: string; value: number; ok: boolean; hint: string }[],
@@ -240,13 +241,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === "restart") {
-      if (job !== "ringside-verkoop") {
+    if (action === "restart" && job === "ringside-stoelen") {
+      if (!(await requestSeatRebuild())) {
         return NextResponse.json(
-          { error: "De stoelstatus heeft geen nieuwe doorloop nodig: hij houdt per ticket alleen de laatste versie bij." },
-          { status: 400 }
+          {
+            error:
+              "Er loopt nog een run. Stop de cron eerst, wacht tot \"Bezig\" verdwijnt (hooguit een paar minuten) en kies dan opnieuw \"Opnieuw beginnen\".",
+          },
+          { status: 409 }
         );
       }
+    } else if (action === "restart") {
       const sales = await readState();
       if (isLocked(sales)) {
         return NextResponse.json(
@@ -262,12 +267,15 @@ export async function POST(req: NextRequest) {
     await setPaused(job, false, admin.email);
     const result = await trigger(req, PATHS[job], {
       chain: String(CHAIN),
-      ...(action === "restart" ? { restart: "1" } : {}),
+      // De stoelstatus kent geen `restart`: daar zet `requestSeatRebuild()` de opbouw klaar.
+      ...(action === "restart" && job === "ringside-verkoop" ? { restart: "1" } : {}),
     });
     const message =
       result === "gestart"
         ? action === "restart"
-          ? "Nieuwe doorloop gestart. De pagina's tonen de vorige cijfers tot hij klaar is."
+          ? job === "ringside-stoelen"
+            ? "Nieuwe opbouw gestart. De pagina's tonen de huidige stand tot hij klaar is (een paar uur)."
+            : "Nieuwe doorloop gestart. De pagina's tonen de vorige cijfers tot hij klaar is."
           : "Hervat: er is een run gestart, en die zet zichzelf voort tot alles bij is."
         : result === 409
           ? "Hervat. Er liep al een run; die gaat gewoon door."

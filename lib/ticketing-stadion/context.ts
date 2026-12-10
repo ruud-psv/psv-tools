@@ -61,7 +61,12 @@ export function matchContext(
   const runs = freeRuns(data.seatMaps);
   const lines: string[] = [];
 
-  lines.push(`WEDSTRIJD: ${match.name ?? "onbekend"}, ${match.eventDate ?? "datum onbekend"} (${match.daysOut} dagen tot de aftrap)`);
+  lines.push(
+    `WEDSTRIJD: ${match.name ?? "onbekend"}, ${match.eventDate ?? "datum onbekend"} (${data.played ? "GESPEELD: alle cijfers zijn de eindstand" : `${match.daysOut} dagen tot de aftrap`})`
+  );
+  if (data.played && !data.seatSource) {
+    lines.push("Van deze wedstrijd is de eindstand per stoel niet bewaard: bezetting, vrije stoelen en aanbod per vak zijn onbekend (staan hieronder op 0). Alleen de verkoop per dag, de recette en de vergelijking kloppen.");
+  }
   lines.push(`Totaal (vakken op de plattegrond, zonder rolstoelvakken, vak MM alleen voor het open deel): ${occupancyLine(match.total)}`);
   if (match.wheelchairTotal?.capacity) {
     lines.push(`Rolstoelvakken (niet in het totaal): ${occupancyLine(match.wheelchairTotal)}`);

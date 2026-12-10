@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ even
     const data = await loadStadionMatch(eventId);
     if (!data) {
       return NextResponse.json(
-        { error: "Voor deze wedstrijd is geen stoelstatus gevonden. Is hij al gespeeld?" },
+        { error: "Deze wedstrijd is niet gevonden. Is het een thuiswedstrijd van PSV 1?" },
         { status: 404 }
       );
     }
