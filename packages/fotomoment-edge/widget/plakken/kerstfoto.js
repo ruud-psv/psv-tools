@@ -1,5 +1,5 @@
 /* ============================================================
-   PSV CAMPAIGN KIT — v1.0
+   PSV CAMPAIGN KIT - v1.0
    Basis-JavaScript voor campagnepagina's in Playable.
 
    Plak dit ONGEWIJZIGD in het JavaScript-veld.
@@ -25,7 +25,7 @@
   }
 
   /* Maakt tekst vergelijkbaar: kleine letters, zonder accenten.
-     Zo vindt "kovar" ook Kovář. */
+     Zo vindt "kovar" ook Kovar. */
   function normaliseer(tekst) {
     var t = String(tekst || '').toLowerCase();
     if (t.normalize) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -270,8 +270,8 @@
   /* ---------- Uitklappers ----------
      Markup:
        <div class="psvk-accordion-item">
-         <button class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">…</button>
-         <div class="psvk-accordion-body" hidden>…</div>
+         <button class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">...</button>
+         <div class="psvk-accordion-body" hidden>...</div>
        </div> */
 
   function initAccordion(root) {
@@ -335,7 +335,7 @@
     initPromobar(root);
 
     /* Haak voor pagina-specifieke code:
-       window.addEventListener('psvk:ready', function (e) { e.detail.root … }); */
+       window.addEventListener('psvk:ready', function (e) { e.detail.root ... }); */
     try {
       root.dispatchEvent(new CustomEvent('psvk:ready', {
         bubbles: true,
@@ -369,7 +369,7 @@
 
 
 /* ============================================================
-   PAGINA: KERSTFOTO 2026 — pagina-eigen JS.
+   PAGINA: KERSTFOTO 2026 - pagina-eigen JS.
    Zet dit ONDER de PSV Campaign Kit (de Playable loader doet dat zelf).
 
    Praat alleen met het script op Bunny (packages/fotomoment-edge).
@@ -436,7 +436,7 @@ var PSVK_KF = {
 
   /* Welk blok al gestart is, houden we bij in JavaScript en niet met een
      attribuut in de HTML: Playable bouwt de pagina na het laden opnieuw op
-     uit de HTML, en dan zou een attribuut meekopiëren. De knoppen in de
+     uit de HTML, en dan zou een attribuut meekopieren. De knoppen in de
      nieuwe kopie kregen dan geen klik-afhandeling, en er gebeurde niets. */
   var eersteRoot = null;
 
@@ -524,7 +524,7 @@ var PSVK_KF = {
       beeld.style.aspectRatio = foto.breedte + ' / ' + foto.hoogte;
       var laden = document.createElement('span');
       laden.className = 'psvk-kf-laden';
-      laden.textContent = 'Foto laden…';
+      laden.textContent = 'Foto laden\u2026';
       beeld.appendChild(laden);
 
       var onder = document.createElement('figcaption');
@@ -592,7 +592,7 @@ var PSVK_KF = {
       form.hidden = true;
       resultaat.hidden = false;
       wegVak.hidden = true;
-      titel.textContent = data.fotos.length > 1 ? 'Jouw kerstfoto’s' : 'Jouw kerstfoto';
+      titel.textContent = data.fotos.length > 1 ? 'Jouw kerstfoto\u2019s' : 'Jouw kerstfoto';
       meta.textContent = 'Code ' + data.code;
       promotie.checked = data.promotie === true;
       promotieStatus.textContent = '';
@@ -644,7 +644,7 @@ var PSVK_KF = {
     promotie.addEventListener('change', function () {
       var aan = promotie.checked;
       promotie.disabled = true;
-      promotieStatus.textContent = 'Opslaan…';
+      promotieStatus.textContent = 'Opslaan\u2026';
       stuur('promotie', { sessie: sessie, aan: aan, bevestig: aan })
         .then(function (r) {
           if (r.status === 401) { terugNaarCode(r.body.melding); return; }
@@ -725,7 +725,7 @@ var PSVK_KF = {
   /* De Kit kan zijn psvk:ready al gestuurd hebben voordat deze code draait,
      en Playable bouwt het blok soms opnieuw op. Daarom starten we ook zelf,
      en opnieuw zodra er een nieuw #psvk-app verschijnt. */
-  /* De Kit start maar één keer, op het eerste blok. Is het blok opnieuw
+  /* De Kit start maar een keer, op het eerste blok. Is het blok opnieuw
      opgebouwd, dan zetten we de uitklappers bij Vragen hier zelf aan. */
   function uitklappers(root) {
     /* Via de Playable loader start de bundel de Kit zelf opnieuw. */
