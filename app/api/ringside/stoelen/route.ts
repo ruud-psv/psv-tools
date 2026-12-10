@@ -137,7 +137,9 @@ export async function GET(req: NextRequest) {
   }
 
   const { state, result, error, progressed } = outcome;
+  // Ook een opbouw na een ververste dataset moet af: dan door met de ketting.
   const done =
+    !state.rebuild &&
     state.manifestsComplete &&
     state.salesComplete &&
     state.capacityComplete &&

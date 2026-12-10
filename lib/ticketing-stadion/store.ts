@@ -143,6 +143,6 @@ export async function buildStadionSummaryFromIndex(index: SeatIndex): Promise<St
     .filter((entry) => isPsvHomeMatch(entry.name))
     .map((entry) => entry.eventId);
   const events: EventStates = new Map();
-  for (const event of await Promise.all(ids.map(readEventSeats))) if (event) events.set(event.eventId, event);
+  for (const event of await Promise.all(ids.map((id) => readEventSeats(id)))) if (event) events.set(event.eventId, event);
   return buildStadionSummary(events);
 }

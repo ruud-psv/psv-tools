@@ -7,9 +7,10 @@
  * ketting van runs. Daarna leest een run alleen de nieuwe mutaties, en is hij
  * binnen seconden bij.
  *
- * SeatGeek ververst af en toe een hele dataset (enkele keren per kwartaal). Dat
- * meldt Ringside met HTTP 205: dan beginnen we die stroom opnieuw en gooien we
- * weg wat er uit die stroom lag.
+ * SeatGeek ververst af en toe een hele dataset. Dat meldt Ringside met HTTP 205:
+ * dan beginnen we die stroom opnieuw en gooien we weg wat er uit die stroom lag.
+ * Dat gebeurt in een aparte opbouw; de pagina's houden de vorige stand tot hij
+ * compleet is (zie `seat-rebuild.ts`).
  */
 
 import { isPaused } from "../beheer/cron-control";
@@ -36,14 +37,19 @@ import {
 } from "./seat-state";
 import {
   archiveEventSeats,
+  clearSeatRebuild,
   isSeatIngestLocked,
   readAllEventSeats,
+  readEventSeats,
+  readRebuildIndex,
   readSeatIndex,
   readSeatState,
   writeEventSeats,
   writeSeatState,
+  type SeatIndex,
   type SeatIngestState,
 } from "./seat-store";
+import { nextSeatRebuild } from "./seat-rebuild";
 
 
 export interface SeatIngestResult {
@@ -118,8 +124,36 @@ async function backfill<T>(
  */
 export async function runSeatIngest(state: SeatIngestState, deadline: number): Promise<SeatIngestResult> {
   const cutoff = todayInAmsterdam();
-  const [index, products] = await Promise.all([readSeatIndex(), readKnownProducts()]);
-  const events: EventStates = await readAllEventSeats(index);
+  // Loopt er een opbouw na een ververste dataset, dan werken we daarin; de
+  // pagina's lezen intussen de vorige stand.
+  const rebuilding = state.rebuild !== null;
+  const [liveIndex, rebuildIndex, products] = await Promise.all([
+    readSeatIndex(),
+    rebuilding ? readRebuildIndex() : Promise.resolve(null),
+    readKnownProducts(),
+  ]);
+  let index: SeatIndex = liveIndex;
+  let events: EventStates;
+  if (rebuilding && rebuildIndex) {
+    index = rebuildIndex;
+    events = await readAllEventSeats(rebuildIndex, "work");
+  } else {
+    events = await readAllEventSeats(liveIndex);
+    if (rebuilding) {
+      // De opbouw is kwijt: dan helemaal opnieuw, vanaf het begin van beide stromen.
+      console.error("[ringside/stoelen] opbouw niet gevonden; begint opnieuw.");
+      for (const event of events.values()) {
+        event.seats = {};
+        event.ga = {};
+        event.tickets = {};
+        event.resold = {};
+        event.details = {};
+      }
+      state.manifestsCursor = null;
+      state.salesCursor = null;
+      state.rebuild = { ...state.rebuild!, manifests: true, sales: true };
+    }
+  }
 
   // Wedstrijddatums uit de productenlijst van de verkoop-ingest. Daarmee vallen
   // verkoopregels van gespeelde wedstrijden meteen af, ook als de stoelenkaart
@@ -276,24 +310,53 @@ export async function runSeatIngest(state: SeatIngestState, deadline: number): P
 
   // De eindstand van gespeelde thuiswedstrijden bewaren voor de export van
   // Ticketing Stadion. Lukt dat niet, dan blijft het bestand gewoon staan.
-  const archive = removed
-    .map((eventId) => beforePrune.get(eventId))
-    .filter((event): event is EventSeatState => event !== undefined && isPsvHomeMatch(event.name));
+  // Tijdens een opbouw is de eindstand die van de vorige, complete stand.
+  const archive = (
+    await Promise.all(
+      removed.map((eventId) => (rebuilding ? readEventSeats(eventId) : Promise.resolve(beforePrune.get(eventId))))
+    )
+  ).filter((event): event is EventSeatState => Boolean(event) && isPsvHomeMatch(event!.name));
   const notArchived = await archiveEventSeats(archive);
   const toDelete = removed.filter((eventId) => !notArchived.has(eventId));
 
-  if (changed.size || removed.length) await writeEventSeats(events, changed, toDelete);
-  // Ticketing Stadion leest een kleine samenvatting in plaats van de stoelenkaarten.
-  const summary = await refreshStadionSummary(events, changed, removed);
-  if (summary) await recordStadionSupply(summary);
+  const step = nextSeatRebuild(
+    state.rebuild,
+    state.manifestsComplete && state.salesComplete,
+    manifests,
+    sales,
+    new Date().toISOString()
+  );
+  if (step.rebuild) {
+    // Nog bezig (of net begonnen): alleen de opbouw bijwerken. De pagina's, de
+    // samenvatting en het aanbod per dag houden de vorige stand.
+    const startsNow = !rebuilding || !rebuildIndex;
+    const toWrite = startsNow ? new Set(events.keys()) : changed;
+    if (toWrite.size || toDelete.length) await writeEventSeats(events, toWrite, toDelete, "work");
+  } else if (step.publish) {
+    // De opbouw is compleet: hij vervangt de stand van de pagina's in één keer.
+    const gone = Object.keys(liveIndex).filter((eventId) => !events.has(eventId) && !notArchived.has(eventId));
+    await writeEventSeats(events, new Set(events.keys()), gone);
+    await clearSeatRebuild([...Object.keys(index), ...events.keys()]);
+    const summary = await refreshStadionSummary(events, new Set(events.keys()), gone);
+    if (summary) await recordStadionSupply(summary);
+  } else {
+    if (changed.size || removed.length) await writeEventSeats(events, changed, toDelete);
+    // Ticketing Stadion leest een kleine samenvatting in plaats van de stoelenkaarten.
+    const summary = await refreshStadionSummary(events, changed, removed);
+    if (summary) await recordStadionSupply(summary);
+  }
 
   // Pas nu de data veilig staat, mag de voortgang mee.
   state.manifestsCursor = cursors.manifests;
   state.salesCursor = cursors.sales;
-  if (manifests.reset) state.manifestsComplete = false;
-  else if (manifests.reachedEnd) state.manifestsComplete = true;
-  if (sales.reset) state.salesComplete = false;
-  else if (sales.reachedEnd) state.salesComplete = true;
+  state.rebuild = step.rebuild;
+  // Tijdens een opbouw blijft de stand van de pagina's compleet.
+  if (!step.rebuild) {
+    if (manifests.reset) state.manifestsComplete = false;
+    else if (manifests.reachedEnd) state.manifestsComplete = true;
+    if (sales.reset) state.salesComplete = false;
+    else if (sales.reachedEnd) state.salesComplete = true;
+  }
   state.manifestsRead += manifests.rows;
   state.salesRead += sales.rows;
   state.capacityCursor = capacity.cursor;
@@ -314,7 +377,8 @@ export async function runSeatIngest(state: SeatIngestState, deadline: number): P
   state.gaCursor = ga.cursor;
   state.gaRead += ga.rows;
   if (ga.reachedEnd || manifests.reset) state.gaComplete = true;
-  if (manifests.reachedEnd && sales.reachedEnd) state.caughtUpAt = new Date().toISOString();
+  // Zo actueel is wat de pagina's lezen; tijdens een opbouw schuift dat niet op.
+  if (!step.rebuild && manifests.reachedEnd && sales.reachedEnd) state.caughtUpAt = new Date().toISOString();
 
   // Een fout in één van de stromen pas melden nu het gelezen werk bewaard is.
   for (const result of [manifestsResult, salesResult]) {

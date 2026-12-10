@@ -157,7 +157,10 @@ async function jobs() {
         : {
             busy: true,
             summary: `Bezig met de ronde ${SEAT_PHASE_LABELS[seatProgress.busyWith ?? ""] ?? seatProgress.busyWith}`,
-            detail: "Een eenmalige extra ronde door de stroom; de gewone stand van de stoelen blijft intussen bij.",
+            detail:
+              seatProgress.busyWith === "opbouw"
+                ? "SeatGeek heeft de dataset in Ringside ververst. De stoelstatus wordt apart opnieuw opgebouwd; de pagina's tonen tot hij klaar is de vorige stand."
+                : "Een eenmalige extra ronde door de stroom; de gewone stand van de stoelen blijft intussen bij.",
           },
       checks: [] as { label: string; value: number; ok: boolean; hint: string }[],
       phases: Object.entries(seatProgress.phases).map(([name, phase]) => ({
