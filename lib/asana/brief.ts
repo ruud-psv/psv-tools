@@ -366,6 +366,11 @@ function escapeHtml(tekst: string): string {
 const ADRES = String.raw`(?:https?:\/\/|www\.)\S+`;
 /** "Button: LABEL: url", "Knop: LABEL: url" of "LABEL: url" (zoals "Bestel tickets!: www.psv.nl/…"). */
 const KNOP = new RegExp(String.raw`^\s*(?:(?:button|knop|cta)\s*:\s*)?([^:]{1,50}?)\s*:\s*(${ADRES})\s*$`, "i");
+/**
+ * "Button: LABEL https://…": de link met een spatie direct achter het label, zonder dubbele punt.
+ * Moet vóór `KNOP_MET_PLEK`, anders wordt "https" deel van het label en "//…" de plek.
+ */
+const KNOP_LINK_ERACHTER = new RegExp(String.raw`^\s*(?:button|knop|cta)\s*:\s*([^:]{1,50}?)\s*[→»>]?\s+(${ADRES})\s*$`, "i");
 /** "<SCOOR TICKETS: > url": een dubbele punt tussen de haken of een link erachter; "<KORTINGSCODE>" is geen knop. */
 const KNOP_HAKEN = /^\s*<\s*([^<>:]{1,50}?)\s*(:)?\s*>\s*:?\s*(\S+)?\s*$/;
 /** "[SHOP NU]", met of zonder link erachter. */
@@ -462,6 +467,7 @@ interface Knop {
  *
  * - een link met eigen tekst, alleen op de regel (in de opgemaakte brief);
  * - "Button: LABEL: url", "Knop: LABEL: url" of "LABEL: url";
+ * - "Button: LABEL url", zonder dubbele punt voor de link;
  * - "Button: LABEL: (link enquete)", met een plek voor de link;
  * - "<LABEL: > url";
  * - "[LABEL]", met of zonder link erachter;
@@ -487,6 +493,9 @@ function knopIn(regels: string[], i: number): Knop | null {
   const plat = zonderOpmaak(regel).trim();
   const metAdres = plat.match(KNOP);
   if (metAdres) return { label: metAdres[1], url: schoonAdres(metAdres[2]), regels: 1 };
+
+  const linkErachter = plat.match(KNOP_LINK_ERACHTER);
+  if (linkErachter) return { label: linkErachter[1], url: schoonAdres(linkErachter[2]), regels: 1 };
 
   const metPlek = plat.match(KNOP_MET_PLEK);
   if (metPlek) {
@@ -1086,10 +1095,12 @@ function bouwOpzet(
 
 /**
  * Nog in te vullen: "<datum>", "{NAAM}", "XX maart", "(naam)" of "[voornaam]" buiten de aanhef,
- * "(.... zin over de uitslag)" en "(link enquete)".
+ * "(.... zin over de uitslag)", "(link enquete)", en hoofdletters tussen haken: "(AANTAL)",
+ * "[BEDRAG]", "(TBD)". Afkortingen als "(PSV)", "(SCC)" en "(KNVB)" niet: drie letters tellen
+ * alleen als TBD, TBA of NNB, en bekende afkortingen van vier letters staan in de uitzondering.
  */
 const PLACEHOLDER =
-  /<\s*[A-Za-z][A-Za-z _-]{2,40}\s*>|\{(?!VOORNAAM\})[A-Z][A-Z _-]{2,40}\}|\bX{2,}\b|[([]\s*(?:[Vv]oor)?[Nn]aam\s*[)\]]|[([]\s*(?:\.{2,}|…)[^)\]]{0,80}[)\]]|[([]\s*[Ll]ink\b[^)\]]{0,40}[)\]]/g;
+  /<\s*[A-Za-z][A-Za-z _-]{2,40}\s*>|\{(?!VOORNAAM\})[A-Z][A-Z _-]{2,40}\}|\bX{2,}\b|[([]\s*(?:[Vv]oor)?[Nn]aam\s*[)\]]|[([]\s*(?:\.{2,}|…)[^)\]]{0,80}[)\]]|[([]\s*[Ll]ink\b[^)\]]{0,40}[)\]]|[([]\s*(?!(?:KNVB|UEFA|FIFA|ESPN)\s*[)\]])(?:[A-Z]{4,}(?:[ _-][A-Z]{2,}){0,3}|TBD|TBA|NNB)\s*[)\]]/g;
 const ONDERWERP_MOBIEL = 50;
 /** De voornaam als plek in de tekst: "<voornaam>", "(naam)", "[voornaam]". */
 const VOORNAAM_PLEK = /^[<([{]\s*(?:voor)?naam\s*[>)\]}]$/i;

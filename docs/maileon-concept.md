@@ -556,7 +556,7 @@ Testen: dupliceer zo'n taak, zet de kopie in **Nieuwe aanvraag** en klik
 "nog niet klaar" en het bijwerken van een concept te testen.
 
 **Punten** ("nodig" en "let op") komen in de pagina en in de reactie in
-Asana: ontbrekende velden, placeholders zoals `<KORTINGSCODE>`, een
+Asana: ontbrekende velden, placeholders zoals `<KORTINGSCODE>` of `(AANTAL)`, een
 doelgroep op SharePoint, een lang onderwerp, "Ja / Nee" bij Dynamic content,
 onbekende dynamische velden, en wat de Mail Builder zelf zou weigeren.
 

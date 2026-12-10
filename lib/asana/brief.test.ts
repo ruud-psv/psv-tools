@@ -366,6 +366,9 @@ test("copyNaarBlokken: alle notaties voor een knop", () => {
   assert.deepEqual(knop("Scoor tickets Atlético Madrid ! https://psv.nl/a"), { label: "SCOOR TICKETS ATLÉTICO MADRID!", url: "https://psv.nl/a", zonder: [] });
   assert.deepEqual(knop("Naar de shop → psv.nl/shop"), { label: "NAAR DE SHOP", url: "https://psv.nl/shop", zonder: [] });
   assert.deepEqual(knop("SHOP NU https://psv.nl/a"), { label: "SHOP NU", url: "https://psv.nl/a", zonder: [] });
+  // Na "Button:" met de link direct achter het label: "https" hoort niet bij het label.
+  assert.deepEqual(knop("BUTTON: Scoor tickets met korting https://psv.nl/a"), { label: "SCOOR TICKETS MET KORTING", url: "https://psv.nl/a", zonder: [] });
+  assert.deepEqual(knop("Knop: Shop nu! → www.psvfanstore.nl/sale"), { label: "SHOP NU!", url: "www.psvfanstore.nl/sale", zonder: [] });
   // "Bestel hier je tickets!:" zonder link: de link achter "Link / URL CTA".
   assert.deepEqual(knop("Bestel hier je tickets!: ", "https://psv.nl/tickets"), { label: "BESTEL HIER JE TICKETS!", url: "https://psv.nl/tickets", zonder: [] });
   assert.deepEqual(knop("BUTTON: Scoor tickets!:", "https://psv.nl/tickets"), { label: "SCOOR TICKETS!", url: "https://psv.nl/tickets", zonder: [] });
@@ -494,6 +497,30 @@ test("briefNaarMail (testrun): een plek voor een zin of een link is nog in te vu
   const metCta = briefNaarMail(zienWeJeMorgen(copy, "https://psv.nl/enquete"), { test: true, vandaag: "2026-12-08" });
   assert.equal(metCta.opzet!.blocks.find((b) => b.heeftCta)!.ctaUrl, "https://psv.nl/enquete");
   assert.match(metCta.punten.map((p) => p.tekst).join("\n"), /Knop "LAAT JE MENING HOREN!" had als link "\(link enquete\)"/);
+});
+
+test("briefNaarMail (testrun): PEC Zwolle, (AANTAL) is nog in te vullen en de knop heeft de link achter het label", () => {
+  const cta = "https://ticketshop.psv.nl/nl-NL/categories/PSV-1";
+  const u = briefNaarMail(
+    zienWeJeMorgen(
+      "Als trouwe seizoenkaarthouder (SCC) hebben we een speciale actie voor je: scoor (AANTAL) extra tickets met 50% korting!\n\n" +
+        `BUTTON: <em>Scoor tickets met korting <a href="${cta}">${cta}</a></em>\n\n` +
+        "Tot ziens bij PSV - PEC Zwolle!"
+    ),
+    { test: true, vandaag: "2026-12-08" }
+  );
+  assert.ok(nodig(u).includes("Nog in te vullen: (AANTAL)."));
+  const knop = u.opzet!.blocks.find((b) => b.heeftCta)!;
+  assert.equal(knop.ctaLabel, "SCOOR TICKETS MET KORTING");
+  assert.equal(knop.ctaUrl, cta);
+  assert.doesNotMatch(u.punten.map((p) => p.tekst).join("\n"), /HTTPS|had als link/);
+});
+
+test("briefNaarMail (testrun): hoofdletters tussen haken zijn nog in te vullen, afkortingen niet", () => {
+  const punten = (copy: string) => nodig(briefNaarMail(zienWeJeMorgen(copy), { test: true, vandaag: "2026-12-08" })).join("\n");
+  assert.match(punten("Je betaalt [BEDRAG] per ticket, de aftrap is om (TIJD AFTRAP) uur."), /Nog in te vullen: \[BEDRAG\], \(TIJD AFTRAP\)\./);
+  assert.match(punten("De datum is nog (TBD)."), /Nog in te vullen: \(TBD\)\./);
+  assert.doesNotMatch(punten("Seizoenkaarthouders (SCC) van PSV (PSV) spelen in de beker (KNVB) en Europa (UEFA)."), /Nog in te vullen/);
 });
 
 test("briefNaarMail (testrun): een andere plek in de aanhef is nog in te vullen en blijft zichtbaar", () => {
