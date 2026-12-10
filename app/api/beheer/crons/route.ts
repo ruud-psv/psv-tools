@@ -119,6 +119,12 @@ async function jobs() {
               hint: "Retouren, doorverkochte kaarten van verkopers en verwijderde regels: niet meer meegeteld.",
             },
             {
+              label: "Dubbele regels samengevoegd",
+              value: sales.check.merged ?? 0,
+              ok: true,
+              hint: "Verkoopregels van een ticket dat al telde (zelfde product_item_id). Die telden vroeger dubbel; nu één keer.",
+            },
+            {
               label: "Register niet opgeslagen",
               value: sales.check.registryMismatch ?? 0,
               ok: (sales.check.registryMismatch ?? 0) === 0,

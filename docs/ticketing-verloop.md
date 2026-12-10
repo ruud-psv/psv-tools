@@ -125,9 +125,29 @@ niet meer: die vallen uit het register en tellen op zoals eerst.
 - Alleen data die met het register begonnen is, gebruikt het (`tracksTickets`): halverwege
   beginnen zou de tickets van daarvoor niet kennen. Data van daarvoor telt op zoals eerst, tot
   een nieuwe doorloop (`?restart=1`, of "Opnieuw beginnen" in Beheer > Crons).
-- Controles in `check`: `replaced` (gewijzigde tickets vervangen), `removed` (eraf) en
-  `registryMismatch` (het register paste niet bij de data; moet 0 zijn). `outOfOrder` zegt
-  met het register niets meer over dubbeltellingen.
+- Controles in `check`: `replaced` (gewijzigde tickets vervangen), `removed` (eraf),
+  `merged` (regels van een ticket dat al telde, zie hieronder) en `registryMismatch` (het
+  register paste niet bij de data; moet 0 zijn). `outOfOrder` zegt met het register niets meer
+  over dubbeltellingen.
+
+### Eén ticket, meerdere regels (sinds 10 december 2026)
+
+Eén ticket kan meerdere verkoopregels hebben, elk met een eigen `sales_item_id`. De definitie
+van een verkocht ticket telt daarom `COUNT(DISTINCT product_item_id)` (zie
+[ringside-api.md](ringside-api.md)). Het register keek eerst alleen naar `sales_item_id` en telde
+zo'n ticket bij komende wedstrijden meer dan eens. Dat bleek bij de recette: ruim 10.000 tickets
+in de vrije verkoop van één wedstrijd, waar het er een paar duizend horen te zijn.
+
+Nu is de sleutel het ticket (`itemKey()`: `product_item_id`, of de regel als die ontbreekt). Per
+ticket telt de laatst binnengekomen verkochte regel; die staat in de bijdrage (`row`). Vervalt
+een andere regel van hetzelfde ticket, dan blijft het staan; vervalt de regel die telt, dan gaat
+het eraf. Data die nog per regel telde (zonder `ticketKeys: "item"`) bouwt de cron vanzelf
+opnieuw op; de pagina's houden tot die doorloop klaar is de vorige cijfers.
+
+Bij thuiswedstrijden van PSV 1 houdt de cron ook bij waaruit de vrije verkoop bestaat, per
+`price_type_group / price_type` (`freeBreakdown`). Die staat op de wedstrijdpagina onder de
+recette ("Waaruit bestaat de vrije verkoop?"), zodat Ticketing kan zien of er iets in zit dat
+geen vrije verkoop is.
 
 ## Opbrengst (voor de recette)
 

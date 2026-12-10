@@ -62,6 +62,7 @@ interface MatchResponse {
   sales: { perOffset: Record<string, number>; total: number; season: string } | null;
   resale?: { sold: number | null; offered: number; soldShare: number | null };
   recette: Recette | null;
+  freeBreakdown?: Record<string, number> | null;
   supply: SupplyPoint[];
   pace: SalesPace | null;
   comparison: Comparison;
@@ -680,6 +681,7 @@ export function TicketingStadionMatch(props: { eventId: string } | { shareToken:
               recette={data.recette ?? null}
               played={played}
               hasSeats={hasSeats}
+              freeBreakdown={data.freeBreakdown ?? null}
               editable
               onSaved={() => setReload((value) => value + 1)}
             />

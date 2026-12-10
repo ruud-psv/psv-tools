@@ -44,6 +44,7 @@ import {
   type TicketRegistry,
 } from "./sales-series";
 import {
+  TICKET_KEYS,
   emptySalesData,
   readRegistry,
   readSalesData,
@@ -95,8 +96,9 @@ export function applyProducts(events: Record<string, StoredEvent>, rows: readonl
           ? { listPrices: existing.listPrices }
           : {}
         : isPsvHomeMatch(name)
-          ? { listPrices: {} }
+          ? { listPrices: {}, freeBreakdown: {} }
           : {}),
+      ...(existing?.freeBreakdown ? { freeBreakdown: existing.freeBreakdown } : {}),
     };
   }
 }
@@ -115,7 +117,7 @@ function withoutCounts(events: Record<string, StoredEvent>): Record<string, Stor
       other: {},
       standCents: {},
       otherCents: {},
-      ...(isPsvHomeMatch(event.name) ? { listPrices: {} } : {}),
+      ...(isPsvHomeMatch(event.name) ? { listPrices: {}, freeBreakdown: {} } : {}),
     };
   return cleared;
 }
@@ -125,7 +127,7 @@ function beginBackfill(state: IngestState): void {
   state.mode = "backfill";
   state.rowsRead = 0;
   state.salesDateSeen = { earliest: null, latest: null };
-  state.check = { lastSalesItemId: null, outOfOrder: 0, unknownProduct: 0, replaced: 0, removed: 0, registryMismatch: 0 };
+  state.check = { lastSalesItemId: null, outOfOrder: 0, unknownProduct: 0, replaced: 0, removed: 0, merged: 0, registryMismatch: 0 };
   state.resaleProbe = structuredClone(EMPTY_RESALE_PROBE);
 }
 
@@ -186,10 +188,19 @@ export async function runSalesIngest(
 
   let kind: SalesDataKind = state.mode === "live" ? "live" : "work";
   let data: SalesData | null = null;
-  if (options.restart) {
+  let restart = Boolean(options.restart);
+  if (restart) {
     kind = "work";
   } else {
     data = await deps.readSalesData(kind);
+    // Data die nog per verkoopregel telt (van vóór `itemKey()`): één ticket met
+    // meerdere regels telde daarin dubbel. Opnieuw beginnen; de pagina's houden
+    // tot die doorloop klaar is de vorige cijfers.
+    if (data?.tracksTickets && data.ticketKeys !== TICKET_KEYS) {
+      kind = "work";
+      data = null;
+      restart = true;
+    }
     // `live` hoort er te zijn maar is weg: opnieuw opbouwen.
     if (!data && kind === "live") {
       kind = "work";
@@ -208,7 +219,7 @@ export async function runSalesIngest(
   // Het register per ticket, alleen bij data die ermee begonnen is.
   let registry: TicketRegistry = {};
   if (current.tracksTickets) {
-    const stored = options.restart ? null : await deps.readRegistry(kind);
+    const stored = restart ? null : await deps.readRegistry(kind);
     if (stored) registry = stored.events;
     // Niet bij de data (het register kon de vorige keer niet opgeslagen worden):
     // doorgaan met wat er is, en het melden.
@@ -249,6 +260,7 @@ export async function runSalesIngest(
           state.check.unknownProduct += page.unknownProduct;
           state.check.replaced = (state.check.replaced ?? 0) + page.replaced;
           state.check.removed = (state.check.removed ?? 0) + page.removed;
+          state.check.merged = (state.check.merged ?? 0) + page.merged;
           const seen = state.salesDateSeen;
           if (page.earliest && (!seen.earliest || page.earliest < seen.earliest)) seen.earliest = page.earliest;
           if (page.latest && (!seen.latest || page.latest > seen.latest)) seen.latest = page.latest;
@@ -280,6 +292,7 @@ export async function runSalesIngest(
       salesCursor: null,
       events: withoutCounts(current.events),
       tracksTickets: true,
+      ticketKeys: TICKET_KEYS,
     });
     await deps.writeRegistry("work", { salesCursor: null, events: {} });
     return result;

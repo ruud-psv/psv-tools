@@ -161,6 +161,38 @@ function Settings({ eventId, recette, onSaved }: { eventId: string; recette: Rec
   );
 }
 
+/** Waaruit de vrije verkoop bestaat: per prijssoort hoeveel tickets, grootste eerst. */
+function FreeBreakdown({ breakdown }: { breakdown: Record<string, number> | null }) {
+  if (!breakdown) return null;
+  const rows = Object.entries(breakdown)
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "nl"));
+  if (rows.length === 0) return null;
+  const total = rows.reduce((sum, [, count]) => sum + count, 0);
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-xs font-heading uppercase tracking-wide text-muted-foreground">
+        Waaruit bestaat de vrije verkoop?
+      </summary>
+      <table className="mt-2 w-full text-sm">
+        <tbody>
+          {rows.map(([group, count]) => (
+            <tr key={group} className="border-b border-border last:border-0">
+              <td className="py-1 pr-4">{group}</td>
+              <td className="py-1 pr-4 text-right tabular-nums">{number.format(count)}</td>
+              <td className="py-1 text-right tabular-nums text-muted-foreground">{pct(count / total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Per prijssoort in Ringside (prijsgroep / prijssoort). Alles wat geen seizoenkaart, vrijkaart of resale is, telt
+        als vrije verkoop. Staat hier iets tussen dat daar niet bij hoort, laat het weten.
+      </p>
+    </details>
+  );
+}
+
 /**
  * Recette en wat die betekent voor de vrije verkoop en de resale. Zie
  * `computeRecette()` voor de definities.
@@ -172,6 +204,7 @@ export function StadionRecette({
   onSaved,
   played = false,
   hasSeats = true,
+  freeBreakdown = null,
 }: {
   eventId: string;
   recette: Recette | null;
@@ -181,6 +214,8 @@ export function StadionRecette({
   played?: boolean;
   /** Is de stand per stoel bekend? Zonder is niet bekend hoeveel er nog vrij was. */
   hasSeats?: boolean;
+  /** Waaruit de vrije verkoop bestaat, per prijssoort. */
+  freeBreakdown?: Record<string, number> | null;
 }) {
   if (!recette) {
     return (
@@ -237,6 +272,7 @@ export function StadionRecette({
               </>
             )}
           </div>
+          <FreeBreakdown breakdown={freeBreakdown} />
         </section>
 
         <section className="space-y-3 border-t border-border pt-4">

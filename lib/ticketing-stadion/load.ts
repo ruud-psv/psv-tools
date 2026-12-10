@@ -163,6 +163,8 @@ export async function loadStadionMatch(eventId: string) {
      * alleen van eigenaar en maakt het stadion niet voller.
      */
     resale: resaleSummary(own ? totalOf(own.series.resale) : null, match.total.resale),
+    /** Waaruit de vrije verkoop bestaat, per prijssoort; zie `StoredEvent.freeBreakdown`. */
+    freeBreakdown: own?.freeBreakdown ?? null,
     /** `null` zolang de verkoop per dag nog geen bedragen heeft. */
     recette: computeRecette(own, match.areas, settingsFor(recetteSettings, eventId)),
     supply: supplySeries(supplyDays, match.eventDate),
