@@ -2,7 +2,7 @@
 
 PSV Tools stuurt meldingen naar Microsoft Teams. De eerste bron is Maileon: zodra een
 mailing is ingepland, komt er een kaart in het kanaal met het verzendmoment, het onderwerp,
-de doelgroep en (als PSV Tools het concept zette) een link naar het voorbeeld. Wordt de
+de doelgroep en een knop naar het voorbeeld. Wordt de
 mailing verzet, dan volgt "Mailing verplaatst".
 
 Beheer: `/dashboard/beheer?tab=meldingen` (alleen admins).
@@ -63,7 +63,6 @@ PSV Tools heeft geen database; de "tabellen" zijn JSON-bestanden:
 | `notify/retry/<hash>.json` | Merkteken zolang een melding nog een poging krijgt |
 | `notify/sources/maileon.json` | Wat de Maileon-bron onthoudt (onderwerp en doelgroep per mailing) |
 | `notify/sources/seeded-<bron>.json` | Welke routes hun eerste run bij die bron al hadden |
-| `maileon-concepten/per-mailing/psv-<id>.json` | Welk voorbeeld (`/share/mail/<id>`) bij een mailing hoort |
 
 ## Env vars
 
@@ -134,8 +133,13 @@ curl -X POST "https://tools.psv.nl/api/notify?dryRun=1" \
   antwoord van `/schedule` en `/targetgroupid`, en of `scheduleTime` Nederlandse tijd is. Kijk
   bij de eerste ingeplande mailing in Beheer > Meldingen of hij in het log staat, en anders in
   `?dryRun=1` onder `diagnostics` (met een `verkenning` per account).
-- De voorbeeldlink bestaat alleen voor concepten die PSV Tools zelf in Maileon zette (Mail
-  Builder, Maileon-concept, de Asana-automaat), vanaf deze versie, en werkt 60 dagen.
+- De knop "Bekijk voorbeeld" gaat naar `/share/maileon/<token>`. Maileon heeft geen openbare
+  link voor een mailing die nog niet uit is, dus PSV Tools haalt het voorbeeld bij elk bezoek
+  live op (`POST /mailings/{id}/preview`, met een algemeen contact, dus zonder
+  persoonsgegevens) en onthoudt het 2 minuten. Het token zegt welk account en welke mailing,
+  is ondertekend met `SESSION_SECRET` en werkt 60 dagen. Wie de link heeft, ziet de mail
+  zonder in te loggen, net als bij `/share/mail`. Wijzig je de mailing, dan toont dezelfde
+  link de nieuwe versie.
 
 ## Het bot-transport (nog niet gebouwd)
 

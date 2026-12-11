@@ -1,5 +1,5 @@
 import { BewarenFout, voorbeeldUitExport, zetConcept, type ConceptUitkomst, type MaileonConceptApi, type SchoneInvoer } from "./concept";
-import { CONCEPT_ACCOUNT, conceptSleutel, getConcept, nieuwVoorbeeldId, saveConcept, saveMailingVoorbeeld, saveVoorbeeld } from "./concept-opslag";
+import { conceptSleutel, getConcept, nieuwVoorbeeldId, saveConcept, saveVoorbeeld } from "./concept-opslag";
 
 /**
  * Concept in Maileon zetten, het voorbeeld ophalen en bewaren, en het concept
@@ -68,12 +68,5 @@ export async function zetConceptMetVoorbeeld(
     console.error("[maileon/concept] bewaren mislukt:", err instanceof Error ? err.message : err);
     throw new BewarenFout(uitkomst.mailingId);
   }
-  // Voor de voorbeeldlink in de melding in Teams. Lukt dit niet, dan mist alleen die link.
-  try {
-    await saveMailingVoorbeeld({ account: CONCEPT_ACCOUNT, mailingId: uitkomst.mailingId, voorbeeldId });
-  } catch (err) {
-    console.warn("[maileon/concept] index per mailing niet bewaard:", err instanceof Error ? err.message : err);
-  }
-
   return { ...uitkomst, naam: invoer.naam, voorbeeldPad: voorbeeldPad(voorbeeldId), voorbeeldBron, bijgewerkt: nu };
 }

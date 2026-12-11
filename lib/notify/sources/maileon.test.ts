@@ -31,8 +31,7 @@ function maak(lijst: string[], opties: { gevraagd?: string[]; state?: { v: Maile
       { id: "psv", naam: "PSV", get: nepMaileon(lijst, opties.gevraagd) },
       ...(opties.fout ? [{ id: "business" as const, naam: "PSV Business", get: (async () => Promise.reject(new Error("401"))) as MaileonGet }] : []),
     ],
-    voorbeeldIdVoor: async (_a, id) => (id === 1 ? "a".repeat(32) : null),
-    basisUrl: "https://tools.psv.nl",
+    voorbeeldUrl: (a, id) => (id === 1 ? `https://tools.psv.nl/share/maileon/${a}-${id}` : null),
     leesState: async () => state.v,
     bewaarState: async (s) => void (state.v = s),
     now: () => new Date("2026-12-08T09:00:00Z"),
@@ -62,7 +61,7 @@ test("maileon: alleen ingeplande reguliere mailings in de toekomst, met feiten e
     { label: "Account", value: "PSV" },
     { label: "Mailing-ID", value: "1" },
   ]);
-  assert.deepEqual(m.actions, [{ label: "Bekijk voorbeeld", url: `https://tools.psv.nl/share/mail/${"a".repeat(32)}` }]);
+  assert.deepEqual(m.actions, [{ label: "Bekijk voorbeeld", url: "https://tools.psv.nl/share/maileon/psv-1" }]);
   assert.deepEqual(meldingen[1].actions, []);
 
   const diagnose = bron.diagnostics?.() as { mailings: { id: number; status: string; ingepland: boolean }[] }[];
@@ -132,8 +131,7 @@ test("maileon: ook op status, met het moment uit de planning", async () => {
         }),
       },
     ],
-    voorbeeldIdVoor: async () => null,
-    basisUrl: "https://tools.psv.nl",
+    voorbeeldUrl: () => null,
     leesState: async () => null,
     bewaarState: async () => undefined,
     now: () => new Date("2026-12-08T09:00:00Z"),

@@ -49,9 +49,8 @@ export interface MaileonBronState {
 
 export interface MaileonBronDeps {
   accounts: MaileonAccountBron[];
-  /** Het voorbeeld in PSV Tools, als dat er is. */
-  voorbeeldIdVoor: (account: MaileonAccountId, mailingId: number) => Promise<string | null>;
-  basisUrl: string;
+  /** De link naar het voorbeeld van een mailing, of null als die er niet kan zijn. */
+  voorbeeldUrl: (account: MaileonAccountId, mailingId: number) => string | null;
   leesState: () => Promise<MaileonBronState | null>;
   bewaarState: (state: MaileonBronState) => Promise<void>;
   now?: () => Date;
@@ -284,7 +283,7 @@ export function maileonSource(deps: MaileonBronDeps): NotificationSource {
           const d: Details = eerder?.version === version ? eerder : { version, ...(await haalDetails(account.get, m.id)) };
           details[sleutel] = d;
 
-          const voorbeeldId = await deps.voorbeeldIdVoor(account.id, m.id).catch(() => null);
+          const voorbeeld = deps.voorbeeldUrl(account.id, m.id);
           const verplaatstVan = eerder && eerder.version !== version ? new Date(eerder.version) : null;
 
           uit.push({
@@ -308,7 +307,7 @@ export function maileonSource(deps: MaileonBronDeps): NotificationSource {
               { label: "Account", value: account.naam },
               { label: "Mailing-ID", value: String(m.id) },
             ],
-            actions: voorbeeldId ? [{ label: "Bekijk voorbeeld", url: `${deps.basisUrl}/share/mail/${voorbeeldId}` }] : [],
+            actions: voorbeeld ? [{ label: "Bekijk voorbeeld", url: voorbeeld }] : [],
           });
         }
         return uit;

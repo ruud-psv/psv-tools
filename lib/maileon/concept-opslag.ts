@@ -13,16 +13,10 @@ import { mailId } from "@/lib/mail-builder/mails";
  * - `maileon-voorbeelden/<id>.json`: de HTML achter de deellink
  *   `/share/mail/<id>`. Het ID is willekeurig (128 bits) en blijft hetzelfde
  *   bij elke nieuwe versie, zodat een link in Asana blijft werken.
- * - `maileon-concepten/per-mailing/<account>-<mailingId>.json`: welk voorbeeld
- *   bij een mailing hoort, zodat een melding in Teams de voorbeeldlink kan
- *   tonen. Concepten staan in het PSV-account.
  */
 
 const CONCEPTEN = "maileon-concepten/";
 const VOORBEELDEN = "maileon-voorbeelden/";
-const PER_MAILING = "maileon-concepten/per-mailing/";
-/** Concepten zet PSV Tools met `MAILEON_API_KEY`, het PSV-account. */
-export const CONCEPT_ACCOUNT = "psv";
 const ID_RE = /^[a-f0-9]{32}$/;
 
 /** Zo lang na de laatste versie werkt een voorbeeldlink. */
@@ -114,21 +108,4 @@ export async function getVoorbeeld(id: string): Promise<VoorbeeldRecord | null> 
 
 export async function saveVoorbeeld(record: VoorbeeldRecord): Promise<void> {
   await schrijfJson(`${VOORBEELDEN}${record.id}.json`, record);
-}
-
-export interface MailingVoorbeeld {
-  account: string;
-  mailingId: number;
-  voorbeeldId: string;
-}
-
-export async function saveMailingVoorbeeld(record: MailingVoorbeeld): Promise<void> {
-  await schrijfJson(`${PER_MAILING}${record.account}-${record.mailingId}.json`, record);
-}
-
-/** Het ID van het voorbeeld bij een mailing, of null als PSV Tools er geen heeft. */
-export async function voorbeeldIdVoorMailing(account: string, mailingId: number): Promise<string | null> {
-  if (!/^[a-z]+$/.test(account) || !Number.isInteger(mailingId)) return null;
-  const record = await leesJson<MailingVoorbeeld>(`${PER_MAILING}${account}-${mailingId}.json`);
-  return record && record.mailingId === mailingId && isVoorbeeldId(record.voorbeeldId) ? record.voorbeeldId : null;
 }
