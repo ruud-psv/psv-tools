@@ -8,7 +8,7 @@ import { registreer, type Melding } from "./vastleggen";
 
 /**
  * Meten vanuit een API-route: `trackServer(req, "rapport_opgeslagen")`.
- * Gebruik dit voor kernacties die toch al via de server lopen (genereren,
+ * Gebruik dit voor acties die toch al via de server lopen (genereren,
  * opslaan, exporteren, delen): dat is betrouwbaarder dan de browser.
  *
  * - **De collega** komt uit het sessiecookie van het request.

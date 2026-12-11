@@ -1,21 +1,23 @@
 # Gebruik meten
 
-PSV Tools telt hoe de tools worden gebruikt: paginaweergaven, unieke collega's en per tool de
-handelingen die laten zien dat de tool zijn werk deed (kernacties). De cijfers staan voor
-admins in **Beheer > Gebruik** (`/dashboard/beheer?tab=gebruik`).
+PSV Tools telt hoe de tools worden gebruikt: paginaweergaven, unieke collega's en per tool wat
+er gebeurt (acties: copy gegenereerd, export gedownload, vraag beantwoord, …). Het doel is zien
+waar we op moeten doorontwikkelen en wat meer aandacht nodig heeft. De cijfers staan **alleen
+voor admins** in **Beheer > Gebruik** (`/dashboard/beheer?tab=gebruik`); er is geen melding in
+Wat is er nieuw.
 
 Het is zelf gebouwd, zonder externe dienst, en alles staat in Vercel Blob. Waarom zo, en welke
 alternatieven er waren: `docs/gebruik-plan.md`.
 
 > **Meten staat standaard uit.** Er wordt niets vastgelegd voordat een admin het aanzet in
-> Beheer > Gebruik. Zet het pas aan na de privacy-check (zie [Privacy](#privacy)).
+> Beheer > Gebruik.
 
 ## Wat er wordt gemeten
 
 | Wat | Waar | Hoe |
 |---|---|---|
 | Paginaweergaven | Alle pagina's onder `/dashboard` | `components/gebruik-tracker.tsx` in `app/dashboard/layout.tsx`, bij elke wisseling van pagina. Automatisch, ook voor nieuwe tools. |
-| Kernacties | Per tool, zie `KERNACTIES` in `lib/gebruik/events.ts` | `track()` in de browser of `trackServer()` in een API-route |
+| Acties | Per tool, zie `EVENTS_PER_TOOL` in `lib/gebruik/events.ts` | `track()` in de browser of `trackServer()` in een API-route |
 | Geen toegang | Een tool openen zonder toegang | `middleware.ts`, event `toegang_geweigerd` |
 | Deellinks | `/share/...` bekeken | `middleware.ts`, event `deellink_bekeken`, zonder gebruiker |
 | Foutmeldingen | Een pagina in het dashboard crasht | `app/dashboard/error.tsx`, event `fout_getoond` |
@@ -30,13 +32,14 @@ teksten, zoektermen of andere vrije tekst.
 
 ## Een nieuwe tool meten
 
-Paginaweergaven gaan vanzelf. Voor de kernacties:
+Paginaweergaven gaan vanzelf. Voor de acties:
 
-1. **Meetplan.** Zet de tool in `KERNACTIES` in `lib/gebruik/events.ts` met één tot drie
-   events die betekenen dat de tool zijn werk heeft gedaan. Gebruik een bestaand event als dat
-   past (`export_gedownload`, `link_gekopieerd`, `vraag_beantwoord`, …); de tool hoort niet
-   in de naam, want die komt uit het pad. Is er niets passends, voeg dan een event toe aan
-   `EVENTS` met een omschrijving.
+1. **Meetplan.** Zet de tool in `EVENTS_PER_TOOL` in `lib/gebruik/events.ts` met de events die
+   hij verstuurt: wat iemand in de tool maakt, genereert, downloadt, kopieert of deelt. Gebruik
+   een bestaand event als dat past (`export_gedownload`, `link_gekopieerd`,
+   `vraag_beantwoord`, …); de tool hoort niet in de naam, want die komt uit het pad. Is er
+   niets passends, voeg dan een event toe aan `EVENTS` met een `label` in gewone taal (dat ziet
+   Beheer, zoals "copy gegenereerd") en een omschrijving.
 2. **Versturen.** Liefst op de server, op het moment dat het gelukt is:
 
    ```ts
@@ -61,20 +64,24 @@ Paginaweergaven gaan vanzelf. Voor de kernacties:
 
    `track()` haalt de tool uit de huidige pagina.
 3. **Eigenschappen** alleen met vaste waarden uit de lijst in `EVENTS`, bijvoorbeeld
-   `track("copy_gegenereerd", { soort: "mail_nl" })`. Een waarde die niet in de lijst staat,
-   laat de ontvanger weg.
+   `track("copy_gegenereerd", { soort: "mail_nl" })`, met `namen` voor Beheer
+   ("PSV-mailing"). Een waarde die niet in de lijst staat, laat de ontvanger weg.
+
+Beheer telt elk event dat een tool verstuurt als actie, ook als het (nog) niet in
+`EVENTS_PER_TOOL` staat. Alleen paginaweergaven en de signalen (geen toegang, foutmeldingen,
+deellinks, Wat is er nieuw) tellen niet als actie.
 
 `lib/gebruik/events.test.ts` faalt als:
 
-- een tool uit `lib/tools.ts` geen kernacties heeft;
+- een tool uit `lib/tools.ts` geen events heeft;
 - het meetplan een tool of event noemt dat niet bestaat;
 - een event uit het meetplan nergens in de code wordt verstuurd (de test zoekt de naam als
   tekst in bestanden die `@/lib/gebruik/client` of `@/lib/gebruik/server` importeren);
-- een eventnaam niet de afspraak volgt, of een eigenschap geen vaste waarden heeft.
+- een event geen label heeft, een eventnaam niet de afspraak volgt, of een eigenschap geen
+  vaste waarden heeft.
 
-De test ziet niet of een kernactie vanuit de **juiste** tool wordt verstuurd. Dat zie je in
-Beheer: een tool met kernacties die in de periode nooit zijn gemeten, krijgt daar een
-waarschuwing.
+De test ziet niet of een event vanuit de **juiste** tool wordt verstuurd. Dat zie je in Beheer:
+bij een opengeklapte tool staat welke van zijn events in de periode niet zijn gebeurd.
 
 ### Eventnamen
 
@@ -101,7 +108,7 @@ Beheer > Gebruik ──► /api/beheer/gebruik?periode=30 ── leest dag/ en g
 
 | Bestand | Wat |
 |---|---|
-| `lib/gebruik/events.ts` | Het meetplan: events, eigenschappen, kernacties per tool |
+| `lib/gebruik/events.ts` | Het meetplan: events met labels, eigenschappen, events per tool |
 | `lib/gebruik/client.ts` | `track()`: buffer, versturen per 10 seconden en bij wegklikken |
 | `lib/gebruik/server.ts` | `trackServer()` voor API-routes, `legVast()` voor de middleware |
 | `lib/gebruik/vastleggen.ts` | Controleert de events en schrijft ze weg |
@@ -156,15 +163,16 @@ De cron staat ook in Beheer > Crons ("Gebruik optellen").
 - **Nog geen cijfers**: zolang er nog niets is opgeteld, staat er alleen uitleg in plaats van
   lege grafieken.
 - **Periode**: 7, 30 of 90 dagen, steeds vergeleken met de periode ervoor.
-- **KPI's**: actieve collega's, gemiddeld per dag, paginaweergaven, kernacties, nieuwe
+- **KPI's**: actieve collega's, gemiddeld per dag, paginaweergaven, acties, nieuwe
   collega's.
 - **Grafieken**: actieve collega's en weergaven per dag, en de verdeling over de uren.
-- **Tabel per tool** (sorteerbaar, met CSV-export): weergaven met het verschil met de vorige
-  periode, collega's, kernacties, nieuwe collega's en laatst gebruikt. Openklappen toont nieuw
-  en terugkerend, de events met hun eigenschappen en de meest bekeken pagina's. Overzicht,
-  Beheer en deellinks staan er alleen in met het vinkje eronder. Tools zonder gebruik in 90
-  dagen krijgen een label zodra er 90 dagen is gemeten; een waarschuwing betekent dat een
-  kernactie van de tool in de periode nooit is gemeten.
+- **Tabel per tool** (sorteerbaar, met CSV-export): weergaven en acties met het verschil met
+  de vorige periode, collega's, nieuwe collega's en laatst gebruikt. Onder de naam van de tool
+  staat wat er het meest gebeurde ("361× copy gegenereerd · 51× vervolgvraag gesteld").
+  Openklappen toont alle acties met hun aantal, het aantal collega's en de uitsplitsing (zoals
+  het soort copy), wat er niet gebeurde, de meest bekeken pagina's, en nieuw en terugkerend.
+  Overzicht, Beheer en deellinks staan er alleen in met het vinkje eronder. Tools zonder
+  gebruik in 90 dagen krijgen een label zodra er 90 dagen is gemeten.
 - **Signalen**: geweigerde toegang per tool, foutmeldingen, bekeken deellinks en klikken op
   meldingen in Wat is er nieuw.
 - **Komen collega's terug?**: van wie PSV Tools in de laatste 180 dagen voor het eerst
@@ -185,16 +193,15 @@ Het tabblad leest hooguit 180 dagen aan dagbestanden.
 - **Bewaartermijn**: ruwe events en uren 30 dagen, dagtotalen 25 maanden.
 - Er komen geen nieuwe cookies bij; meten gebruikt het bestaande sessiecookie.
 
-### Vóór het aanzetten
+### Besluit (december 2026)
 
-Bespreek met de privacy officer of FG (zie hoofdstuk 4 van `docs/gebruik-plan.md`):
+We volgen het gebruik van het platform als geheel, om te bepalen waar we op doorontwikkelen en
+wat meer onder de aandacht moet. Zolang de cijfers niet persoonlijk worden, is een traject met
+de OR of de privacy officer niet nodig (besluit Ruud). Daarom:
 
-1. Instemming of melding bij de OR (art. 27 lid 1 sub l WOR: systemen die *geschikt* zijn
-   voor controle op gedrag of prestaties).
-2. Kleine aantallen afschermen? Bij één of twee gebruikers van een tool is te raden wie het
-   is. Dat is nog niet gebouwd.
-3. Een opt-out? Nog niet gebouwd.
-4. De uitleg voor collega's: in het privacyreglement en/of als tekst in PSV Tools.
+- De cijfers zijn alleen voor admins, in Beheer. Er is geen melding in Wat is er nieuw.
+- Er komt geen overzicht per persoon. Wil iemand dat later toch, dan moet die afweging
+  (OR-instemming, AVG; zie hoofdstuk 4 van `docs/gebruik-plan.md`) opnieuw worden gemaakt.
 
 ## Omgevingsvariabelen
 

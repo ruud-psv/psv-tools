@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { EVENTS, KERNACTIES, valideerEvent, type EventDef } from "./events";
+import { EVENTS, EVENTS_PER_TOOL, eventLabel, valideerEvent, waardeNaam, type EventDef } from "./events";
 import { ALLE_TOOLS } from "./pad";
 
 /**
  * Het meetplan moet kloppen met de code. Deze tests vallen om als er een tool
- * bij komt zonder kernacties, of als een event in het meetplan staat maar
- * nergens wordt verstuurd. Zie `docs/gebruik.md`, "Een nieuwe tool".
+ * bij komt zonder events, of als een event in het meetplan staat maar nergens
+ * wordt verstuurd. Zie `docs/gebruik.md`, "Een nieuwe tool".
  */
 
 const ROOT = new URL("../../", import.meta.url).pathname;
@@ -36,23 +36,23 @@ function wordtVerstuurd(naam: string): string[] {
   return METENDE_BESTANDEN.filter((b) => b.inhoud.includes(`"${naam}"`)).map((b) => b.pad);
 }
 
-test("elke tool uit lib/tools.ts heeft kernacties in het meetplan", () => {
+test("elke tool uit lib/tools.ts heeft events in het meetplan", () => {
   for (const tool of ALLE_TOOLS) {
-    const acties = KERNACTIES[tool.href] ?? [];
+    const events = EVENTS_PER_TOOL[tool.href] ?? [];
     assert.ok(
-      acties.length > 0,
-      `${tool.name} (${tool.href}) heeft geen kernacties. Zet ze in KERNACTIES in lib/gebruik/events.ts en verstuur ze met track() of trackServer().`
+      events.length > 0,
+      `${tool.name} (${tool.href}) heeft geen events. Zet ze in EVENTS_PER_TOOL in lib/gebruik/events.ts en verstuur ze met track() of trackServer().`
     );
   }
 });
 
 test("het meetplan noemt alleen bestaande tools en events", () => {
   const hrefs = ALLE_TOOLS.map((t) => t.href);
-  for (const [tool, acties] of Object.entries(KERNACTIES)) {
-    assert.ok(hrefs.includes(tool), `${tool} staat in KERNACTIES maar niet in lib/tools.ts`);
-    for (const naam of acties) {
+  for (const [tool, events] of Object.entries(EVENTS_PER_TOOL)) {
+    assert.ok(hrefs.includes(tool), `${tool} staat in EVENTS_PER_TOOL maar niet in lib/tools.ts`);
+    for (const naam of events) {
       assert.ok(naam in EVENTS, `${tool}: onbekend event ${naam}`);
-      assert.ok(!(EVENTS[naam] as EventDef).automatisch, `${tool}: ${naam} is automatisch en geen kernactie`);
+      assert.ok(!(EVENTS[naam] as EventDef).automatisch, `${tool}: ${naam} is automatisch; dat hoort niet bij één tool`);
     }
   }
 });
@@ -65,6 +65,18 @@ test("elk event dat een tool verstuurt, wordt ook echt ergens verstuurd", () => 
       `${naam} staat in het meetplan, maar geen bestand verstuurt het met track() of trackServer()`
     );
   }
+});
+
+test("elk event heeft een label in gewone taal, en de waarden van eigenschappen een naam", () => {
+  for (const [naam, def] of Object.entries(EVENTS) as [string, EventDef][]) {
+    assert.ok(def.label.trim() && !def.label.includes("_"), `${naam}: label`);
+    assert.ok(!/^[A-Z][a-z]/.test(def.label), `${naam}: label begint met een hoofdletter (alleen afkortingen zoals UTM mogen)`);
+    for (const sleutel of Object.keys(def.namen ?? {})) assert.ok(def.eigenschappen?.[sleutel], `${naam}: namen voor onbekende eigenschap ${sleutel}`);
+  }
+  assert.equal(eventLabel("copy_gegenereerd"), "copy gegenereerd");
+  assert.equal(eventLabel("bestaat_niet"), "bestaat_niet");
+  assert.equal(waardeNaam("copy_gegenereerd", "soort", "mail_nl"), "PSV-mailing");
+  assert.equal(waardeNaam("copy_gegenereerd", "soort", "onbekend"), "onbekend");
 });
 
 test("eventnamen volgen de afspraak: object + voltooid deelwoord, snake_case", () => {

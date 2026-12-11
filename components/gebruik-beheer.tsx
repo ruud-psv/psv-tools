@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, Download, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import tokens from "@psv/branding/tokens/tokens.json";
 
@@ -66,21 +66,34 @@ function Kpi({ label, nu, vorige, uitleg }: { label: string; nu: number; vorige:
   );
 }
 
-type Kolom = "naam" | "weergaven" | "gebruikers" | "kernacties" | "nieuw" | "laatst";
+type Kolom = "naam" | "weergaven" | "gebruikers" | "acties" | "nieuw" | "laatst";
 
 const KOLOMMEN: SortAccessors<ToolRij, Kolom> = {
   naam: (r) => r.naam,
   weergaven: (r) => r.weergaven,
   gebruikers: (r) => r.gebruikers,
-  kernacties: (r) => r.kernacties,
+  acties: (r) => r.acties,
   nieuw: (r) => r.nieuw,
   laatst: (r) => r.laatstGebruikt,
 };
 
+/** "Copy gegenereerd" van "copy gegenereerd"; afkortingen zoals UTM blijven staan. */
+function hoofdletter(tekst: string): string {
+  return tekst.charAt(0).toUpperCase() + tekst.slice(1);
+}
+
+/** Wat er in een tool gebeurde, als één regel: "361× copy gegenereerd · 51× vervolgvraag gesteld". */
+function watGebeurde(rij: ToolRij, max = 3): string {
+  return rij.events
+    .slice(0, max)
+    .map((ev) => `${getal.format(ev.aantal)}× ${ev.label}`)
+    .join(" · ");
+}
+
 function csv(rijen: ToolRij[], rapport: Rapport): string {
-  const kop = ["Tool", "Pad", "Weergaven", "Weergaven vorige periode", "Collega's", "Collega's vorige periode", "Kernacties", "Nieuw", "Terugkerend", "Laatst gebruikt"];
+  const kop = ["Tool", "Pad", "Weergaven", "Weergaven vorige periode", "Collega's", "Collega's vorige periode", "Acties", "Acties vorige periode", "Wat er gebeurde", "Nieuw", "Terugkerend", "Laatst gebruikt"];
   const regels = rijen.map((r) =>
-    [r.naam, r.tool, r.weergaven, r.weergavenVorige, r.gebruikers, r.gebruikersVorige, r.kernacties, r.nieuw, r.terugkerend, r.laatstGebruikt ?? ""]
+    [r.naam, r.tool, r.weergaven, r.weergavenVorige, r.gebruikers, r.gebruikersVorige, r.acties, r.actiesVorige, r.events.map((ev) => `${ev.aantal}× ${ev.label}`).join(", "), r.nieuw, r.terugkerend, r.laatstGebruikt ?? ""]
       .map((w) => `"${String(w).replace(/"/g, '""')}"`)
       .join(";")
   );
@@ -101,16 +114,15 @@ function ToolDetail({ rij }: { rij: ToolRij }) {
   return (
     <div className="grid gap-4 p-4 md:grid-cols-2 bg-muted/40">
       <div className="space-y-2">
-        <p className="label text-xs text-muted-foreground">Events</p>
+        <p className="label text-xs text-muted-foreground">Wat er gebeurde</p>
         {rij.events.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nog geen events in deze periode.</p>
+          <p className="text-sm text-muted-foreground">Geen acties in deze periode.</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {rij.events.map((ev) => (
               <li key={ev.naam}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="text-xs">{ev.naam}</code>
-                  {ev.kernactie && <span className="tag tag--gold">Kernactie</span>}
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="font-bold">{hoofdletter(ev.label)}</span>
                   <span className="ml-auto tabular-nums">
                     {getal.format(ev.aantal)}× · {getal.format(ev.gebruikers)} {ev.gebruikers === 1 ? "collega" : "collega's"}
                   </span>
@@ -118,19 +130,15 @@ function ToolDetail({ rij }: { rij: ToolRij }) {
                 <p className="text-xs text-muted-foreground">{ev.omschrijving}</p>
                 {Object.entries(ev.eig).map(([sleutel, waarden]) => (
                   <p key={sleutel} className="text-xs text-muted-foreground">
-                    {sleutel}: {Object.entries(waarden).map(([w, n]) => `${w} ${getal.format(n)}`).join(", ")}
+                    {waarden.map((w) => `${getal.format(w.aantal)}× ${w.naam}`).join(", ")}
                   </p>
                 ))}
               </li>
             ))}
           </ul>
         )}
-        {rij.kernactiesNietGemeten.length > 0 && (
-          <p className="text-xs text-muted-foreground inline-flex items-start gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-            Geopend, maar deze kernacties kwamen niet binnen: {rij.kernactiesNietGemeten.join(", ")}. Niemand deed het, of het meten
-            werkt niet: controleer de tool.
-          </p>
+        {rij.nietGebeurd.length > 0 && (
+          <p className="text-xs text-muted-foreground">Niet gebeurd in deze periode: {rij.nietGebeurd.join(", ")}.</p>
         )}
       </div>
       <div className="space-y-2">
@@ -184,7 +192,7 @@ function ToolTabel({ rapport }: { rapport: Rapport }) {
               <SortHeader label="Tool" sortKey="naam" sort={sort} onSort={toggle} align="left" firstDir="asc" />
               <SortHeader label="Weergaven" sortKey="weergaven" sort={sort} onSort={toggle} />
               <SortHeader label="Collega's" sortKey="gebruikers" sort={sort} onSort={toggle} />
-              <SortHeader label="Kernacties" sortKey="kernacties" sort={sort} onSort={toggle} />
+              <SortHeader label="Acties" sortKey="acties" sort={sort} onSort={toggle} />
               <SortHeader label="Nieuw" sortKey="nieuw" sort={sort} onSort={toggle} />
               <SortHeader label="Laatst" sortKey="laatst" sort={sort} onSort={toggle} />
             </tr>
@@ -198,8 +206,8 @@ function ToolTabel({ rapport }: { rapport: Rapport }) {
                       {open === r.tool ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                       {r.naam}
                       {r.zonderGebruik90 && <span className="tag tag--outlined">90 dagen niet gebruikt</span>}
-                      {r.kernactiesNietGemeten.length > 0 && <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-label="Kernacties niet gemeten" />}
                     </span>
+                    {r.events.length > 0 && <p className="pl-5 text-xs text-muted-foreground">{watGebeurde(r)}</p>}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">
                     {getal.format(r.weergaven)} <Verschil nu={r.weergaven} vorige={r.weergavenVorige} />
@@ -207,7 +215,9 @@ function ToolTabel({ rapport }: { rapport: Rapport }) {
                   <td className="px-4 py-2 text-right tabular-nums">
                     {r.soort === "deellink" ? "—" : getal.format(r.gebruikers)}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{getal.format(r.kernacties)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">
+                    {getal.format(r.acties)} <Verschil nu={r.acties} vorige={r.actiesVorige} />
+                  </td>
                   <td className="px-4 py-2 text-right tabular-nums">{r.soort === "deellink" ? "—" : getal.format(r.nieuw)}</td>
                   <td className="px-4 py-2 text-right whitespace-nowrap">{r.laatstGebruikt ? dagKort(r.laatstGebruikt) : "—"}</td>
                 </tr>
@@ -273,7 +283,7 @@ export function GebruikBeheer() {
   }, [laad, periode]);
 
   async function zet(wijziging: Partial<GebruikInstellingen>) {
-    if (wijziging.aan === true && !window.confirm("Meten aanzetten? Doe dit pas als de privacy-check is gedaan (zie docs/gebruik.md).")) return;
+    if (wijziging.aan === true && !window.confirm("Meten aanzetten? Vanaf dan telt PSV Tools per tool de weergaven en acties, alleen als totalen.")) return;
     setBezig("opslaan");
     setFout(null);
     try {
@@ -325,7 +335,8 @@ export function GebruikBeheer() {
               {data?.omgeving === "test" && <span className="tag tag--outlined">Testomgeving</span>}
             </div>
             <p className="text-sm text-muted-foreground">
-              Telt per tool hoe vaak hij wordt geopend, door hoeveel collega&apos;s, en hoe vaak de kernacties gebeuren. Alleen
+              Telt per tool hoe vaak hij wordt geopend, door hoeveel collega&apos;s, en wat er gebeurt: copy gegenereerd, export
+              gedownload, vraag beantwoord. Alleen
               totalen: er is geen overzicht per persoon, en er wordt geen naam, e-mailadres of ingetypte tekst bewaard.
             </p>
             {instellingen?.gewijzigdOp && (
@@ -361,7 +372,7 @@ export function GebruikBeheer() {
         </div>
         {instellingen && !instellingen.aan && (
           <p className="alert alert--warning mb-0">
-            Meten staat uit: er wordt niets bewaard. Zet het pas aan als de privacy-check is gedaan.
+            Meten staat uit: er wordt niets bewaard.
           </p>
         )}
       </Card>
@@ -417,7 +428,7 @@ export function GebruikBeheer() {
             <Kpi label="Actieve collega's" nu={rapport.kpi.actief.nu} vorige={rapport.kpi.actief.vorige} uitleg={`Deden iets in de afgelopen ${periode} dagen`} />
             <Kpi label="Per dag" nu={rapport.kpi.gemiddeldPerDag.nu} vorige={rapport.kpi.gemiddeldPerDag.vorige} uitleg="Gemiddeld aantal actieve collega's" />
             <Kpi label="Weergaven" nu={rapport.kpi.weergaven.nu} vorige={rapport.kpi.weergaven.vorige} uitleg="Geopende pagina's" />
-            <Kpi label="Kernacties" nu={rapport.kpi.kernacties.nu} vorige={rapport.kpi.kernacties.vorige} uitleg="Keer dat een tool zijn werk deed" />
+            <Kpi label="Acties" nu={rapport.kpi.acties.nu} vorige={rapport.kpi.acties.vorige} uitleg="Keer dat iemand iets deed in een tool" />
             <Kpi label="Nieuw" nu={rapport.kpi.nieuw.nu} vorige={rapport.kpi.nieuw.vorige} uitleg="Collega's voor het eerst in Tools" />
           </div>
 
@@ -448,11 +459,11 @@ export function GebruikBeheer() {
                     <XAxis dataKey="uur" interval={2} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} />
                     <YAxis allowDecimals={false} width={36} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                     <Tooltip />
-                    <Bar dataKey="aantal" name="Events" fill={ROOD} isAnimationActive={false} />
+                    <Bar dataKey="aantal" name="Weergaven en acties" fill={ROOD} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-xs text-muted-foreground">Alle gemeten handelingen per uur, Nederlandse tijd.</p>
+              <p className="text-xs text-muted-foreground">Weergaven en acties per uur, Nederlandse tijd.</p>
             </Card>
           </div>
 

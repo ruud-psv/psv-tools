@@ -76,7 +76,7 @@ export interface GebruikerHistorie {
 export type GebruikersRegister = Record<string, GebruikerHistorie>;
 
 export interface GebruikInstellingen {
-  /** Staat meten aan? Standaard uit: pas aanzetten na de privacy-check. */
+  /** Staat meten aan? Standaard uit, tot een admin het aanzet. */
   aan: boolean;
   /** Tellen admins mee? Standaard niet, zodat bouwen en testen de cijfers niet scheeftrekken. */
   adminsMeetellen: boolean;

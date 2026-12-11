@@ -3,8 +3,8 @@ import type { GebruikInstellingen } from "./types";
 
 /**
  * Beheer > Gebruik: staat meten aan, en tellen admins mee? Standaard staat
- * meten **uit**: het gaat pas aan als een admin het aanzet, na de
- * privacy-check. Elke serverinstantie houdt de instellingen 15 seconden vast,
+ * meten **uit**: het gaat pas aan als een admin het aanzet. Elke
+ * serverinstantie houdt de instellingen 15 seconden vast,
  * net als de toegangslijst; een wijziging is dus binnen een halve minuut overal
  * actief.
  */

@@ -36,7 +36,7 @@ test("KPI's en tools over de periode, met de vorige periode ernaast", () => {
   assert.deepEqual(r.vorige, { van: "2026-11-28", tot: "2026-12-04" });
   assert.deepEqual(r.kpi.actief, { nu: 2, vorige: 1 });
   assert.deepEqual(r.kpi.weergaven, { nu: 3, vorige: 1 });
-  assert.deepEqual(r.kpi.kernacties, { nu: 2, vorige: 0 });
+  assert.deepEqual(r.kpi.acties, { nu: 2, vorige: 0 });
   assert.deepEqual(r.kpi.nieuw, { nu: 1, vorige: 1 });
   assert.equal(r.trend.length, 7);
 
@@ -45,16 +45,51 @@ test("KPI's en tools over de periode, met de vorige periode ernaast", () => {
   assert.equal(utm.gebruikers, 2);
   assert.equal(utm.nieuw, 1); // bbb
   assert.equal(utm.terugkerend, 1); // aaa
-  assert.equal(utm.kernacties, 2);
+  assert.equal(utm.acties, 2);
   assert.equal(utm.laatstGebruikt, VANDAAG);
-  assert.deepEqual(utm.kernactiesNietGemeten, []);
+  assert.deepEqual(
+    utm.events.map((e) => [e.label, e.aantal]),
+    [
+      ["link gekopieerd", 1],
+      ["UTM-link gemaakt", 1],
+    ]
+  );
+  assert.deepEqual(utm.nietGebeurd, []);
 
   const kennis = r.tools.find((t) => t.tool === KENNIS)!;
-  assert.deepEqual(kennis.kernactiesNietGemeten, ["vraag_beantwoord"]);
+  assert.deepEqual(kennis.nietGebeurd, ["vraag beantwoord", "ontbrekende informatie gemeld"]);
 
   // Elke tool staat erin, ook zonder gebruik; nog geen 90 dagen gemeten, dus geen "90 dagen niet gebruikt".
   for (const t of ALLE_TOOLS) assert.ok(r.tools.some((rij) => rij.tool === t.href), t.href);
   assert.ok(r.tools.every((t) => !t.zonderGebruik90));
+});
+
+test("acties: alles wat iemand in een tool deed, met namen in gewone taal; signalen tellen niet mee", () => {
+  const COPY = "/dashboard/copy-generator";
+  const d = dagen({
+    [VANDAAG]: [
+      ev("pagina_bekeken", COPY, VANDAAG, "aaa"),
+      ev("copy_gegenereerd", COPY, VANDAAG, "aaa", { soort: "mail_nl" }),
+      ev("copy_gegenereerd", COPY, VANDAAG, "bbb", { soort: "mail_nl" }),
+      ev("copy_gegenereerd", COPY, VANDAAG, "bbb", { soort: "partner_copy" }),
+      ev("link_gekopieerd", COPY, VANDAAG, "aaa"), // staat niet bij de tool in het meetplan, telt toch mee
+      ev("fout_getoond", COPY, VANDAAG, "aaa"),
+    ],
+  });
+  const r = maakRapport({ dagen: d, register: {}, periode: 7, vandaag: VANDAAG, metenSinds: VANDAAG });
+  const copy = r.tools.find((t) => t.tool === COPY)!;
+  assert.equal(copy.acties, 4);
+  assert.equal(r.kpi.acties.nu, 4);
+  assert.deepEqual(
+    copy.events.map((e) => e.label),
+    ["copy gegenereerd", "link gekopieerd"]
+  );
+  assert.deepEqual(copy.events[0].eig.soort, [
+    { waarde: "mail_nl", naam: "PSV-mailing", aantal: 2 },
+    { waarde: "partner_copy", naam: "partnermailing", aantal: 1 },
+  ]);
+  assert.equal(copy.events[0].gebruikers, 2);
+  assert.deepEqual(copy.nietGebeurd, ["vervolgvraag gesteld"]);
 });
 
 test("signalen: geen toegang, fouten, Wat is er nieuw en deellinks", () => {

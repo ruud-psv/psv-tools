@@ -1,6 +1,6 @@
 import { NIEUW } from "@/lib/nieuw";
 
-import { EVENTS, KERNACTIES, isEventNaam, isKernactie } from "./events";
+import { EVENTS, EVENTS_PER_TOOL, eventLabel, isEventNaam, waardeNaam } from "./events";
 import { PAGINA_BEKEKEN, voegAllesSamen } from "./optellen";
 import { ALLE_TOOLS, toolNaam } from "./pad";
 import { dagenTussen, dagenVanTot, dagPlus } from "./tijd";
@@ -28,11 +28,13 @@ export interface KpiWaarde {
 
 export interface EventRij {
   naam: string;
+  /** In gewone taal, zoals "copy gegenereerd". */
+  label: string;
   omschrijving: string;
-  kernactie: boolean;
   aantal: number;
   gebruikers: number;
-  eig: Record<string, Record<string, number>>;
+  /** Per eigenschap de waarden met hun aantal, met namen in gewone taal. */
+  eig: Record<string, { waarde: string; naam: string; aantal: number }[]>;
 }
 
 export interface ToolRij {
@@ -43,8 +45,9 @@ export interface ToolRij {
   weergavenVorige: number;
   gebruikers: number;
   gebruikersVorige: number;
-  kernacties: number;
-  kernactiesVorige: number;
+  /** Alles wat iemand in de tool deed (geen paginaweergaven of signalen). */
+  acties: number;
+  actiesVorige: number;
   /** Voor het eerst op deze tool in de periode. */
   nieuw: number;
   /** In de periode actief en al eerder op deze tool. */
@@ -53,8 +56,9 @@ export interface ToolRij {
   laatstGebruikt: string | null;
   /** Al 90 dagen gemeten en in die tijd niet gebruikt. */
   zonderGebruik90: boolean;
-  /** Kernacties uit het meetplan die in de periode niet binnenkwamen, terwijl de tool wel werd geopend. */
-  kernactiesNietGemeten: string[];
+  /** Events die de tool kan versturen maar die in de periode niet gebeurden (labels). */
+  nietGebeurd: string[];
+  /** De acties van de tool, meest gedaan eerst; zonder signalen. */
   events: EventRij[];
   paden: { pad: string; aantal: number }[];
 }
@@ -75,10 +79,10 @@ export interface Rapport {
     actief: KpiWaarde;
     gemiddeldPerDag: KpiWaarde;
     weergaven: KpiWaarde;
-    kernacties: KpiWaarde;
+    acties: KpiWaarde;
     nieuw: KpiWaarde;
   };
-  trend: { dag: string; actief: number; weergaven: number; kernacties: number }[];
+  trend: { dag: string; actief: number; weergaven: number; acties: number }[];
   /** Events per uur van de dag (Nederlandse tijd) in de periode. */
   uren: number[];
   tools: ToolRij[];
@@ -91,13 +95,14 @@ export interface Rapport {
   retentie: { week: number; cohort: number; terug: number }[];
 }
 
-function kernactiesVan(tool: string, t: ToolTotaal | undefined): number {
+/** Alles wat iemand in een tool deed: elk event behalve paginaweergaven en signalen. */
+function actiesVan(t: ToolTotaal | undefined): number {
   if (!t) return 0;
-  return Object.entries(t.events).reduce((som, [naam, ev]) => som + (isKernactie(tool, naam) ? ev.aantal : 0), 0);
+  return Object.entries(t.events).reduce((som, [naam, ev]) => som + (isSignaal(naam) ? 0 : ev.aantal), 0);
 }
 
-function totaalKernacties(totaal: Totaal): number {
-  return Object.entries(totaal.tools).reduce((som, [tool, t]) => som + kernactiesVan(tool, t), 0);
+function totaalActies(totaal: Totaal): number {
+  return Object.values(totaal.tools).reduce((som, t) => som + actiesVan(t), 0);
 }
 
 function heeftGebruik(t: ToolTotaal | undefined): boolean {
@@ -164,15 +169,23 @@ export function maakRapport({
       return eerste !== undefined && eerste < van;
     }).length;
     const events: EventRij[] = Object.entries(t?.events ?? {})
+      .filter(([naam]) => !isSignaal(naam))
       .map(([naam, ev]) => ({
         naam,
+        label: eventLabel(naam),
         omschrijving: isEventNaam(naam) ? EVENTS[naam].omschrijving : "Onbekend event",
-        kernactie: isKernactie(tool, naam),
         aantal: ev.aantal,
         gebruikers: ev.gebruikers.length,
-        eig: ev.eig,
+        eig: Object.fromEntries(
+          Object.entries(ev.eig).map(([sleutel, waarden]) => [
+            sleutel,
+            Object.entries(waarden)
+              .map(([waarde, aantal]) => ({ waarde, naam: waardeNaam(naam, sleutel, waarde), aantal }))
+              .sort((a, b) => b.aantal - a.aantal),
+          ])
+        ),
       }))
-      .sort((a, b) => Number(b.kernactie) - Number(a.kernactie) || b.aantal - a.aantal);
+      .sort((a, b) => b.aantal - a.aantal || a.naam.localeCompare(b.naam));
     const laatstGebruikt = laatst.get(tool) ?? null;
     const soort = soortVan(tool);
     return {
@@ -183,13 +196,13 @@ export function maakRapport({
       weergavenVorige: v?.weergaven ?? 0,
       gebruikers: gebruikersNu.length,
       gebruikersVorige: v?.gebruikers.length ?? 0,
-      kernacties: kernactiesVan(tool, t),
-      kernactiesVorige: kernactiesVan(tool, v),
+      acties: actiesVan(t),
+      actiesVorige: actiesVan(v),
       nieuw,
       terugkerend,
       laatstGebruikt,
       zonderGebruik90: soort === "tool" && negentigGemeten && (laatstGebruikt === null || laatstGebruikt < grens90),
-      kernactiesNietGemeten: (t?.weergaven ?? 0) > 0 ? (KERNACTIES[tool] ?? []).filter((naam) => !t?.events[naam]) : [],
+      nietGebeurd: (EVENTS_PER_TOOL[tool] ?? []).filter((naam) => !t?.events[naam]).map(eventLabel),
       events,
       paden: Object.entries(t?.paden ?? {})
         .map(([pad, aantal]) => ({ pad, aantal }))
@@ -228,7 +241,7 @@ export function maakRapport({
       actief: { nu: nu.gebruikers.length, vorige: vorig.gebruikers.length },
       gemiddeldPerDag: { nu: gemiddeld(periodeDagen), vorige: gemiddeld(vorigeDagen) },
       weergaven: { nu: weergaven(nu), vorige: weergaven(vorig) },
-      kernacties: { nu: totaalKernacties(nu), vorige: totaalKernacties(vorig) },
+      acties: { nu: totaalActies(nu), vorige: totaalActies(vorig) },
       nieuw: { nu: nieuwIn(van, vandaag), vorige: nieuwIn(vorigeVan, vorigeTot) },
     },
     trend: periodeDagen.map((d) => {
@@ -237,7 +250,7 @@ export function maakRapport({
         dag: d,
         actief: t?.gebruikers.length ?? 0,
         weergaven: t ? weergaven(t) : 0,
-        kernacties: t ? totaalKernacties(t) : 0,
+        acties: t ? totaalActies(t) : 0,
       };
     }),
     uren: nu.uren,
