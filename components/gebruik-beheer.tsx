@@ -49,8 +49,8 @@ function verschil(nu: number, vorige: number): string | null {
 function Verschil({ nu, vorige }: { nu: number; vorige: number }) {
   const tekst = verschil(nu, vorige);
   if (!tekst) return null;
-  const omhoog = nu >= vorige;
-  return <span className={`text-xs tabular-nums ${omhoog ? "text-success" : "text-psv-red-primary"}`}>{tekst}</span>;
+  const kleur = tekst === "0%" ? "text-muted-foreground" : nu > vorige ? "text-success" : "text-psv-red-primary";
+  return <span className={`text-xs tabular-nums ${kleur}`}>{tekst}</span>;
 }
 
 function Kpi({ label, nu, vorige, uitleg }: { label: string; nu: number; vorige: number; uitleg: string }) {
@@ -309,6 +309,8 @@ export function GebruikBeheer() {
   const instellingen = data?.instellingen;
   const trend = useMemo(() => rapport?.trend.map((t) => ({ ...t, label: dagKort(t.dag) })) ?? [], [rapport]);
   const uren = useMemo(() => rapport?.uren.map((aantal, uur) => ({ uur: `${uur}`, aantal })) ?? [], [rapport]);
+  /** Er is nog nooit iets opgeteld: geen lege grafieken en nullen, maar uitleg. */
+  const nogGeenCijfers = rapport?.metenSinds === null;
 
   return (
     <div className="space-y-4">
@@ -364,31 +366,52 @@ export function GebruikBeheer() {
         )}
       </Card>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {PERIODES.map((p) => (
-          <Button
-            key={p}
-            size="sm"
-            variant={p === periode ? "default" : "outline"}
-            onClick={() => setPeriode(p)}
-            className="font-heading uppercase tracking-wide"
-          >
-            {p} dagen
+      {nogGeenCijfers && instellingen && (
+        <Card className="p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h3 className="text-base">Nog geen cijfers</h3>
+            <p className="text-sm text-muted-foreground">
+              {instellingen.aan
+                ? "Meten staat aan. De eerste cijfers staan hier binnen een kwartier, of meteen met Nu bijwerken."
+                : "Zodra meten aanstaat, zie je hier per tool hoe vaak hij wordt gebruikt."}
+            </p>
+          </div>
+          {instellingen.aan && (
+            <Button size="sm" variant="outline" disabled={bezig !== null} onClick={bijwerken} className="gap-1.5 font-heading uppercase tracking-wide">
+              {bezig === "bijwerken" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              Nu bijwerken
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {!nogGeenCijfers && (
+        <div className="flex flex-wrap items-center gap-2">
+          {PERIODES.map((p) => (
+            <Button
+              key={p}
+              size="sm"
+              variant={p === periode ? "default" : "outline"}
+              onClick={() => setPeriode(p)}
+              className="font-heading uppercase tracking-wide"
+            >
+              {p} dagen
+            </Button>
+          ))}
+          <span className="text-xs text-muted-foreground ml-2">
+            Bijgewerkt {moment(data?.status?.bijgewerktOp)}
+            {rapport?.metenSinds ? ` · cijfers sinds ${dagKort(rapport.metenSinds)}` : ""}
+          </span>
+          <Button size="sm" variant="outline" disabled={bezig !== null} onClick={bijwerken} className="ml-auto gap-1.5 font-heading uppercase tracking-wide">
+            {bezig === "bijwerken" || bezig === "laden" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            Nu bijwerken
           </Button>
-        ))}
-        <span className="text-xs text-muted-foreground ml-2">
-          Bijgewerkt {moment(data?.status?.bijgewerktOp)}
-          {rapport?.metenSinds ? ` · cijfers sinds ${dagKort(rapport.metenSinds)}` : ""}
-        </span>
-        <Button size="sm" variant="outline" disabled={bezig !== null} onClick={bijwerken} className="ml-auto gap-1.5 font-heading uppercase tracking-wide">
-          {bezig === "bijwerken" || bezig === "laden" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          Nu bijwerken
-        </Button>
-      </div>
+        </div>
+      )}
 
       {fout && <p className="alert alert--error">{fout}</p>}
 
-      {rapport && (
+      {rapport && !nogGeenCijfers && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Kpi label="Actieve collega's" nu={rapport.kpi.actief.nu} vorige={rapport.kpi.actief.vorige} uitleg={`Deden iets in de afgelopen ${periode} dagen`} />

@@ -153,6 +153,8 @@ De cron staat ook in Beheer > Crons ("Gebruik optellen").
   **Admins tellen mee** (standaard uit, zodat bouwen en testen de cijfers niet scheeftrekken).
   Admins worden overgeslagen op het moment van meten: aanzetten telt niet met terugwerkende
   kracht.
+- **Nog geen cijfers**: zolang er nog niets is opgeteld, staat er alleen uitleg in plaats van
+  lege grafieken.
 - **Periode**: 7, 30 of 90 dagen, steeds vergeleken met de periode ervoor.
 - **KPI's**: actieve collega's, gemiddeld per dag, paginaweergaven, kernacties, nieuwe
   collega's.
