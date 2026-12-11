@@ -126,7 +126,7 @@ test("eerste vulling: bouwt op in work en zet pas aan het eind live", async () =
 });
 
 test("bijhouden: leest en schrijft live, en volgt nieuwe producten", async () => {
-  const live: SalesData = { productsCursor: "p1", salesCursor: "s2", events: {} };
+  const live: SalesData = { productsCursor: "p1", salesCursor: "s2", events: {}, tracksTickets: true, ticketKeys: "item" };
   const h = harness(
     {
       "/v1/products": [{ rows: [PRODUCT], cursor: "p2", end: true }],
@@ -146,7 +146,7 @@ test("ververste dataset (205): opnieuw beginnen, live blijft staan", async () =>
   const events: Record<string, StoredEvent> = {};
   applyProducts(events, [PRODUCT]);
   events[MATCH].stand = { vrij: { "2026-11-01": 500 } };
-  const live: SalesData = { productsCursor: "p1", salesCursor: "oud", events };
+  const live: SalesData = { productsCursor: "p1", salesCursor: "oud", events, tracksTickets: true, ticketKeys: "item" };
   const h = harness({ "/v1/sales": [{ reset: true }] }, { live });
   const s = state({ mode: "live", salesComplete: true, productsComplete: true, rowsRead: 15_000_000 });
 
@@ -265,10 +265,10 @@ test("register: data van daarvoor telt op zoals eerst, zonder register", async (
   assert.equal(registries.size, 0);
 });
 
-test("data die nog per verkoopregel telt, wordt opnieuw opgebouwd; live blijft tot het klaar is", async () => {
+test("data die niet per ticket telt (zonder register), wordt opnieuw opgebouwd; live blijft tot het klaar is", async () => {
   // Een wedstrijd die nog komt: alleen daarvoor houdt het register tickets bij.
   const upcoming = { ...PRODUCT, event_date: "2099-05-01 18:45:00" };
-  const old: SalesData = { ...emptySalesData(), salesCursor: "oud", ticketKeys: undefined };
+  const old: SalesData = { productsCursor: null, salesCursor: "oud", events: {} };
   applyProducts(old.events, [upcoming]);
   old.events[MATCH].stand = { vrij: { "2026-11-10": 9 } };
   const s = state({ mode: "live", salesComplete: true });

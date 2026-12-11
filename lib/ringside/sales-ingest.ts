@@ -193,10 +193,11 @@ export async function runSalesIngest(
     kind = "work";
   } else {
     data = await deps.readSalesData(kind);
-    // Data die nog per verkoopregel telt (van vóór `itemKey()`): één ticket met
-    // meerdere regels telde daarin dubbel. Opnieuw beginnen; de pagina's houden
-    // tot die doorloop klaar is de vorige cijfers.
-    if (data?.tracksTickets && data.ticketKeys !== TICKET_KEYS) {
+    // Data die niet per ticket telt: zonder register (van vóór 25 november 2026,
+    // telt een gewijzigde regel nog eens op) of per verkoopregel (van vóór
+    // `itemKey()`, telt een ticket met meerdere regels dubbel). Opnieuw
+    // beginnen; de pagina's houden tot die doorloop klaar is de vorige cijfers.
+    if (data && data.ticketKeys !== TICKET_KEYS) {
       kind = "work";
       data = null;
       restart = true;
