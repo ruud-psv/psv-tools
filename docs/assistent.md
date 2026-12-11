@@ -129,8 +129,32 @@ gebruiker aan of uit te zetten.
 | `kennisbank_onderwerpen` | Kennisbank | Inhoudsopgave van de kennisbank |
 | `kennisbank_pagina` | Kennisbank | De volledige tekst van één pagina |
 | `fandesk_tickets` | FANdesk | Aantallen, indeling, thema's en samenvattingen over een periode |
+| `database_campagnes` | Database (tabblad Campagnes) | Per campagne aanmeldingen, unieke personen, nieuwe SSO-records, bestaand en onbekend, met een ontdubbeld totaal; alleen aantallen |
 
 De ticketing-tools lezen wat de crons hebben klaargezet; er gaat geen verzoek naar Ringside.
+
+### Database: nieuwe records per campagne
+
+`database_campagnes` geeft de cijfers van Database > Campagnes. De cijfers per campagne zijn de
+uitkomsten die de pagina zelf opslaat (`loadCampaignOverview` in `lib/database/service.ts`, die
+ook `GET /api/database/campaigns` gebruikt); de tekst staat in `lib/database/context.ts`.
+
+- **Nieuw:** het SSO-account is aangemaakt op of na de startdatum van de campagne, ook na de
+  einddatum. Dezelfde regel als de pagina (`isNewRecord` in `lib/database/analysis.ts`).
+- **Zoeken:** op titel en bestandsnaam, zoals bij de Playable-campagnes (hoofdletters, spaties
+  en leestekens tellen niet). Meerdere termen met komma's ertussen, zodat het totaal over al die
+  campagnes in één aanroep kan.
+- **Periode (`van`, `tot`):** de dag van de eerste deelname, standaard het lopende seizoen vanaf
+  1 juli. Valt een campagne er helemaal in, dan zijn de cijfers die van de pagina. Valt hij er
+  deels in, dan telt alleen het deel binnen de periode (uit de deelnames per dag) en staat het
+  campagnetotaal erbij; het aantal aanmeldingen (met herhaalde deelnames) is per dag niet bekend.
+- **Totaal:** één persoon kan bij meerdere campagnes als nieuw tellen. Bij twee of meer campagnes
+  telt de tool daarom ook de unieke personen en de unieke nieuwe personen
+  (`countAcrossCampaigns`). Dat leest de deelnemerslijsten en de SSO-bron, dus het is zwaarder
+  dan de opgeslagen uitkomsten. Lukt het niet, dan staat er dat de som te hoog kan zijn.
+- **DMID en Playable-id:** de pagina heeft er geen veld voor. De tool haalt een DMID
+  (`DMIDjj-nnnnn`) uit de titel of de bestandsnaam, en een Playable-id alleen als er "Playable"
+  voor staat. Anders staat er "–".
 
 ## Een bron toevoegen
 
@@ -164,5 +188,6 @@ Google Analytics komt zo in de assistent: via de MCP-server die PSV Tools zelf h
 (`/api/mcp/google-analytics`). Aanzetten staat in `docs/beheer.md`.
 
 Nog niet aangesloten: DM Performance, Paid Ads, Web Verkeer, FANstore, Landingspagina's, UTM
-Builder, Mail Builder, Rapportages, Database, Aangrenzende stoelen en Contact Filter Import.
+Builder, Mail Builder, Rapportages, Database (Bron en Overzicht; Campagnes wel), Aangrenzende
+stoelen en Contact Filter Import.
 Schrijfacties (iets aanmaken of wijzigen) zijn bewust uitgesteld.

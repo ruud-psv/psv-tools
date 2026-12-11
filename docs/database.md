@@ -24,6 +24,13 @@ Daarnaast wordt per campagne bijgehouden:
 - **Unieke deelnemers** — het aantal verschillende SSO-ID's. Wie drie keer meedeed
   telt hier één keer, en telt ook maar één keer mee als nieuw of bestaand.
 
+Eén persoon kan bij meer dan één campagne als nieuw tellen. "Nieuw" kijkt alleen naar de
+aanmaakdatum ten opzichte van de start van elke campagne: een account van 10 augustus is
+nieuw bij elke campagne die vóór 10 augustus begon en waaraan die persoon meedeed. Tel
+"nieuw" van meerdere campagnes dus niet zomaar op. De assistent (`database_campagnes`)
+geeft daarom naast de som het aantal unieke nieuwe personen. De totalen op het tabblad
+Overzicht zijn wel gewoon opgeteld (zie "Nog open" hieronder).
+
 Dit is bewust niet waterdicht. Iemand kan vlak vóór de campagne een account hebben
 aangemaakt en pas erna hebben meegedaan; die telt hier als bestaand. Andersom kan
 iemand toevallig in dezelfde periode een account hebben aangemaakt zonder dat de
@@ -119,3 +126,21 @@ hashes zijn opgeslagen zijn dit aantallen; wie het precies waren is hier niet te
 `lib/database/source-store.ts` is de naad. Komen de records straks via een API binnen,
 dan verandert alleen hoe de index gevuld wordt; `readSourceIndex()` en alles daarboven
 — de analyse, de overlap, de schermen — blijven zoals ze zijn.
+
+## In de assistent
+
+De tool `database_campagnes` geeft de cijfers van het tabblad Campagnes aan de assistent,
+voor wie de pagina Database mag zien. Hij leest dezelfde opgeslagen uitkomsten als de pagina
+(`loadCampaignOverview` in `lib/database/service.ts`) en telt het ontdubbelde totaal met
+dezelfde regel voor "nieuw" (`isNewRecord`, `newAcrossCampaigns` in
+`lib/database/analysis.ts`). Zie `docs/assistent.md`.
+
+Een campagne heeft hier geen DMID-, Playable- of URL-veld. Zet het DMID-nummer in de titel
+(bijvoorbeeld "Ticketalert UCL 26/27 DMID26-16872"), dan vindt de assistent de campagne op
+dat nummer.
+
+## Nog open
+
+- Het tabblad Overzicht telt Unieke deelnemers en Nieuw over campagnes heen op. Wie aan
+  meerdere campagnes meedeed, telt daar meer dan één keer. De assistent ontdubbelt wel; de
+  pagina nog niet.

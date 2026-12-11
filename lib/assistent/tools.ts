@@ -39,6 +39,16 @@ import { isHerdgangStand } from "../ticketing-herdgang/herdgang";
 import { occupancyByArea, type Occupancy } from "../ticketing-herdgang/occupancy";
 import { matchContext, overviewContext } from "../ticketing-stadion/context";
 import { loadStadionMatch, loadStadionOverview, MAX_COMPARISONS, pickSalesSeries } from "../ticketing-stadion/load";
+import {
+  campagnesContext,
+  leesLimiet,
+  MAX_LIMIET,
+  periodeVoor,
+  selecteerCampagnes,
+  STANDAARD_LIMIET,
+  type OverHeen,
+} from "../database/context";
+import { countAcrossCampaigns, loadCampaignOverview } from "../database/service";
 import type { AssistentTool } from "./toegang";
 
 const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
@@ -334,6 +344,65 @@ const fandeskTickets: AssistentTool = {
   },
 };
 
+/* ---------- Database ---------- */
+
+const databaseCampagnes: AssistentTool = {
+  name: "database_campagnes",
+  label: "Database · campagnes",
+  page: "/dashboard/database",
+  description: [
+    "Per campagne hoeveel deelnemers een nieuw SSO-record waren en hoeveel we al kenden. Zoals de pagina Database > Campagnes, met dezelfde cijfers. Gebruik deze tool eerst bij vragen over nieuwe records, nieuwe accounts of databasegroei per campagne: de aanmeldingen in Playable zeggen niet of iemand nieuw is.",
+    "Nieuw betekent: het SSO-account is aangemaakt op of na de startdatum van de campagne, ook als dat na de einddatum is. Bestaand: aangemaakt vóór de start. Onbekend: niet in de SSO-export. Wie vaker meedeed, telt per campagne één keer. Eén persoon kan bij meerdere campagnes als nieuw tellen; het totaal geeft daarom naast de som het aantal unieke nieuwe personen, en dat is het antwoord op \"hoeveel nieuwe records samen\".",
+    "Per campagne: naam, DMID, Playable-id (als dat in de titel of bestandsnaam staat), looptijd, aanmeldingen, unieke personen, nieuw, bestaand, onbekend en het aandeel nieuw; daaronder het totaal over alle gevonden campagnes. Alleen campagnes waarvan een collega de deelnemerslijst op de pagina heeft gezet. Alleen aantallen, geen persoonsgegevens.",
+    "Zoek met zoek op een woord uit de campagnenaam, (een deel van) het DMID-nummer of een stuk van de URL; hoofdletters en spaties tellen niet. Wil je een totaal over meerdere campagnes, zet de zoektermen dan in één aanroep, gescheiden door komma's: alleen dan kan het totaal ontdubbelen. van en tot (JJJJ-MM-DD) gaan over de dag van deelname, standaard het lopende seizoen vanaf 1 juli. Valt een campagne deels in de periode, dan telt alleen het deel erbinnen en staat het campagnetotaal erbij.",
+  ].join("\n\n"),
+  velden: {
+    zoek: {
+      type: "string",
+      description: "Optioneel: woord uit de campagnenaam, (deel van het) DMID-nummer of stuk van de URL. Meerdere termen gescheiden door komma's.",
+      pattern: "^[^\\n]{1,300}$",
+    },
+    van: { type: "string", description: "Optioneel: eerste dag van deelname, JJJJ-MM-DD. Standaard 1 juli van het lopende seizoen.", pattern: DAG },
+    tot: { type: "string", description: "Optioneel: laatste dag van deelname, JJJJ-MM-DD. Standaard vandaag.", pattern: DAG },
+    limiet: {
+      type: "string",
+      description: `Optioneel: hoeveel campagnes in de tabel, standaard ${STANDAARD_LIMIET}, hooguit ${MAX_LIMIET}. Het totaal telt altijd alle gevonden campagnes.`,
+      pattern: "^\\d{1,4}$",
+    },
+  },
+  verplicht: [],
+  async run({ zoek, van, tot, limiet }) {
+    const periode = periodeVoor({ van, tot }, todayInAmsterdam());
+    if ("fout" in periode) return periode.fout;
+    const overzicht = await loadCampaignOverview();
+    const selectie = selecteerCampagnes(overzicht.campaigns, { zoek, periode });
+
+    // Optellen telt dubbel; ontdubbelen leest de deelnemerslijsten en de bron.
+    let overHeen: OverHeen | null = null;
+    if (selectie.rijen.length >= 2) {
+      try {
+        overHeen = await countAcrossCampaigns(
+          selectie.rijen.map((r) => r.campagne),
+          { from: periode.van, to: periode.tot }
+        );
+      } catch (error) {
+        console.error("[assistent] database_campagnes: ontdubbelen mislukt:", error instanceof Error ? error.message : error);
+      }
+    }
+
+    return campagnesContext({
+      selectie,
+      totaalOpPagina: overzicht.campaigns.length,
+      periode,
+      zoek: zoek || undefined,
+      limiet: leesLimiet(limiet),
+      activeVersionId: overzicht.activeVersionId,
+      bron: overzicht.activeVersion,
+      overHeen,
+    });
+  },
+};
+
 export const ASSISTENT_TOOLS: AssistentTool[] = [
   stadionOverzicht,
   stadionWedstrijd,
@@ -344,4 +413,5 @@ export const ASSISTENT_TOOLS: AssistentTool[] = [
   kennisbankOnderwerpen,
   kennisbankPagina,
   fandeskTickets,
+  databaseCampagnes,
 ];

@@ -2,6 +2,8 @@
 
 import { cn } from "@/lib/utils";
 
+export { formatPercent } from "@/lib/database/format";
+
 /**
  * Opmaak en bouwstenen die de drie tabs van de Database-tool delen. Alles in
  * het Nederlands geformatteerd; de cijfers hier worden in rapportages geplakt.
@@ -17,15 +19,6 @@ export const OUTCOME_COLORS = {
 
 export function formatNumber(value: number): string {
   return value.toLocaleString("nl-NL");
-}
-
-/** Eén decimaal, want bij 40.000 deelnemers is een heel procent te grof. */
-export function formatPercent(part: number, total: number): string {
-  if (!total) return "—";
-  return `${((part / total) * 100).toLocaleString("nl-NL", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })}%`;
 }
 
 /** `YYYY-MM-DD` of een ISO-tijdstempel naar `3 jul 2025`. */

@@ -230,6 +230,22 @@ export function dedupe(index: PackedIndex): {
   };
 }
 
+/**
+ * De records waarvoor `keep` true geeft, in dezelfde volgorde. Een deel van een
+ * gesorteerde, ontdubbelde index is dus zelf ook gesorteerd en ontdubbeld.
+ */
+export function pick(index: PackedIndex, keep: (i: number) => boolean): PackedIndex {
+  const out = new Uint32Array(index.count * 2);
+  let n = 0;
+  for (let i = 0; i < index.count; i++) {
+    if (!keep(i)) continue;
+    out[n * 2 + LOW] = index.words[i * 2 + LOW];
+    out[n * 2 + HIGH] = index.words[i * 2 + HIGH];
+    n++;
+  }
+  return { words: out.slice(0, n * 2), count: n };
+}
+
 /* ---------- Serialiseren ---------- */
 
 export function toBytes(index: PackedIndex): Uint8Array<ArrayBuffer> {

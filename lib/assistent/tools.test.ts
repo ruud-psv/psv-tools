@@ -25,3 +25,15 @@ test("wachtlijst en seizoen: wie Ticketing Stadion mag zien, krijgt ze; de bron 
   assert.equal(ASSISTENT_TOOLS.find((t) => t.name === "wachtlijst")?.href, "/dashboard/wachtlijst");
   assert.equal(ASSISTENT_TOOLS.find((t) => t.name === "ticketing_stadion_seizoen")?.href, "/dashboard/ticketing-stadion/seizoen");
 });
+
+test("database_campagnes: alleen voor wie Database mag zien, alles optioneel, zoals de pagina", () => {
+  const tool = ASSISTENT_TOOLS.find((t) => t.name === "database_campagnes");
+  assert.ok(tool);
+  assert.equal(tool.page, "/dashboard/database");
+  assert.deepEqual(tool.verplicht, []);
+  assert.deepEqual(Object.keys(tool.velden), ["zoek", "van", "tot", "limiet"]);
+  assert.match(tool.description, /Zoals de pagina Database > Campagnes/);
+  assert.match(tool.description, /op of na de startdatum van de campagne/);
+  assert.ok(toolsVoor(["/dashboard/database"], ASSISTENT_TOOLS).some((t) => t.name === "database_campagnes"));
+  assert.ok(!toolsVoor(["/dashboard/ticketing-stadion", "/dashboard/landingspaginas"], ASSISTENT_TOOLS).some((t) => t.name === "database_campagnes"));
+});

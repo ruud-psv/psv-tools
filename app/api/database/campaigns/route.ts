@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
-import { isStale } from "@/lib/database/analysis";
 import {
-  listCampaigns,
   newCampaignId,
   putCampaignIndex,
   saveCampaign,
@@ -12,10 +10,10 @@ import {
   HASH_VERSION,
   fromBytes,
 } from "@/lib/database/index-format";
-import { getSourceState } from "@/lib/database/source-store";
 import {
   DatabaseError,
   analyzeCampaignById,
+  loadCampaignOverview,
   parseCampaignFields,
 } from "@/lib/database/service";
 import type { Campaign } from "@/lib/database/types";
@@ -31,12 +29,10 @@ export async function GET(req: NextRequest) {
   if ("error" in auth) return auth.error;
 
   try {
-    const [campaigns, state] = await Promise.all([listCampaigns(), getSourceState()]);
-    return NextResponse.json({
-      campaigns,
-      activeVersionId: state.activeVersionId,
-      staleCount: campaigns.filter((c) => isStale(c, state.activeVersionId)).length,
-    });
+    // Dezelfde functie als de assistent (`database_campagnes`), zodat die
+    // dezelfde cijfers leest als deze pagina.
+    const { campaigns, activeVersionId, staleCount } = await loadCampaignOverview();
+    return NextResponse.json({ campaigns, activeVersionId, staleCount });
   } catch (err) {
     console.error("[database/campaigns] GET mislukt:", err);
     return NextResponse.json({ error: "Ophalen van campagnes mislukt." }, { status: 500 });

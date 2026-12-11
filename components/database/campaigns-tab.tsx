@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isStale } from "@/lib/database/analysis";
 import { parseExport, type ParseResult } from "@/lib/database/csv";
 import { toBytes } from "@/lib/database/index-format";
 import type { Campaign } from "@/lib/database/types";
@@ -90,11 +91,7 @@ export function CampaignsTab({
         <CampaignCard
           key={campaign.id}
           campaign={campaign}
-          stale={
-            !campaign.analysis ||
-            !activeVersionId ||
-            campaign.analysis.sourceVersionId !== activeVersionId
-          }
+          stale={isStale(campaign, activeVersionId)}
           hasSource={hasSource}
           onChanged={onChanged}
         />

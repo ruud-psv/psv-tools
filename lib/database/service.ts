@@ -3,16 +3,27 @@
  * dun blijven en het hertellen na een nieuwe bron-upload maar op één plek staat.
  */
 
-import { analyzeCampaign, isStale } from "@/lib/database/analysis";
+import {
+  analyzeCampaign,
+  isStale,
+  newAcrossCampaigns,
+  participantsAcross,
+  type AcrossCount,
+  type DayRange,
+} from "@/lib/database/analysis";
 import {
   getCampaign,
   listCampaigns,
   readCampaignIndex,
   saveCampaign,
 } from "@/lib/database/campaign-store";
-import { getActiveVersion, readSourceIndex } from "@/lib/database/source-store";
-import { HASH_VERSION } from "@/lib/database/index-format";
-import type { Campaign } from "@/lib/database/types";
+import {
+  getActiveVersion,
+  getSourceState,
+  readSourceIndex,
+} from "@/lib/database/source-store";
+import { HASH_VERSION, type PackedIndex } from "@/lib/database/index-format";
+import type { Campaign, SourceVersion } from "@/lib/database/types";
 
 export class DatabaseError extends Error {
   readonly status: number;
@@ -21,6 +32,95 @@ export class DatabaseError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/**
+ * Wat de pagina bij het laden ophaalt (`GET /api/database/campaigns`), en wat
+ * de assistent leest (`database_campagnes`): alle campagnes met hun opgeslagen
+ * uitkomst, nieuwste eerst, en welke uitkomsten tegen een oudere bron zijn
+ * geteld.
+ */
+export async function loadCampaignOverview(): Promise<{
+  campaigns: Campaign[];
+  activeVersionId: string | null;
+  activeVersion: SourceVersion | null;
+  staleCount: number;
+}> {
+  const [campaigns, state] = await Promise.all([listCampaigns(), getSourceState()]);
+  return {
+    campaigns,
+    activeVersionId: state.activeVersionId,
+    activeVersion: state.versions.find((v) => v.id === state.activeVersionId) ?? null,
+    staleCount: campaigns.filter((c) => isStale(c, state.activeVersionId)).length,
+  };
+}
+
+/**
+ * Telt een rij campagnes samen, zonder iemand dubbel te tellen: unieke
+ * deelnemers, en unieke personen die bij minstens één campagne als nieuw
+ * tellen (tegen de actieve bron). Alleen deelnames binnen `range`.
+ *
+ * Leest de deelnemerslijsten en, voor "nieuw", de bronindex; dat is zwaarder
+ * dan de opgeslagen uitkomsten, dus alleen aanroepen voor twee of meer
+ * campagnes.
+ */
+export async function countAcrossCampaigns(
+  campaigns: Campaign[],
+  range?: DayRange
+): Promise<{
+  participants: AcrossCount;
+  /** Null zonder actieve bron. */
+  isNew: (AcrossCount & { perCampaign: Record<string, number> }) | null;
+  /** Campagnes die niet mee konden: lijst ontbreekt of oudere versie van de tool. */
+  skipped: string[];
+}> {
+  // In groepjes: een zoekterm kan tientallen campagnes opleveren.
+  const indexes: (PackedIndex | null)[] = [];
+  for (let start = 0; start < campaigns.length; start += 8) {
+    indexes.push(
+      ...(await Promise.all(
+        campaigns
+          .slice(start, start + 8)
+          .map((c) => (c.hashVersion === HASH_VERSION ? readCampaignIndex(c.id) : null))
+      ))
+    );
+  }
+  const entries: { campaign: Campaign; index: PackedIndex }[] = [];
+  const skipped: string[] = [];
+  campaigns.forEach((campaign, i) => {
+    const index = indexes[i];
+    if (index) entries.push({ campaign, index });
+    else skipped.push(campaign.id);
+  });
+
+  const participants = participantsAcross(
+    entries.map((e) => e.index),
+    range
+  );
+
+  const version = await getActiveVersion();
+  if (!version || version.hashVersion !== HASH_VERSION) {
+    return { participants, isNew: null, skipped };
+  }
+  const source = await readSourceIndex(version.id);
+  if (!source) throw new DatabaseError("Het bronbestand kon niet worden gelezen.", 500);
+
+  const counted = newAcrossCampaigns(
+    entries.map((e) => ({ startDate: e.campaign.startDate, index: e.index })),
+    source,
+    range
+  );
+  return {
+    participants,
+    isNew: {
+      unique: counted.unique,
+      inMultiple: counted.inMultiple,
+      perCampaign: Object.fromEntries(
+        entries.map((e, i) => [e.campaign.id, counted.perCampaign[i]])
+      ),
+    },
+    skipped,
+  };
 }
 
 /**

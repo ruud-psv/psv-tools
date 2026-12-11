@@ -41,6 +41,16 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-assistent-database-campagnes",
+    datum: "2026-12-11",
+    soort: "nieuw-in",
+    titel: "Vraag de assistent naar nieuwe records per campagne",
+    tekst:
+      "De assistent kent nu de campagnes uit Database: per campagne zie je hoeveel deelnemers nieuw waren in de database en hoeveel we al kenden. Handig als je wilt weten wat een reeks campagnes, zoals die rond de Champions League, samen opleverde, zonder dat iemand dubbel telt.",
+    href: "/dashboard/assistent",
+    toegang: ["/dashboard/assistent", "/dashboard/database"],
+  },
+  {
     id: "2026-12-dm-accounts-triggers",
     datum: "2026-12-04",
     soort: "nieuw-in",

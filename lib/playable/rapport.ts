@@ -62,7 +62,7 @@ export function normaliseerCampagne(raw: Record<string, unknown>): PlayableCampa
 }
 
 /** Kleine letters, zonder accenten, spaties en leestekens: "Coen Dillen" vindt ook /coendillen. */
-function plat(tekst: string): string {
+export function plat(tekst: string): string {
   return tekst
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
