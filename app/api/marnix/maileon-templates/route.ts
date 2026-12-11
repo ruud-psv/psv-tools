@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { maileonConceptApi, maileonVraag } from "@/lib/maileon/concept";
-import { CONCEPT_ACCOUNT, nieuwVoorbeeldId, saveMailingVoorbeeld, saveVoorbeeld } from "@/lib/maileon/concept-opslag";
+import { nieuwVoorbeeldId, saveVoorbeeld } from "@/lib/maileon/concept-opslag";
 import { voorbeeldPad } from "@/lib/maileon/concept-zetten";
 import { MaileonConfigError, MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
 import {
@@ -97,7 +97,6 @@ export async function POST(req: NextRequest) {
     if (html) {
       const voorbeeldId = nieuwVoorbeeldId();
       await saveVoorbeeld({ id: voorbeeldId, html, bron: "maileon", mailingId, bijgewerkt });
-      await saveMailingVoorbeeld({ account: CONCEPT_ACCOUNT, mailingId, voorbeeldId }).catch(() => undefined);
       voorbeeldUrl = voorbeeldPad(voorbeeldId);
     }
   } catch (err) {
