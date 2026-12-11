@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { getAccess } from "@/lib/access-store";
 import { geldigDoel, leesDoelen, zetCpaDoel } from "@/lib/paid-ads/doelen-store";
 
@@ -45,7 +46,9 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    return NextResponse.json(await zetCpaDoel(unit, doel));
+    const doelen = await zetCpaDoel(unit, doel);
+    trackServer(req, "doel_opgeslagen", { tool: PAGINA });
+    return NextResponse.json(doelen);
   } catch (err) {
     console.error("[paid-ads] doel opslaan mislukt:", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Doel opslaan mislukt." }, { status: 500 });

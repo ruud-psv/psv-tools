@@ -75,6 +75,22 @@ export interface AsanaBijlage {
   bron?: "taak" | "vormgeving";
 }
 
+export interface AsanaSubtaak {
+  gid: string;
+  naam: string;
+  /** Afgevinkt in Asana. */
+  klaar?: boolean;
+}
+
+export interface AsanaReactie {
+  gid: string;
+  /** De reactie als platte tekst. */
+  tekst: string;
+  door?: string;
+  /** Wanneer geplaatst (ISO). */
+  op?: string;
+}
+
 /** Zo groot mag een bijlage zijn die PSV Tools ophaalt: ruim voor een beeld in een mail. */
 export const MAX_BIJLAGE = 8 * 1024 * 1024;
 
@@ -84,8 +100,10 @@ export interface AsanaApi {
   takenInSectie(sectieGid: string): Promise<AsanaTaak[]>;
   taak(gid: string): Promise<AsanaTaak>;
   bijlagen(taakGid: string): Promise<AsanaBijlage[]>;
-  /** De subtaken van een taak (naam en ID). */
-  subtaken(taakGid: string): Promise<{ gid: string; naam: string }[]>;
+  /** De subtaken van een taak (naam en ID, en of hij af is). */
+  subtaken(taakGid: string): Promise<AsanaSubtaak[]>;
+  /** De reacties op een taak (geen andere activiteit), oudste eerst. */
+  reacties(taakGid: string): Promise<AsanaReactie[]>;
   /** Het bestand van een bijlage die in Asana zelf staat, hooguit `MAX_BIJLAGE` groot. */
   downloadBijlage(bijlageGid: string): Promise<{ data: ArrayBuffer; contentType: string }>;
   plaatsReactie(taakGid: string, htmlText: string): Promise<void>;
@@ -222,8 +240,24 @@ export function asanaApi(config: { token: string }, doeFetch: typeof fetch = fet
       });
     },
     async subtaken(taakGid) {
-      const ruw = await vraag<{ gid?: unknown; name?: unknown }[]>("GET", `/tasks/${gid(taakGid)}/subtasks`, { params: { opt_fields: "name" } });
-      return (ruw ?? []).map((t) => ({ gid: tekst(t.gid), naam: tekst(t.name) }));
+      const ruw = await vraag<{ gid?: unknown; name?: unknown; completed?: unknown }[]>("GET", `/tasks/${gid(taakGid)}/subtasks`, {
+        params: { opt_fields: "name,completed" },
+      });
+      return (ruw ?? []).map((t) => ({ gid: tekst(t.gid), naam: tekst(t.name), klaar: t.completed === true }));
+    },
+    async reacties(taakGid) {
+      const ruw = await vraag<{ gid?: unknown; resource_subtype?: unknown; text?: unknown; created_at?: unknown; created_by?: { name?: unknown } }[]>(
+        "GET",
+        `/tasks/${gid(taakGid)}/stories`,
+        { params: { opt_fields: "resource_subtype,text,created_at,created_by.name", limit: "100" } }
+      );
+      return (ruw ?? [])
+        .filter((r) => r.resource_subtype === "comment_added")
+        .map((r) => {
+          const door = tekst(r.created_by?.name);
+          const op = tekst(r.created_at);
+          return { gid: tekst(r.gid), tekst: tekst(r.text), ...(door && { door }), ...(op && { op }) };
+        });
     },
     async downloadBijlage(bijlageGid) {
       // De download_url is een tijdelijke, ondertekende link; daar hoort geen token bij.

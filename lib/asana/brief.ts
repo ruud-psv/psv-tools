@@ -1,17 +1,20 @@
 import { NAAM_ADVIES } from "@/lib/maileon/concept-naam";
 import type { Template } from "@/lib/mail-builder/html";
+import { metSlotteken, verbeterTekens, type Wijziging } from "@/lib/taal/verbeter";
 
 import { HEADER_LINK_PUNT } from "./beelden";
+import { mislukteFeedbackPunt, pasAanpassingenToe, type Aanpassing, type BronTekst, type Mislukt } from "./feedback-tekst";
 import { LINK, SCHUIN_AAN, SCHUIN_UIT, VET_AAN, VET_UIT, htmlNaarBrief, isAdres, leesbareTekst, zonderOpmaak } from "./rijke-tekst";
 
 /**
  * Een content brief uit Asana omzetten naar een opzet voor de Mail Builder,
  * voor elk template dat de Mail Builder kent. Zonder AI: vaste regels op het
  * sjabloon van de content brief ("💻 CONTENT BRIEF" met Doelgroepen,
- * Onderwerp, Snippet, Copy, Footer, Header). De tekst blijft letterlijk wat de
- * aanvrager schreef; alleen de opbouw (blokken, titels, knoppen,
- * opsommingen) wordt afgeleid. Wat niet zeker is, komt in de punten, zodat
- * Digital het ziet.
+ * Onderwerp, Snippet, Copy, Footer, Header). De tekst blijft wat de aanvrager
+ * schreef, op echte fouten en de huisstijl na (spaties, leestekens, bedragen,
+ * namen; `lib/taal/`): die verbetert PSV Tools, en de punten zeggen wat er
+ * veranderde. De opbouw (blokken, titels, knoppen, opsommingen) wordt
+ * afgeleid. Wat niet zeker is, komt in de punten, zodat Digital het ziet.
  *
  * Puur (geen netwerk, geen React), zodat de route en de tests hem delen. De
  * HTML maakt `lib/asana/mail.ts` daarna met de generator van de Mail Builder.
@@ -107,6 +110,18 @@ export interface MailOpzet {
   heeftAfsluitRegel: boolean;
   afsluitRegel: string;
   disclaimerTekst?: string;
+  /**
+   * De blokken uit de copy met de titel apart, voor elk template. Een template
+   * uit Maileon gebruikt deze (`lib/maileon/template-vullen.ts`); de Mail
+   * Builder niet.
+   */
+  copyBlokken?: BlokOpzet[];
+  /**
+   * Het template zoals de brief het noemt ("Kaartverkoop Vrouwen"), als dat
+   * een variant is van `template`: een template uit Maileon met die naam gaat
+   * dan voor. De regels blijven die van `template`.
+   */
+  templateNaam?: string;
   // Pre-match (PSV 1 en Vrouwen)
   prematchBlocks?: PrematchBlokOpzet[];
   prematchHeeftCta?: boolean;
@@ -126,7 +141,8 @@ export interface MailOpzet {
 }
 
 export interface Punt {
-  soort: "nodig" | "let-op";
+  /** "verbeterd": PSV Tools heeft een taalfout in de mail verbeterd (de brief in Asana blijft zoals hij is). */
+  soort: "nodig" | "let-op" | "verbeterd";
   tekst: string;
 }
 
@@ -140,6 +156,14 @@ export interface BriefUitkomst {
   beeldenInBrief: string[];
   /** De link achter "Link / URL CTA", voor knoppen zonder eigen link. */
   ctaLink: string;
+  /**
+   * De tekst die feedback mag aanpassen, zoals hij in de brief staat (met
+   * eerdere feedback erin, vóór de taalregels): wat Claude bij nieuwe
+   * feedback leest (`lib/asana/feedback.ts`).
+   */
+  bron: BronTekst;
+  /** Feedback van eerder (`opties.aanpassingen`) die niet meer op de brief past. */
+  feedbackMislukt: Mislukt[];
 }
 
 export interface TaakInvoer {
@@ -342,6 +366,11 @@ function escapeHtml(tekst: string): string {
 const ADRES = String.raw`(?:https?:\/\/|www\.)\S+`;
 /** "Button: LABEL: url", "Knop: LABEL: url" of "LABEL: url" (zoals "Bestel tickets!: www.psv.nl/…"). */
 const KNOP = new RegExp(String.raw`^\s*(?:(?:button|knop|cta)\s*:\s*)?([^:]{1,50}?)\s*:\s*(${ADRES})\s*$`, "i");
+/**
+ * "Button: LABEL https://…": de link met een spatie direct achter het label, zonder dubbele punt.
+ * Moet vóór `KNOP_MET_PLEK`, anders wordt "https" deel van het label en "//…" de plek.
+ */
+const KNOP_LINK_ERACHTER = new RegExp(String.raw`^\s*(?:button|knop|cta)\s*:\s*([^:]{1,50}?)\s*[→»>]?\s+(${ADRES})\s*$`, "i");
 /** "<SCOOR TICKETS: > url": een dubbele punt tussen de haken of een link erachter; "<KORTINGSCODE>" is geen knop. */
 const KNOP_HAKEN = /^\s*<\s*([^<>:]{1,50}?)\s*(:)?\s*>\s*:?\s*(\S+)?\s*$/;
 /** "[SHOP NU]", met of zonder link erachter. */
@@ -438,6 +467,7 @@ interface Knop {
  *
  * - een link met eigen tekst, alleen op de regel (in de opgemaakte brief);
  * - "Button: LABEL: url", "Knop: LABEL: url" of "LABEL: url";
+ * - "Button: LABEL url", zonder dubbele punt voor de link;
  * - "Button: LABEL: (link enquete)", met een plek voor de link;
  * - "<LABEL: > url";
  * - "[LABEL]", met of zonder link erachter;
@@ -463,6 +493,9 @@ function knopIn(regels: string[], i: number): Knop | null {
   const plat = zonderOpmaak(regel).trim();
   const metAdres = plat.match(KNOP);
   if (metAdres) return { label: metAdres[1], url: schoonAdres(metAdres[2]), regels: 1 };
+
+  const linkErachter = plat.match(KNOP_LINK_ERACHTER);
+  if (linkErachter) return { label: linkErachter[1], url: schoonAdres(linkErachter[2]), regels: 1 };
 
   const metPlek = plat.match(KNOP_MET_PLEK);
   if (metPlek) {
@@ -554,6 +587,8 @@ export interface CopyUitkomst {
   knoppenMetPlek: { label: string; plek: string; url: string }[];
   /** De copy zonder knoppen en dynamische velden: daarin zoekt de controle naar placeholders. */
   tekst: string;
+  /** Punten en dubbele punten die PSV Tools achter een alinea zette (`metSlotteken`). */
+  verbeteringen: Wijziging[];
 }
 
 /**
@@ -574,6 +609,7 @@ export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []):
     knoppenOpVolgorde: [],
     knoppenMetPlek: [],
     tekst: "",
+    verbeteringen: [],
   };
   const tekstRegels: string[] = [];
 
@@ -658,8 +694,12 @@ export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []):
       })
       .join("<br>");
 
+  /** Begint de alinea met een opsomming of dynamische velden? Dan krijgt de tekst ervoor een dubbele punt. */
+  const isLijst = (alinea: string[] | undefined) =>
+    Boolean(alinea?.length && (isOpsomming(alinea[0]) || DYNAMISCH.test(zonderOpmaak(alinea[0]))));
+
   let afsluiting: string[] | null = null;
-  for (const alinea of delen) {
+  for (const [n, alinea] of delen.entries()) {
     if (afsluiting || AFSLUITING.test(leesbareTekst(alinea[0]))) {
       if (!afsluiting) sluit();
       afsluiting = [...(afsluiting ?? []), regelsHtml(alinea)];
@@ -673,26 +713,34 @@ export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []):
       regels = alinea.slice(1);
     }
     let tekst: string[] = [];
-    const spoel = () => {
-      if (tekst.length) voegToe(regelsHtml(tekst));
+    // Een gewone alinea eindigt met een punt, of met een dubbele punt als er een lijst volgt. Niet na een opsomming.
+    const spoel = (lijstErna: boolean) => {
+      if (!tekst.length) return;
+      const laatste = tekst.length - 1;
+      if (!isOpsomming(tekst[laatste])) {
+        const { regel, wijziging } = metSlotteken(tekst[laatste], lijstErna ? ":" : ".");
+        tekst[laatste] = regel;
+        if (wijziging) uit.verbeteringen.push(wijziging);
+      }
+      voegToe(regelsHtml(tekst));
       tekst = [];
     };
     for (let i = 0; i < regels.length; i++) {
       const knop = knopIn(regels, i);
       const dyn = zonderOpmaak(regels[i]).match(DYNAMISCH);
       if (knop) {
-        spoel();
+        spoel(false);
         zetKnop(knop.label, knop.url, knop.plek);
         i += knop.regels - 1;
       } else if (dyn) {
-        spoel();
+        spoel(true);
         voegToe(dynamischHtml(dyn[1]));
       } else {
         tekst.push(regels[i]);
         tekstRegels.push(leesbareTekst(regels[i]));
       }
     }
-    spoel();
+    spoel(isLijst(delen[n + 1]));
   }
   sluit();
 
@@ -736,6 +784,9 @@ function sleutelVan(tekst: string): string {
 const TEMPLATE_NAMEN: Record<string, Template> = {
   kaartverkoop: "kaartverkoop",
   psvkaartverkoop: "kaartverkoop",
+  // Varianten met een eigen template in Maileon (`templateNaam` in de opzet).
+  kaartverkoopvrouwen: "kaartverkoop",
+  psvkaartverkoopvrouwen: "kaartverkoop",
   ticketing: "kaartverkoop",
   prematch: "prematch",
   prematchpsv1: "prematch",
@@ -769,6 +820,17 @@ const TEMPLATE_NAMEN: Record<string, Template> = {
 
 function templateVanNaam(naam: string): Template | undefined {
   return TEMPLATE_NAMEN[sleutelVan(naam)];
+}
+
+/**
+ * Varianten van een template met een eigen template in Maileon, maar de regels
+ * van het template zelf. Een nieuwe variant: hier en in `TEMPLATE_NAMEN`.
+ */
+const VARIANTEN = new Set(["kaartverkoopvrouwen", "psvkaartverkoopvrouwen"]);
+
+/** Noemt de brief een variant ("Kaartverkoop Vrouwen") in plaats van het template zelf? */
+function isVariant(naam: string): boolean {
+  return VARIANTEN.has(sleutelVan(naam));
 }
 
 /** "Template" of "Template:" als los kopje, met de naam op een volgende regel. */
@@ -820,12 +882,12 @@ function templateUitNotes(notes: string): { template: Template; naam: string } |
  * 3. de exploitatie (Ticketing, Merch, Business, Partner, Soccer School,
  *    Tours, Play).
  */
-export function kiesTemplate(taak: TaakInvoer): { template: Template; reden: string } | null {
+export function kiesTemplate(taak: TaakInvoer): { template: Template; reden: string; naam?: string } | null {
   const veld = Object.entries(taak.velden ?? {}).find(([naam]) => /template/i.test(naam))?.[1];
   const uitVeld = veld ? templateVanNaam(veld) : undefined;
-  if (veld && uitVeld) return { template: uitVeld, reden: `"Template: ${veld.trim()}"` };
+  if (veld && uitVeld) return { template: uitVeld, reden: `"Template: ${veld.trim()}"`, naam: veld.trim() };
   const uitNotes = templateUitNotes(taak.notes);
-  if (uitNotes) return { template: uitNotes.template, reden: `"Template: ${uitNotes.naam}"` };
+  if (uitNotes) return { template: uitNotes.template, reden: `"Template: ${uitNotes.naam}"`, naam: uitNotes.naam };
 
   const naam = taak.naam.toLowerCase();
   const exploitatie = exploitatieVan(taak).toUpperCase();
@@ -1033,10 +1095,12 @@ function bouwOpzet(
 
 /**
  * Nog in te vullen: "<datum>", "{NAAM}", "XX maart", "(naam)" of "[voornaam]" buiten de aanhef,
- * "(.... zin over de uitslag)" en "(link enquete)".
+ * "(.... zin over de uitslag)", "(link enquete)", en hoofdletters tussen haken: "(AANTAL)",
+ * "[BEDRAG]", "(TBD)". Afkortingen als "(PSV)", "(SCC)" en "(KNVB)" niet: drie letters tellen
+ * alleen als TBD, TBA of NNB, en bekende afkortingen van vier letters staan in de uitzondering.
  */
 const PLACEHOLDER =
-  /<\s*[A-Za-z][A-Za-z _-]{2,40}\s*>|\{(?!VOORNAAM\})[A-Z][A-Z _-]{2,40}\}|\bX{2,}\b|[([]\s*(?:[Vv]oor)?[Nn]aam\s*[)\]]|[([]\s*(?:\.{2,}|…)[^)\]]{0,80}[)\]]|[([]\s*[Ll]ink\b[^)\]]{0,40}[)\]]/g;
+  /<\s*[A-Za-z][A-Za-z _-]{2,40}\s*>|\{(?!VOORNAAM\})[A-Z][A-Z _-]{2,40}\}|\bX{2,}\b|[([]\s*(?:[Vv]oor)?[Nn]aam\s*[)\]]|[([]\s*(?:\.{2,}|…)[^)\]]{0,80}[)\]]|[([]\s*[Ll]ink\b[^)\]]{0,40}[)\]]|[([]\s*(?!(?:KNVB|UEFA|FIFA|ESPN)\s*[)\]])(?:[A-Z]{4,}(?:[ _-][A-Z]{2,}){0,3}|TBD|TBA|NNB)\s*[)\]]/g;
 const ONDERWERP_MOBIEL = 50;
 /** De voornaam als plek in de tekst: "<voornaam>", "(naam)", "[voornaam]". */
 const VOORNAAM_PLEK = /^[<([{]\s*(?:voor)?naam\s*[>)\]}]$/i;
@@ -1045,6 +1109,25 @@ const NUMMER_PLEK = /<\s*(?:lid|relatie|member)s?nummer\s*>/i;
 
 const ENGELSE_WOORDEN = /\b(?:the|and|you|your|you're|we're|with|our|this|will|please|thanks|join|enjoy|get|see|from)\b/gi;
 const NEDERLANDSE_WOORDEN = /\b(?:de|het|een|en|je|jij|jouw|met|voor|ons|onze|deze|wordt|naar|bij|van|zijn|niet)\b/gi;
+
+/** Waar een taalverbetering zat, zoals de reactie het noemt. */
+type TaalVeld = "onderwerp" | "snippet" | "copy" | "footer";
+interface TaalWijziging extends Wijziging {
+  veld: TaalVeld;
+}
+
+/** De taalverbeteringen als punten: één per regel, met de velden en hooguit twee voorbeelden. */
+export function taalPunten(wijzigingen: TaalWijziging[]): Punt[] {
+  const perRegel = new Map<string, TaalWijziging[]>();
+  for (const w of wijzigingen) perRegel.set(w.regel, [...(perRegel.get(w.regel) ?? []), w]);
+  return [...perRegel.values()].map((lijst) => {
+    const velden = [...new Set(lijst.map((w) => w.veld))].join(", ");
+    const voorbeelden = [...new Set(lijst.map((w) => w.fragment))].slice(0, 2);
+    const rest = lijst.length - voorbeelden.length;
+    const tekst = `${lijst[0].uitleg} (${velden}): ${voorbeelden.map((f) => `"${f}"`).join(" en ")}${rest > 0 ? `, en nog ${rest} keer` : ""}`;
+    return { soort: "verbeterd" as const, tekst };
+  });
+}
 
 /** Engelse copy: veel meer Engelse dan Nederlandse woordjes. */
 export function lijktEngels(tekst: string): boolean {
@@ -1058,15 +1141,65 @@ export function lijktEngels(tekst: string): boolean {
  * punten die opvallen. `uniek` (in het testproject: een stuk van het ID van de
  * taak) maakt de naam van de mailing uniek.
  */
-export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag?: string; uniek?: string }): BriefUitkomst {
+/** De tekst uit de brief die feedback mag aanpassen. */
+function bronVan(velden: BriefVelden): BronTekst {
+  return {
+    onderwerp: velden.onderwerp,
+    snippet: velden.snippet,
+    copy: velden.copy,
+    footer: velden.footer,
+    links: velden.ctaLinks.join("\n"),
+  };
+}
+
+/** De velden met de aangepaste tekst; zijn de links aangepast, dan opnieuw gelezen. */
+function metBron(velden: BriefVelden, bron: BronTekst): BriefVelden {
+  const links = bron.links === velden.ctaLinks.join("\n") ? velden.ctaLinks : alleLinks(bron.links);
+  return {
+    ...velden,
+    onderwerp: bron.onderwerp.replace(/\s*\n\s*/g, " ").trim(),
+    snippet: bron.snippet.replace(/\s*\n\s*/g, " ").trim(),
+    copy: bron.copy,
+    footer: bron.footer.replace(/\s*\n\s*/g, " ").trim(),
+    ctaLinks: links,
+    ctaLink: links[0] ?? "",
+  };
+}
+
+/**
+ * `opties.aanpassingen`: feedback die al verwerkt is (`lib/asana/feedback-tekst.ts`).
+ * Die gaat over de tekst van de brief, vóór de taalregels, zodat de nieuwe
+ * tekst dezelfde controles krijgt als de rest.
+ */
+export function briefNaarMail(
+  taak: TaakInvoer,
+  opties: { test: boolean; vandaag?: string; uniek?: string; aanpassingen?: readonly Aanpassing[] }
+): BriefUitkomst {
   // De opgemaakte beschrijving als die er is: daarin staan de tekst op knoppen, doorgestreepte keuzes en vet.
   const bron = taak.htmlNotes?.trim() ? htmlNaarBrief(taak.htmlNotes) : { tekst: taak.notes, beeldenInTekst: [] };
-  const velden = leesBrief(bron.tekst);
+  const uitBrief = leesBrief(bron.tekst);
+  const feedback = opties.aanpassingen?.length ? pasAanpassingenToe(bronVan(uitBrief), opties.aanpassingen) : null;
+  const gelezen = feedback ? metBron(uitBrief, feedback.bron) : uitBrief;
+  // Taal, stap 1: echte fouten en huisstijl binnen de regels (`lib/taal/`). De opbouw blijft gelijk.
+  const taal: TaalWijziging[] = [];
+  const verbeter = (veld: TaalVeld, tekst: string) => {
+    const uit = verbeterTekens(tekst);
+    taal.push(...uit.wijzigingen.map((w) => ({ ...w, veld })));
+    return uit.tekst;
+  };
+  const velden: BriefVelden = {
+    ...gelezen,
+    onderwerp: verbeter("onderwerp", gelezen.onderwerp),
+    snippet: verbeter("snippet", gelezen.snippet),
+    copy: verbeter("copy", gelezen.copy),
+    footer: verbeter("footer", gelezen.footer),
+  };
   const punten: Punt[] = [];
   const nodig = (tekst: string) => punten.push({ soort: "nodig", tekst });
   const letOp = (tekst: string) => punten.push({ soort: "let-op", tekst });
 
   if (!velden.gevonden) nodig("Geen content brief gevonden in de beschrijving van de taak.");
+  for (const m of feedback?.mislukt ?? []) letOp(mislukteFeedbackPunt(m));
 
   const keuze = kiesTemplate(taak);
   if (!keuze) {
@@ -1104,14 +1237,18 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
 
   if (/\{NAAM OPT-IN\}/i.test(velden.footer)) nodig('Footer: "{NAAM OPT-IN}" is nog niet ingevuld.');
   // "Jouw lidnummer is <lidnummer>." in de footer: het template zet het relatienummer er al onder.
-  const footer = velden.footer
+  const zonderNummer = velden.footer
     .split(/(?<=[.!?])\s+/)
     .filter((zin) => !NUMMER_PLEK.test(zin))
     .join(" ")
     .trim();
-  if (footer !== velden.footer) letOp("Footer: de zin met het lidnummer is weggelaten; het template zet het relatienummer al onder de mail.");
+  if (zonderNummer !== velden.footer) letOp("Footer: de zin met het lidnummer is weggelaten; het template zet het relatienummer al onder de mail.");
+  // Taal, stap 2: de footer is een zin en eindigt met een punt.
+  const { regel: footer, wijziging: footerPunt } = metSlotteken(zonderNummer, ".");
+  if (footerPunt) taal.push({ ...footerPunt, veld: "footer" });
 
   const copy = copyNaarBlokken(velden.copy, velden.ctaLinks);
+  taal.push(...copy.verbeteringen.map((w) => ({ ...w, veld: "copy" as const })));
 
   // De voornaam in onderwerp of snippet zet PSV Tools niet om; de rest is nog in te vullen.
   const voorvertoning = [...new Set([...`${velden.onderwerp}\n${velden.snippet}`.matchAll(PLACEHOLDER)].map((m) => m[0]))];
@@ -1146,6 +1283,8 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
     letOp("De copy is Engels, maar de vaste teksten van het template (boven en onder de mail) zijn Nederlands. Controleer de mail in Maileon.");
   }
 
+  punten.push(...taalPunten(taal));
+
   let opzet: MailOpzet | null = null;
   if (keuze) {
     // Alt-tekst van de header: het onderwerp, zonder emoji vooraan of achteraan.
@@ -1169,9 +1308,20 @@ export function briefNaarMail(taak: TaakInvoer, opties: { test: boolean; vandaag
       heeftAfsluitRegel: Boolean(copy.afsluiting),
       afsluitRegel: copy.afsluiting ?? "",
       ...(footer && { disclaimerTekst: footer }),
+      copyBlokken: copy.blocks,
+      ...(keuze.naam && isVariant(keuze.naam) && { templateNaam: keuze.naam }),
     };
     opzet = bouwOpzet(keuze.template, basis, copy, velden.ctaLink, heroAlt, letOp, nodig);
   }
 
-  return { velden, opzet, onderwerp: velden.onderwerp, punten, beeldenInBrief: fotosVoorBd(bron.tekst), ctaLink: velden.ctaLink };
+  return {
+    velden,
+    opzet,
+    onderwerp: velden.onderwerp,
+    punten,
+    beeldenInBrief: fotosVoorBd(bron.tekst),
+    ctaLink: velden.ctaLink,
+    bron: bronVan(gelezen),
+    feedbackMislukt: feedback?.mislukt ?? [],
+  };
 }

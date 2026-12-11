@@ -5,6 +5,7 @@ import { modelVoor } from "@/lib/modellen/store";
 import { buildAnalysisContext } from "@/lib/dm-analysis";
 import type { DmContext, MailingSummary, Totals } from "@/lib/dm-analysis";
 import { authorize } from "@/lib/auth";
+import { trackServer } from "@/lib/gebruik/server";
 
 
 /* ---------- Types ---------- */
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest) {
 
     const tekst = tekstUit(message.content).trim();
     const answer = tekst || ((message.stop_reason as string) === "refusal" ? GEWEIGERD : "");
+    trackServer(req, "vraag_beantwoord", { tool: "/dashboard/dm-performance" });
     return NextResponse.json({ answer });
   } catch (error) {
     return NextResponse.json(

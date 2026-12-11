@@ -36,6 +36,7 @@
   ],
   "exclude": [
     "node_modules",
-    "packages/groepsfoto-edge"
+    "packages/groepsfoto-edge",
+    "packages/fotomoment-edge"
   ]
 }

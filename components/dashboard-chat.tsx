@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ASSISTENT_HREF, zetEersteVraag } from "@/lib/assistent-start";
+import { track } from "@/lib/gebruik/client";
 
 /** Hoe lang de overgang naar de assistent duurt voordat de pagina wisselt. */
 const OVERGANG_MS = 320;
@@ -36,6 +37,7 @@ export function DashboardChat({ greeting, firstName }: { greeting: string; first
     const q = vraag.trim();
     if (!q || verstuurd) return;
     zetEersteVraag(q);
+    track("chat_gestart");
     setInvoer(q);
     setVerstuurd(true);
     const rustig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

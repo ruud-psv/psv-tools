@@ -30,6 +30,7 @@ import {
   X,
   Calendar,
 } from "lucide-react";
+import { track } from "@/lib/gebruik/client";
 import type { Campaign, PlayableTotals } from "@/lib/playable-analysis";
 import type { CampaignStatistics } from "@/app/api/playable/[id]/route";
 import type { PlayableInsightResult } from "@/lib/insights/playable";
@@ -909,7 +910,7 @@ export function PlayableDashboard() {
                     {activeCampaigns.map((c) => (
                       <button
                         key={c.id}
-                        onClick={() => setSelectedCampaign(c)}
+                        onClick={() => { setSelectedCampaign(c); track("campagne_bekeken"); }}
                         className={`text-left rounded-md border p-3 transition-colors ${
                           selectedCampaign?.id === c.id
                             ? "border-psv-red-primary bg-psv-red-primary/5"
@@ -944,7 +945,7 @@ export function PlayableDashboard() {
           {/* Full table */}
           <CampaignTable
             campaigns={campaigns}
-            onSelect={setSelectedCampaign}
+            onSelect={(c) => { setSelectedCampaign(c); track("campagne_bekeken"); }}
             selectedId={selectedCampaign?.id ?? null}
           />
 

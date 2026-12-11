@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { HASH_VERSION } from "@/lib/database/index-format";
 import {
   commitSourceVersion,
@@ -104,6 +105,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const state = await commitSourceVersion(version);
+    trackServer(req, "bron_geupload", { tool: "/dashboard/database" });
     return NextResponse.json({ state });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

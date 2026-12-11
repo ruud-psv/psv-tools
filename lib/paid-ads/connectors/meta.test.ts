@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { fetchMetaCreativeImageUrls, isMetaId, metaConnector } from "./meta";
+import {
+  fetchMetaAdSetInstellingen,
+  fetchMetaAdSetTotaal,
+  fetchMetaCreativeImageUrls,
+  fetchMetaKern,
+  isMetaId,
+  metaAccountPath,
+  metaConnector,
+} from "./meta";
 
 /** 60 advertentiesets: twee blokken voor de targeting, van 50 en van 10. */
 const ADSET_IDS = Array.from({ length: 60 }, (_, i) => String(2001 + i));
@@ -240,4 +248,40 @@ test("lukt de status niet, dan is hij onbekend en komt de reden mee", async () =
   assert.ok(result.ads.every((a) => a.active === null));
   assert.equal(result.warnings?.length, 1);
   assert.equal(result.warnings?.[0].part, "status");
+});
+
+test("analyse: kerncijfers zonder de extra's van het dashboard, met de aan/uit-status", async () => {
+  const calls = mockGraph(found);
+  const result = await fetchMetaKern(WINDOW, { ads: true });
+  assert.equal(result.context.get("c1")?.name, "Campagne");
+  assert.equal(result.adSets.length, ADSET_IDS.length);
+  assert.equal(result.ads.length, AD_IDS.length);
+  assert.ok(result.ads.every((a) => a.active === true));
+  // Geen targeting, demografie of dagreeks.
+  assert.equal(calls.length, 0);
+  assert.equal(metaAccountPath(), "act_123");
+
+  const zonderAds = await fetchMetaKern(WINDOW);
+  assert.equal(zonderAds.ads.length, 0);
+});
+
+test("analyse: instellingen en totale besteding per advertentieset uit de lijst van het account", async () => {
+  const calls = mockGraph((ids, url) => {
+    const fields = url.searchParams.get("fields") ?? "";
+    if (fields.includes("insights.date_preset(maximum)")) {
+      return json({ data: ids.map((id) => ({ id, insights: { data: [{ spend: "1234.56" }] } })) });
+    }
+    return json({ data: ids.map((id) => ({ id, effective_status: "ACTIVE", daily_budget: "5000", campaign: { id: "c1" } })) });
+  });
+  const instellingen = await fetchMetaAdSetInstellingen(["2001", "2002"]);
+  assert.deepEqual(instellingen.get("2001"), { id: "2001", effective_status: "ACTIVE", daily_budget: "5000", campaign: { id: "c1" } });
+  assert.match(calls[0].searchParams.get("fields") ?? "", /start_time.*daily_budget.*bid_strategy.*campaign\{id,daily_budget/);
+
+  const totaal = await fetchMetaAdSetTotaal(["2001"]);
+  assert.equal(totaal.get("2001"), 1234.56);
+
+  // Mislukt de totale besteding, dan ontbreekt alleen dat getal.
+  mockGraph(() => graphError("kapot", 400));
+  assert.equal((await fetchMetaAdSetTotaal(["2001"])).size, 0);
+  assert.equal((await fetchMetaAdSetInstellingen([])).size, 0);
 });

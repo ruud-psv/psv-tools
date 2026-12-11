@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SortHeader, sortRows, timeValue, useTableSort, type SortAccessors } from "@/lib/table-sort";
 import { formatDateTime } from "@/lib/dm-share";
+import { track } from "@/lib/gebruik/client";
 import { cn } from "@/lib/utils";
 import { utmCreatorLabel, type UtmLinkRecord } from "@/lib/utm";
 
@@ -94,6 +95,7 @@ export function UtmLinksTable({
     navigator.clipboard
       .writeText(link.generatedUrl)
       .then(() => {
+        track("link_gekopieerd");
         setCopiedId(link.id);
         setTimeout(() => setCopiedId((cur) => (cur === link.id ? null : cur)), 2000);
       })

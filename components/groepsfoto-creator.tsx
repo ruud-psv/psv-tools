@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { ModelKiezer } from "@/components/replicate/model-kiezer";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 import {
   AANBEVOLEN_MODELLEN,
   GELEGENHEDEN,
@@ -464,6 +465,7 @@ export function GroepsfotoCreator() {
           basisfoto,
         };
         setResultaat(klaar);
+        track("beeld_gegenereerd");
         setHistorie((vorige) => [klaar, ...vorige.filter((h) => h.id !== klaar.id)].slice(0, 8));
         setVoortgang(100);
         setStatusTekst("");
@@ -901,6 +903,7 @@ export function GroepsfotoCreator() {
                   <a
                     href={downloadUrl(resultaat.url, resultaat.basisfoto.label)}
                     download={bestandsnaam(resultaat.basisfoto.label)}
+                    onClick={() => track("beeld_gedownload")}
                   >
                     <Download /> PNG
                   </a>

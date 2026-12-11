@@ -72,6 +72,20 @@ test("testpagina's onder /marnix: alleen admins, ook de API", () => {
   assert.ok(canAccessPath(resolveAccess("alles@psv.nl", users, []), "/marnixx"));
 });
 
+test("testpagina's onder /yves: alleen admins, ook de API", () => {
+  for (const email of ["Nieuw@PSV.nl", "alles@psv.nl", "beperkt@psv.nl"]) {
+    const access = resolveAccess(email, users, []);
+    assert.ok(!canAccessPath(access, "/yves/paid-ads"), email);
+    assert.ok(!canAccessPath(access, "/yves"), email);
+    assert.ok(!canAccessApi(access, "/api/yves/paid-ads"), email);
+    assert.ok(!canAccessApi(access, "/api/yves/paid-ads/tools"), email);
+  }
+  const admin = resolveAccess("baas@psv.nl", users, []);
+  assert.ok(canAccessPath(admin, "/yves/paid-ads"));
+  assert.ok(canAccessApi(admin, "/api/yves/paid-ads"));
+  assert.ok(canAccessPath(resolveAccess("alles@psv.nl", users, []), "/yvesx"));
+});
+
 test("Playable loader is een beta tool, los van Landingspagina's", () => {
   const beta = resolveAccess("Nieuw@PSV.nl", users, []);
   assert.ok(canAccessPath(beta, "/dashboard/playable-loader"));

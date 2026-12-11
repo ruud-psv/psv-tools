@@ -7,6 +7,7 @@ import { StukPaneel } from "@/components/stuk/stuk-paneel";
 import { STUK_SOORT_LABEL, type Stuk, type StukSoort } from "@/lib/stukken/model";
 import { formatAnswer } from "@/components/chat-opmaak";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 import { pakEersteVraag } from "@/lib/assistent-start";
 import type { GesprekSamenvatting, GesprekStap } from "@/lib/kennisbank-gesprekken";
 import { leesCreatives, type AssistentCreative } from "@/lib/assistent/creative-tools";
@@ -376,6 +377,7 @@ export function AssistentChat() {
         if (done) break;
       }
       if (!antwoord.trim()) throw new Error("Er kwam geen antwoord terug.");
+      track("vraag_beantwoord");
       laadGesprekken();
     } catch (e) {
       if (controller.signal.aborted) return;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { trackServer } from "@/lib/gebruik/server";
 import { leesAccountKeuze, leesSoort } from "@/lib/maileon/accounts";
 
 interface DmShareParams {
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
     }
 
     const token = Buffer.from(JSON.stringify(params)).toString("base64url");
+    trackServer(req, "deellink_gemaakt", { tool: "/dashboard/dm-performance" });
     return NextResponse.json({ token });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

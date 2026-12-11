@@ -23,6 +23,7 @@ import { formatAnswer } from "@/components/chat-opmaak";
 import { cn } from "@/lib/utils";
 import { resolveBron } from "@/lib/kennisbank";
 import { FEEDBACK_FORM_URL } from "@/lib/feedback";
+import { track } from "@/lib/gebruik/client";
 import type { GesprekBericht, GesprekSamenvatting } from "@/lib/kennisbank-gesprekken";
 
 const SUGGESTIES = [
@@ -101,6 +102,7 @@ function Antwoord({ raw, bezig }: { raw: string; bezig: boolean }) {
             href={FEEDBACK_FORM_URL}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => track("ontbreekt_gemeld")}
             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 font-heading text-xs uppercase tracking-wide transition-colors hover:border-warning"
           >
             <Flag className="h-3.5 w-3.5 text-warning" />
@@ -112,6 +114,7 @@ function Antwoord({ raw, bezig }: { raw: string; bezig: boolean }) {
             href={FEEDBACK_FORM_URL}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => track("ontbreekt_gemeld")}
             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             <Flag className="h-3 w-3" />
@@ -242,6 +245,7 @@ export function KennisbankChat() {
       antwoord += decoder.decode();
       if (!antwoord.trim()) throw new Error("Er kwam geen antwoord terug.");
       setBeurten([...geschiedenis, { role: "assistant", content: antwoord }]);
+      track("vraag_beantwoord");
       laadGesprekken();
     } catch (e) {
       if (controller.signal.aborted) return;

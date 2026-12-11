@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { AssistentError, vraagAanpassing, type Bericht } from "@/lib/playable-loader/assistent";
 import { MAX_FIELD_CHARS, parseCampaignId } from "@/lib/playable-loader/bundle";
 import { leesSelectie } from "@/lib/playable-loader/selectie";
@@ -64,6 +65,7 @@ export async function POST(req: NextRequest) {
         `${resultaat.wijzigingen.length} wijzigingen${selectie ? " (aangewezen)" : ""}, tokens in ${resultaat.gebruik.input} ` +
         `(cache ${resultaat.gebruik.cacheRead}), uit ${resultaat.gebruik.output}`
     );
+    trackServer(req, "aanpassing_gevraagd", { tool: "/dashboard/playable-loader" });
     return NextResponse.json({
       antwoord: resultaat.antwoord,
       bron: resultaat.bron,

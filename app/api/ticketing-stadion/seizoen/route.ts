@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { seasonOf } from "@/lib/ringside/daily-sales";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { readEventSales, readState } from "@/lib/ringside/store";
@@ -30,7 +31,9 @@ export async function GET(req: NextRequest) {
     if (req.nextUrl.searchParams.get("format") === "csv") {
       const exclude = new Set((req.nextUrl.searchParams.get("exclude") ?? "").toLowerCase().split(",").filter(Boolean));
       const chosen = { ...overview, matches: overview.matches.filter((match) => !exclude.has(match.eventId)) };
-      return new NextResponse(buildSeasonCsv(chosen), {
+      const csv = buildSeasonCsv(chosen);
+      trackServer(req, "export_gedownload", { tool: "/dashboard/ticketing-stadion" });
+      return new NextResponse(csv, {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": `attachment; filename="verkoop-thuiswedstrijden-${season.replace("/", "-")}.csv"`,

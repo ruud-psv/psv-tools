@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { UtmTaxonomySelect } from "@/components/utm-taxonomy-select";
+import { track } from "@/lib/gebruik/client";
 import { cn } from "@/lib/utils";
 import type { UtmLinkRecord, UtmTaxonomy } from "@/lib/utm";
 
@@ -63,6 +64,7 @@ export function UtmBuilderForm({
     setSaveError("");
     try {
       await navigator.clipboard.writeText(generatedUrl);
+      track("link_gekopieerd");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

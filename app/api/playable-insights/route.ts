@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/auth";
+import { trackServer } from "@/lib/gebruik/server";
 import { analyzePlayableCampaigns, type PlayableInsightInput } from "@/lib/insights/playable";
 import { InsightAnalysisError, InsightConfigError } from "@/lib/insights/runner";
 
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await analyzePlayableCampaigns(body);
+    trackServer(req, "analyse_gemaakt", { tool: "/dashboard/landingspaginas" });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof InsightConfigError) {

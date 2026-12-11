@@ -60,10 +60,18 @@ export interface SalesData {
    * data van daarvoor; die telt op zoals eerst.
    */
   tracksTickets?: boolean;
+  /**
+   * Waarop het register een ticket herkent. `"item"`: op `product_item_id`, zodat
+   * een ticket met meerdere verkoopregels één keer telt (`itemKey()`). Ontbreekt
+   * in data die nog per regel telde; die wordt opnieuw opgebouwd.
+   */
+  ticketKeys?: typeof TICKET_KEYS;
 }
 
+export const TICKET_KEYS = "item";
+
 export function emptySalesData(): SalesData {
-  return { productsCursor: null, salesCursor: null, events: {}, tracksTickets: true };
+  return { productsCursor: null, salesCursor: null, events: {}, tracksTickets: true, ticketKeys: TICKET_KEYS };
 }
 
 /**
@@ -119,6 +127,8 @@ export interface IngestState {
     replaced?: number;
     /** Tickets van komende wedstrijden die eraf gingen: retour, doorverkocht, verwijderd. */
     removed?: number;
+    /** Regels van een ticket dat al telde (zelfde `product_item_id`); zie `PageResult.merged`. */
+    merged?: number;
     /** Runs waarin het register niet bij de data paste (zie `StoredRegistry`). */
     registryMismatch?: number;
   };
@@ -143,7 +153,7 @@ export const EMPTY_STATE: IngestState = {
   caughtUpAt: null,
   resets: 0,
   lastResetAt: null,
-  check: { lastSalesItemId: null, outOfOrder: 0, unknownProduct: 0, replaced: 0, removed: 0, registryMismatch: 0 },
+  check: { lastSalesItemId: null, outOfOrder: 0, unknownProduct: 0, replaced: 0, removed: 0, merged: 0, registryMismatch: 0 },
   resaleProbe: EMPTY_RESALE_PROBE,
   resaleSummary: null,
 };
@@ -202,6 +212,7 @@ export function decodeSalesData(bytes: Buffer): SalesData {
     salesCursor: parsed.salesCursor ?? null,
     events: parsed.events,
     ...(parsed.tracksTickets ? { tracksTickets: true } : {}),
+    ...(parsed.ticketKeys === TICKET_KEYS ? { ticketKeys: TICKET_KEYS } : {}),
   };
 }
 

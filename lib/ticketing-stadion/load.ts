@@ -9,9 +9,10 @@
 
 import { countFreeGroups } from "../aangrenzende-stoelen/neighbors";
 import { buildSeatMaps, type SeatMaps } from "../aangrenzende-stoelen/seat-map";
-import { todayInAmsterdam, toNeighborInput } from "../ringside/seat-state";
+import { todayInAmsterdam, toNeighborInput, type EventSeatState } from "../ringside/seat-state";
 import {
   isSeatIngestLocked,
+  readArchivedEventSeats,
   readEventSeats,
   readSeatArchiveIndex,
   readSeatIndex,
@@ -94,9 +95,22 @@ export async function loadStadionOverview() {
 
 export type StadionOverview = Awaited<ReturnType<typeof loadStadionOverview>>;
 
-/** Eén wedstrijd, of `null` als er geen stoelstatus van is (gespeeld, of onbekend). */
+/**
+ * Waar de stoelen van een wedstrijd vandaan komen: de stoelstatus van een
+ * komende wedstrijd (`live`), de bewaarde eindstand van een gespeelde
+ * (`archief`), of niets (`null`: gespeeld voordat de eindstand bewaard werd).
+ */
+export type SeatSource = "live" | "archief" | null;
+
+/**
+ * Eén thuiswedstrijd, komend of gespeeld, of `null` als hij onbekend is.
+ *
+ * Van een gespeelde wedstrijd is de eindstand per stoel alleen bewaard vanaf
+ * 13 november 2026. Daarvoor is er wel de verkoop per dag: dan heeft de pagina
+ * verkoop, recette en vergelijking, maar geen stoelen (`seatSource: null`).
+ */
 export async function loadStadionMatch(eventId: string) {
-  const [event, seatState, salesState, sales, supplyHistory, recetteSettings] = await Promise.all([
+  const [liveEvent, seatState, salesState, sales, supplyHistory, recetteSettings] = await Promise.all([
     readEventSeats(eventId),
     readSeatState(),
     readSalesState(),
@@ -105,17 +119,25 @@ export async function loadStadionMatch(eventId: string) {
     readSupplyHistory().catch(() => emptySupplyHistory()),
     readRecetteSettings(),
   ]);
-  if (!event) return null;
+  const own = sales[eventId];
+  const archived = liveEvent ? null : await readArchivedEventSeats(eventId).catch(() => null);
+  const seatSource: SeatSource = liveEvent ? "live" : archived ? "archief" : null;
+  if (!seatSource && !(own && isHomeMatchSales(own))) return null;
+  // Zonder stoelen een lege stoelstatus: dan staat alles op 0 en verbergt de pagina die delen.
+  const event: EventSeatState = liveEvent ??
+    archived ?? { eventId, name: own!.name, eventDate: own!.eventDate, seats: {}, tickets: {} };
 
   const match = summarizeMatch(event);
   const today = todayInAmsterdam();
-  const daysOut = Math.max(daysUntil(match.eventDate, today) ?? 0, 0);
+  const daysLeft = daysUntil(match.eventDate ?? own?.eventDate ?? null, today);
+  const played = daysLeft !== null && daysLeft < 0;
+  const daysOut = Math.max(daysLeft ?? 0, 0);
 
   // Vandaag is de stand van nu, net als de cijfers erboven; de cron legt hem
-  // pas na zijn volgende run vast.
+  // pas na zijn volgende run vast. Na de wedstrijd komt er niets meer bij.
   const supplyDays: SupplyDays = {
     ...supplyHistory.matches[eventId]?.days,
-    [today]: [match.total.free, match.total.resale],
+    ...(seatSource === "live" && !played ? { [today]: [match.total.free, match.total.resale] } : {}),
   };
 
   // Alle vakken op de plattegrond, ook die Aangrenzende stoelen uitsluit.
@@ -125,9 +147,11 @@ export async function loadStadionMatch(eventId: string) {
   for (const [area, rows] of Object.entries(allMaps)) if (isStadiumStand(area)) seatMaps[area] = rows;
   const freeGroups = countFreeGroups(freeSeatsFromMaps(seatMaps));
 
-  const own = sales[eventId];
   return {
     match: { ...match, daysOut },
+    /** De wedstrijd is gespeeld: de cijfers zijn de eindstand. */
+    played,
+    seatSource,
     seatMaps,
     freeGroups,
     /** Vakken met vrije plaatsen en hun inventaris in Ringside; zie `gaRows()`. */
@@ -139,10 +163,12 @@ export async function loadStadionMatch(eventId: string) {
      * alleen van eigenaar en maakt het stadion niet voller.
      */
     resale: resaleSummary(own ? totalOf(own.series.resale) : null, match.total.resale),
+    /** Waaruit de vrije verkoop bestaat, per prijssoort; zie `StoredEvent.freeBreakdown`. */
+    freeBreakdown: own?.freeBreakdown ?? null,
     /** `null` zolang de verkoop per dag nog geen bedragen heeft. */
     recette: computeRecette(own, match.areas, settingsFor(recetteSettings, eventId)),
     supply: supplySeries(supplyDays, match.eventDate),
-    pace: own ? salesPace(own.perOffset, daysOut) : null,
+    pace: own && !played ? salesPace(own.perOffset, daysOut) : null,
     comparison: compareMatch(match, daysOut, sales),
     comparable: comparableMatches(sales, eventId, match.eventDate ?? own?.eventDate ?? ""),
     seats: {

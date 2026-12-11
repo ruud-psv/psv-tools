@@ -106,16 +106,11 @@ function tekst(waarde: unknown): string {
   return typeof waarde === "string" ? waarde.trim() : "";
 }
 
-/** Controleert wat de pagina meestuurt. Geeft de schone invoer of een melding. */
-export function controleerInvoer(body: unknown): SchoneInvoer | { fout: string } {
-  if (!body || typeof body !== "object") return { fout: "Ongeldige invoer." };
-  const b = body as Record<string, unknown>;
+/** Naam, DMID, onderwerp en preview-tekst: wat elk concept nodig heeft. */
+export type Gegevens = Pick<SchoneInvoer, "naam" | "onderwerp" | "previewTekst" | "dmid">;
 
-  const html = typeof b.html === "string" ? zonderStaat(b.html).trim() : "";
-  if (!html) return { fout: "Kies eerst de HTML van de mail." };
-  if (html.length > MAX_HTML) return { fout: "De HTML is te groot voor één mail." };
-  if (!/<html[\s>]/i.test(html)) return { fout: "Dit lijkt geen HTML van een mail: er staat geen <html> in." };
-
+/** Controleert naam, DMID, onderwerp en preview-tekst. Geeft de schone velden of een melding. */
+export function controleerGegevens(b: Record<string, unknown>): Gegevens | { fout: string } {
   const dmid = tekst(b.dmid);
   if (dmid && !DMID.test(dmid)) return { fout: "De DMID mag alleen letters, cijfers en streepjes bevatten, zoals DMID26-22619." };
 
@@ -134,11 +129,24 @@ export function controleerInvoer(body: unknown): SchoneInvoer | { fout: string }
   return {
     naam,
     onderwerp,
-    html,
-    nieuw: b.nieuw === true,
     ...(previewTekst && { previewTekst }),
     ...(dmid && { dmid }),
   };
+}
+
+/** Controleert wat de pagina meestuurt. Geeft de schone invoer of een melding. */
+export function controleerInvoer(body: unknown): SchoneInvoer | { fout: string } {
+  if (!body || typeof body !== "object") return { fout: "Ongeldige invoer." };
+  const b = body as Record<string, unknown>;
+
+  const html = typeof b.html === "string" ? zonderStaat(b.html).trim() : "";
+  if (!html) return { fout: "Kies eerst de HTML van de mail." };
+  if (html.length > MAX_HTML) return { fout: "De HTML is te groot voor één mail." };
+  if (!/<html[\s>]/i.test(html)) return { fout: "Dit lijkt geen HTML van een mail: er staat geen <html> in." };
+
+  const gegevens = controleerGegevens(b);
+  if ("fout" in gegevens) return gegevens;
+  return { ...gegevens, html, nieuw: b.nieuw === true };
 }
 
 /* ---------- Antwoorden van Maileon lezen ---------- */
@@ -252,7 +260,7 @@ export interface MaileonConceptApi {
   leesVoorbeeld(id: number): Promise<string | null>;
 }
 
-function maileonMelding(tekst: string): string {
+export function maileonMelding(tekst: string): string {
   try {
     const json = JSON.parse(tekst) as { message?: unknown; error?: { message?: unknown } };
     if (typeof json?.error?.message === "string") return json.error.message;
@@ -264,26 +272,52 @@ function maileonMelding(tekst: string): string {
   return tekst.trim().slice(0, 300);
 }
 
-export function maileonConceptApi(
-  config: { apiKey: string },
-  doeFetch: typeof fetch = fetch
-): MaileonConceptApi {
-  const auth = `Basic ${Buffer.from(config.apiKey).toString("base64")}`;
+export interface VraagOpties {
+  params?: Record<string, string>;
+  body?: string;
+  type?: string;
+  accept?: string;
+}
 
-  async function vraag(
-    methode: "GET" | "POST",
-    pad: string,
-    opties: { params?: Record<string, string>; body?: string; type?: string; accept?: string } = {}
-  ): Promise<string> {
+/** Eén verzoek aan Maileon; een fout wordt een `MaileonFout` met de melding van Maileon. */
+export type MaileonVraag = (methode: "GET" | "POST" | "PUT", pad: string, opties?: VraagOpties) => Promise<string>;
+
+export function maileonVraag(config: { apiKey: string }, doeFetch: typeof fetch = fetch): MaileonVraag {
+  const auth = `Basic ${Buffer.from(config.apiKey).toString("base64")}`;
+  return async (methode, pad, opties = {}) => {
     const url = new URL(`${MAILEON_HOST}${pad}`);
     for (const [k, v] of Object.entries(opties.params ?? {})) url.searchParams.set(k, v);
     const headers: Record<string, string> = { Authorization: auth, Accept: opties.accept ?? MAILEON_MIME };
-    if (methode === "POST") headers["Content-Type"] = opties.type ?? `${MAILEON_MIME}; charset=utf-8`;
+    if (methode !== "GET") headers["Content-Type"] = opties.type ?? `${MAILEON_MIME}; charset=utf-8`;
     const res = await doeFetch(url, { method: methode, headers, body: opties.body, cache: "no-store" });
     const antwoord = await res.text();
     if (!res.ok) throw new MaileonFout(maileonMelding(antwoord) || res.statusText, res.status);
     return antwoord;
-  }
+  };
+}
+
+/** Een bestand van Maileon (zoals een zip), als bytes. */
+export type MaileonBytes = (pad: string, params?: Record<string, string>) => Promise<Uint8Array>;
+
+export function maileonBytes(config: { apiKey: string }, doeFetch: typeof fetch = fetch): MaileonBytes {
+  const auth = `Basic ${Buffer.from(config.apiKey).toString("base64")}`;
+  return async (pad, params = {}) => {
+    const url = new URL(`${MAILEON_HOST}${pad}`);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    const res = await doeFetch(url, { headers: { Authorization: auth, Accept: "application/zip, application/octet-stream, */*" }, cache: "no-store" });
+    if (!res.ok) {
+      const tekst = await res.text().catch(() => "");
+      throw new MaileonFout(maileonMelding(tekst) || res.statusText, res.status);
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  };
+}
+
+export function maileonConceptApi(
+  config: { apiKey: string },
+  doeFetch: typeof fetch = fetch
+): MaileonConceptApi {
+  const vraag = maileonVraag(config, doeFetch);
 
   return {
     async maakAan(naam, onderwerp) {

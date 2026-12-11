@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 import { TEMPLATE_BLOCKS } from "@/lib/mail-builder/blocks";
 import { mailProblemen } from "@/lib/mail-builder/validate";
 import type { MailRecord } from "@/lib/mail-builder/mails";
@@ -274,6 +275,7 @@ export function MailBuilderForm({
     a.download = `psv-mail-${state.template}-${date}.html`;
     a.click();
     URL.revokeObjectURL(url);
+    track("mail_gedownload");
     setDownloaded(true);
     setTimeout(() => setDownloaded(false), 2000);
     void registreerMail();
@@ -348,6 +350,7 @@ export function MailBuilderForm({
   async function handleCopy() {
     const html = generateEmailHTML(state, true);
     await navigator.clipboard.writeText(html);
+    track("html_gekopieerd");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }

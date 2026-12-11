@@ -259,6 +259,31 @@ test("register: een gewijzigd ticket telt één keer, een retour gaat eraf", asy
   assert.deepEqual(registry, {});
 });
 
+test("register: een ticket met meerdere verkoopregels telt één keer", async () => {
+  const tracked: StoredEvent = { ...event(), standCents: {}, otherCents: {}, listPrices: {}, freeBreakdown: {} };
+  const events = { [MATCH]: tracked };
+  const registry = {};
+  const options = { registry, today: "2026-11-25" };
+  const first = ticket({ sales_item_id: "row-a", product_item_id: "seat-1", price_after_discount: 40, price_type_group: "Losse verkoop" });
+  const second = ticket({ sales_item_id: "row-b", product_item_id: "seat-1", sale_type: "Update - New", price_after_discount: 40, price_type_group: "Losse verkoop" });
+
+  const page = applySalesPage(events, [first, second], options);
+  assert.deepEqual([page.counted, page.merged], [1, 1]);
+  assert.deepEqual(tracked.stand.vrij, { "2026-11-10": 1 });
+  assert.deepEqual(tracked.standCents?.vrij, { "2026-11-10": 4000 });
+  assert.deepEqual(tracked.freeBreakdown, { "Losse verkoop / Normaal": 1 });
+
+  // De oude regel vervalt: het ticket blijft staan, want de nieuwe telt.
+  const stale = applySalesPage(events, [{ ...first, current_status: false }], options);
+  assert.equal(stale.removed, 0);
+  assert.deepEqual(tracked.stand.vrij, { "2026-11-10": 1 });
+
+  // Vervalt de regel die telt, dan gaat het ticket eraf; ook met alleen zijn sleutel.
+  applySalesPage(events, [{ _ringside_operation: "D", sales_item_id: "row-b" }], options);
+  assert.deepEqual(tracked.stand.vrij, {});
+  assert.deepEqual(tracked.freeBreakdown, {});
+});
+
 test("register: gespeelde wedstrijden tellen op zoals eerst", () => {
   const played: StoredEvent = { ...event("PSV - Excelsior Rotterdam", "2026-10-01 18:45:00"), standCents: {}, otherCents: {} };
   const registry = {};

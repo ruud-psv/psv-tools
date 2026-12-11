@@ -18,7 +18,8 @@ export function mailUitOpzet(opzet: MailOpzet): {
   /** Wat de Mail Builder zelf zou weigeren bij Download. */
   problemen: string[];
 } {
-  const { prematchBlocks, psvplayVideoBeelden, ...rest } = opzet;
+  // `copyBlokken` en `templateNaam` zijn voor een template uit Maileon, niet voor de Mail Builder.
+  const { prematchBlocks, psvplayVideoBeelden, copyBlokken: _voorMaileon, templateNaam: _naamInMaileon, ...rest } = opzet;
   const basis = makeInitialState(opzet.template);
   const state: MailBuilderState = {
     ...basis,
@@ -45,6 +46,11 @@ export function mailUitOpzet(opzet: MailOpzet): {
 
 /** Beelden komen niet uit de brief: een ontbrekend beeld is een "let op", geen blokkade. */
 const BEELD = /afbeelding ontbreekt|alt-tekst ontbreekt|footerbeeld/i;
+
+/** Het footerbeeld zit in een template uit Maileon zelf: die melding van de Mail Builder geldt dan niet. */
+export function zonderFooterbeeld(punten: Punt[]): Punt[] {
+  return punten.filter((p) => !/^Mail Builder: Footerbeeld/i.test(p.tekst));
+}
 
 /** De controle van de Mail Builder als punten: beelden "let op", de rest "nodig". */
 export function builderPunten(problemen: string[]): Punt[] {

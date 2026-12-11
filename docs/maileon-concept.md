@@ -1,18 +1,19 @@
 # Maileon-concept (test)
 
 Testpagina op `/marnix/maileon-concept`: een mail uit een Asana-taak (de
-content brief) of uit de Mail Builder als **concept** in Maileon zetten, een
+content brief), uit de Mail Builder of op een **template uit Maileon** als
+**concept** in Maileon zetten, een
 **voorbeeldlink** maken voor de aanvrager, en die link als reactie op de
 Asana-taak zetten. De eerste versie van de flow Asana → PSV Tools → Maileon.
 
 De pagina staat bewust niet in het menu. Alles onder `/marnix` (en
-`/api/marnix`) is alleen voor admins: zie `TEST_HREF` en `TEST_API` in
+`/api/marnix`) is alleen voor admins: zie `TEST_HREFS` en `TEST_APIS` in
 `lib/access.ts`. De middleware stuurt anderen terug naar het dashboard, en de
 API-route controleert het nog een keer, omdat hij naar Maileon schrijft.
 
 ## Gebruik
 
-De mail komt uit Asana, of uit de Mail Builder.
+De mail komt uit Asana, uit de Mail Builder, of uit een template in Maileon.
 
 **Uit Asana** (alleen het testproject, zie hieronder):
 
@@ -36,7 +37,18 @@ De mail komt uit Asana, of uit de Mail Builder.
 4. Klik op **Als concept in Maileon zetten**. Je krijgt het mailing-ID en een
    voorbeeldlink.
 
-Daarna in beide gevallen in Maileon: doelgroep (met de preference-regel),
+**Uit een template in Maileon:**
+
+1. Kies onder **Of: een template uit Maileon** een template en klik op
+   **Template kiezen**. De lijst komt uit de map **Templates - Mail Builder**
+   in de mediatheek van Maileon (nu: TEMPLATE - Kaartverkoop, FANstore en
+   Soccer School).
+2. Vul mailnaam, DMID, onderwerp en preview-tekst in.
+3. Klik op **Als concept in Maileon zetten**. Er komt altijd een **nieuw**
+   concept op dat template; de inhoud vul je daarna in Maileon in. Geeft
+   Maileon een voorbeeld, dan krijg je ook een voorbeeldlink.
+
+Daarna in alle gevallen in Maileon: doelgroep (met de preference-regel),
 testmail, inplannen.
 
 Staat er al een concept voor dezelfde DMID (of, zonder DMID, dezelfde naam),
@@ -133,6 +145,7 @@ met `CRON_SECRET`, net als de Ringside-crons). Op de pagina start
 | Wachten op input of Feedback, brief aangepast | Opnieuw: concept (of bijgewerkt concept, zelfde link) of de punten |
 | Wachten op input of Feedback, onbekend bij de automaat | Niets |
 | Zonder wijziging terug in Nieuwe aanvraag | Terug naar Feedback of Wachten op input, zonder reactie |
+| Concept, subtaak "Feedback geven" afgevinkt met nieuwe feedback | Feedback verwerkt in de tekst, concept bijgewerkt (zelfde link), reactie in "Feedback verwerken" (zie hieronder) |
 
 "Compleet" betekent: geen punten onder "Nog nodig", ook niet van de Mail
 Builder zelf. Per versie van de brief (een hash van naam, deadline,
@@ -146,10 +159,50 @@ van de brief oppakt.
   aangepast), dan één reactie met de reden; de taak blijft staan.
 - Een storing (Maileon of Asana 5xx, geen verbinding) geeft geen reactie; de
   volgende ronde probeert het opnieuw.
-- Hooguit 5 taken per ronde.
+- Hooguit 5 taken per ronde, waarvan hooguit 2 met feedback.
 - De voorbeeldlink gaat naar het productiedomein (`VERCEL_PROJECT_PRODUCTION_URL`,
   of `PSV_TOOLS_URL` als die gezet is), niet naar het adres dat de cron
   aanroept.
+
+### Feedback uit "Feedback geven"
+
+Sinds 9 december 2026. Collega's geven feedback op het concept in de
+subtaak **Feedback geven** (in de beschrijving of als reactie). Zodra die
+subtaak is afgevinkt en er iets nieuws in staat (een nieuwe reactie, of een
+gewijzigde beschrijving):
+
+1. Claude (Model garden, plek "Feedback in mails", standaard Opus 5.5) leest
+   de tekst van de brief en de feedback, en geeft wijzigingen terug:
+   zoek-en-vervang in onderwerp, snippet, copy, footer of links. Eerdere
+   feedback gaat mee als context, zodat hij niets dubbel doet.
+2. Alleen tekst en links. Feedback over beelden, de header, opmaak, het
+   template, de doelgroep of het verzendmoment, of die onduidelijk is, komt
+   onder **Niet verwerkt** in de reactie: dat pakt een collega op.
+3. De wijzigingen gaan in de tekst van de brief, vóór de taalregels: de mail
+   wordt opnieuw gebouwd met dezelfde controles en taalregels als eerst.
+4. Klopt de mail daarna (niets onder "Nog nodig"), dan wordt hetzelfde
+   concept bijgewerkt, met dezelfde voorbeeldlink. De reactie komt in de
+   subtaak **Feedback verwerken** (of op de taak, als die subtaak er niet is):
+   wat er veranderde (oud → nieuw), wat niet verwerkt is, en nieuwe "let op".
+5. Klopt de mail niet meer, of weigert Maileon, dan blijft het concept zoals
+   het was en zegt de reactie waarom.
+
+De brief in Asana verandert niet. De wijzigingen staan in de status van de
+taak (`feedback` in `asana-mail/taken/<gid>.json`) en gaan opnieuw mee als de
+aanvrager de brief later aanpast. Past een wijziging dan niet meer (de tekst
+is veranderd), dan staat dat bij "Let op" en laat de automaat hem los. Ook
+de testpagina en de knop gebruiken de bewaarde wijzigingen.
+
+Elk stuk feedback wordt één keer gelezen (per reactie-ID, en per versie van
+de beschrijving). Een storing bij Claude, Asana of Maileon bewaart niets: de
+volgende ronde probeert het opnieuw. Weigert Claude, of is het antwoord
+onleesbaar, dan één reactie en geen nieuwe poging. Past een wijziging niet
+op de tekst, dan krijgt Claude één keer de kans om het over te doen. Zonder
+`ANTHROPIC_API_KEY` slaat de automaat feedback over.
+
+De testtaken in het testbord hebben deze subtaken (nog) niet: voeg op een
+testtaak met een concept de subtaken "Feedback geven" en "Feedback
+verwerken" toe, zet een reactie in "Feedback geven" en vink die af.
 
 De HTML maakt de server met dezelfde generator als de Mail Builder:
 `lib/mail-builder/html.ts`. Die is uit `components/mail-builder-form.tsx`
@@ -166,6 +219,13 @@ doorgestreepte tekst weg (`~~Ja /~~ Nee` is "Nee") en blijft de tekst van een
 link bewaard (een knop als link met de knoptekst erop). Template en DMID komen
 uit de platte tekst (`notes`); de versie van de brief (`briefHash`) ook, zodat
 taken die de automaat al kent niet opnieuw een reactie krijgen.
+
+**Taal.** De tekst blijft wat de aanvrager schreef, op echte fouten en de
+huisstijl na: ontbrekende spaties (ook rond emoji), een punt achter de footer
+en gewone alinea's, en bedragen, tijden, wedstrijden en namen zoals in het
+Rood-Witte Boekje. Dat verbetert PSV Tools in de mail (niet in de brief), en
+de reactie noemt het onder **Verbeterd in de mail**. Regels, woordenlijst en
+tests: `lib/taal/`, uitleg in `docs/taalcontrole.md`.
 
 De brief begint bij "Content brief", "Briefing Digital" of "Briefing MI" (het
 sjabloon van FANclub en Phoxy Club) en stopt bij "Creative brief" of
@@ -275,6 +335,169 @@ ontbreekt", het footerbeeld) is "let op" en houdt het concept niet tegen
 "nodig". Templates die in de Mail Builder tijdelijk uit de keuzelijst zijn,
 geven een "let op" om de opmaak te controleren.
 
+## Templates uit Maileon
+
+`lib/maileon/templates.ts` (met tests) en `app/api/marnix/maileon-templates`,
+met `MAILEON_API_KEY` (het PSV-account), alleen voor admins. Maileon heeft
+twee editors, elk met eigen templates; een mailing hoort bij één editor.
+
+| Stap | Nieuwe editor (CMS2) | Oude editor (CMS1) |
+|---|---|---|
+| Lijst | `GET /media/templates` (id, naam, pad `/default folder/Naam`, datum, tags) | `GET /media/templates/mailings` (naam, pad `Map/Naam`, datum) |
+| Nieuw concept | `POST /mailings?name=…&subject=…&type=regular&editorVersion=2` | idem met `editorVersion=1` |
+| Template zetten | `PUT /mailings/{id}/cms2/contents?templatePath=default folder/Naam` (pad zonder eerste `/`) | `PUT /mailings/{id}/template`, body `<templateid>Map/Naam</templateid>` |
+
+- Alleen de map **Templates - Mail Builder** (`MAIL_BUILDER_MAP`), herkend
+  aan de letters: hoofdletters, spaties, streepjes en schuine strepen tellen
+  niet. Staat daar niets, dan noemt de pagina de mappen die er wel zijn.
+- Lukt de lijst van één editor niet (bijvoorbeeld omdat het account die
+  editor niet heeft), dan toont de pagina de andere met een melding.
+- Een template zetten zet de inhoud terug naar het template. Daarom zet PSV
+  Tools het onderwerp en de preview-tekst daarna nog een keer.
+- Altijd een nieuw concept: bestaande mailings past dit niet aan, en het
+  concept wordt niet onthouden zoals een concept uit de Mail Builder. Twee
+  keer dezelfde naam weigert Maileon.
+- Gaat het mis nadat de mailing is aangemaakt, dan noemt de melding het
+  mailing-ID, zodat je het concept in Maileon kunt opruimen.
+- **Nog niet getest tegen het echte account.** De aanroepen volgen de
+  documentatie van Maileon (support.maileon.com); de eerste keer op de
+  pagina laat zien of het PSV-account ze zo accepteert.
+
+### Een mail uit Asana op het template uit Maileon
+
+De brief kiest het template (`Template: PSV Kaartverkoop`). Staat er in de map
+**Templates - Mail Builder** een template uit de nieuwe editor met dezelfde
+naam (`TEMPLATE - Kaartverkoop`; "TEMPLATE -" en "PSV" vooraan tellen niet,
+`lib/maileon/template-naam.ts`), dan is dat template het beginpunt. PSV Tools
+vult het met de brief, volgens dezelfde regels als de Mail Builder. Is er geen
+template met die naam, dan komt de mail zoals voorheen uit de Mail Builder.
+Dat geldt voor de knop op de pagina en voor de automaat. De pagina noemt na
+**Brief ophalen** welk template het wordt; de reactie in Asana ook.
+
+Nieuwe templates in die map werken vanzelf, als ze dezelfde opzet hebben als
+Kaartverkoop, FANstore en Soccer School.
+
+- **Variant**: noemt de brief `Template: Kaartverkoop Vrouwen`, dan gelden de
+  regels van Kaartverkoop, maar gaat `TEMPLATE - Kaartverkoop Vrouwen` in
+  Maileon voor (`templateNaam` in de opzet; varianten in `VARIANTEN` en
+  `TEMPLATE_NAMEN` in `lib/asana/brief.ts`). Staat de variant niet in
+  Maileon, dan het template zelf, met een "let op".
+- **Alleen wat PSV Tools kan vullen** (`TE_VULLEN` in
+  `lib/maileon/template-naam.ts`): Kaartverkoop, Pre-match (PSV 1 en
+  Vrouwen), FANstore, Business, Partnerships, Soccer School, Tours en FC PSV
+  O12/O16. PSV Play, Enquête en Phoxy hebben een eigen opbouw en blijven uit
+  de Mail Builder komen, ook als er een template met die naam in de map staat.
+- **Namen** worden vergeleken op losse woorden, zonder "TEMPLATE" en "PSV" en
+  in willekeurige volgorde: `TEMPLATE - Pre-match - PSV 1` hoort bij `PSV 1
+  Pre-match`. Een woord meer telt wel (`Kaartverkoop Vrouwen` is een ander
+  template dan `Kaartverkoop`).
+
+**Pre-match** (PSV 1 en Vrouwen) heeft geen aanhef, maar onder de header (bij
+PSV 1 met een zwarte knop) blokken van beeld, titel, tekst en knop, wit of
+grijs, met losse beelden ertussen ("Live op ESPN"). Elk blok uit de brief
+wordt een kopie van het voorbeeldblok in die kleur (grijs alleen als het
+template een grijs blok heeft), met het beeld uit `blok-1.jpg`, … Zonder
+bijlage blijft het beeld van het voorbeeldblok staan, met een "let op". De
+voorbeeldblokken en de losse beelden verdwijnen, net als in de Mail Builder:
+die horen niet in de mail (besloten december 2026). De zwarte knop krijgt de link uit de brief en "ALLES OVER DE
+WEDSTRIJD". Het laatste beeld vóór de feedback en socials is de footer en
+blijft. De marges komen hier van de voorbeeldblokken zelf.
+
+Werkwijze (`lib/maileon/template-concept.ts`, `lib/maileon/template-vullen.ts`,
+met tests op de drie templates in `lib/maileon/fixtures/`):
+
+1. `GET /media/templates/{id}/content?removeTemplateLanguageMarkup=false`:
+   de inhoud van het template als zip (`index.html` met Maileon-markup en
+   `resources/` met de beelden).
+2. `index.html` vullen. Elk blok is een `<div maileon:block maileon:native="…">`
+   met JSON in base64. PSV Tools herkent:
+   - **Aanhef**: het tekstblok met `contact 'FIRSTNAME'`. Alleen de tekst
+     eromheen verandert; de reservenaam van het template blijft.
+   - **Header**: de laatste afbeelding vóór de aanhef. Beeld, alt-tekst en
+     link komen uit de brief; wat ontbreekt, blijft van het template.
+   - **Inhoud**: de tekst- en knopblokken direct na de aanhef. Die zijn de
+     voorbeelden voor de blokken uit de brief: titel, tekst en knop, op wit of
+     grijs zoals in de brief. De voorbeeldtekst (Lorem ipsum) en "Afsluiting."
+     verdwijnen; de afsluitregel uit de brief komt ervoor in de plaats.
+   - **Footer**: de zin "Je ontvangt deze e-mail omdat…" wordt die uit de
+     brief. Al het andere (logo, socials, contact, afmelden) blijft.
+   Links krijgen UTM en het tracking-token van Maileon (`[[LINK|"…"]]`).
+   **Witruimte** komt niet van de voorbeeldblokken (die hebben marges voor
+   hun eigen plek), maar van één ritme (`RUIMTE`): 20px tussen tekst, knop
+   en afsluiting op dezelfde achtergrond, 10px onder een titel, 30px boven
+   een titel, 20px binnen een vlak bij een wissel van wit naar grijs, en 30px
+   onder het laatste deel. Onder de aanhef ook 20px. Knoppen staan links en
+   rechts gelijk met de tekst.
+3. Een mailing in de nieuwe editor aanmaken en de gevulde zip uploaden:
+   `PUT /mailings/{id}/cms2/contents` met JSON `{"content": "<zip in base64>"}`.
+   Het concept blijft zo te bewerken in de editor van Maileon.
+
+Een volgende versie van de brief werkt hetzelfde concept bij (de upload
+vervangt de inhoud). Een concept dat eerder uit de Mail Builder kwam, wordt
+niet omgezet: dan komt er een nieuw concept op het template (`editor` in de
+opslag). Wat de brief vraagt maar het template niet kan (een knop in een
+template zonder knop), wordt een "let op". Een template zonder aanhef of
+tekstblok kan PSV Tools niet vullen; dat geeft een reactie met de fout.
+
+**Nog niet zeker, eerste test in Maileon:**
+
+- De sleutel van de link van een knop (`link`) staat niet in de
+  documentatie van Maileon. In de eerste test had de knop een getrackte link;
+  controleer nog dat die op de goede pagina uitkomt, met UTM.
+- Upload en header (een link naar Bunny, met alt-tekst en link) werkten in
+  de eerste test.
+- Of Maileon een voorbeeld geeft voor een mailing in de nieuwe editor. Zo
+  niet, dan verwijst de voorbeeldlink naar Maileon.
+- Of `GET /mailings/{id}/cms2/contents` na het uploaden steeds dezelfde
+  `index.html` geeft. Zo niet, dan ziet PSV Tools bij elke nieuwe versie een
+  "aangepast in Maileon" en vraagt het om een nieuw concept.
+
+## Open punten
+
+Bijgewerkt 9 december 2026. Volgende stap: livegang op **PRODUCTIE | Digital
+Marketing**, na feedback van het team (Marnix laat weten wanneer). Daarvoor
+geen melding in "Wat is er nieuw".
+
+**In de templates in Maileon** (aanpassen in Maileon, niet in PSV Tools):
+
+- "Fullname" in de footer is Engels.
+- Kaartverkoop en Soccer School zeggen "Membernummer", FANstore
+  "Relatienummer".
+- De duim-knoppen en de social-iconen hebben geen alt-tekst; Facebook heeft
+  er een in het Engels ("Follow us on Facebook").
+
+**In PSV Tools:**
+
+- **PSV Play, Enquête en Phoxy**: nog geen template in Maileon; ook een eigen
+  opbouw. Business, Partnerships, Tours en FC PSV O12/O16 werken zodra ze in
+  de map staan.
+- **Feedback uit "Feedback geven"** werkt in het testbord (zie Automatisch).
+  Nog niet: feedback op beelden of de header (die gaat naar een collega), en
+  in het productiebord kijken hoe collega's de subtaak echt gebruiken (nu
+  zijn die subtaken leeg).
+- **De Mail Builder stoppen**: alles via Asana en Maileon. De Mail Builder
+  staat sinds 9 december 2026 niet meer in het menu en op het dashboard
+  (`uitMenu` in `lib/tools.ts`); de pagina en het toegangsrecht blijven, voor
+  wie de link heeft. Nog te doen: zodra alle gebruikte templates in Maileon
+  staan en te vullen zijn, wordt "geen template in Maileon" een punt "nodig"
+  in plaats van de HTML van de Mail Builder, en verdwijnt het voorbeeld van
+  de Mail Builder op de pagina. De regels (`lib/mail-builder/html.ts`) blijven
+  in gebruik.
+- **Oude concepten**: een taak die vóór de templates via de Mail Builder ging,
+  krijgt bij een nieuwe versie een nieuw concept op het template. Het oude
+  concept blijft in Maileon staan; dat ruimt de aanvrager zelf op.
+
+**Bewust niet:**
+
+- **Voorbeeldlink op newsletter.psv.nl**: zo'n link maakt Maileon pas bij een
+  (test)verzending, en de API geeft er geen. PSV Tools verstuurt niets, dus de
+  link blijft op het domein van PSV Tools; de inhoud is het voorbeeld van
+  Maileon zelf.
+- **Meteen reageren (webhook van Asana)**: kan (een route die de handdruk van
+  Asana beantwoordt en de handtekening controleert, een webhook op het
+  project, en dezelfde verwerking als de cron), maar elke 5 minuten is goed
+  genoeg.
+
 ## Beelden
 
 Beelden komen uit de **bijlagen van de Asana-taak en van de subtaak
@@ -333,7 +556,7 @@ Testen: dupliceer zo'n taak, zet de kopie in **Nieuwe aanvraag** en klik
 "nog niet klaar" en het bijwerken van een concept te testen.
 
 **Punten** ("nodig" en "let op") komen in de pagina en in de reactie in
-Asana: ontbrekende velden, placeholders zoals `<KORTINGSCODE>`, een
+Asana: ontbrekende velden, placeholders zoals `<KORTINGSCODE>` of `(AANTAL)`, een
 doelgroep op SharePoint, een lang onderwerp, "Ja / Nee" bij Dynamic content,
 onbekende dynamische velden, en wat de Mail Builder zelf zou weigeren.
 
@@ -345,8 +568,8 @@ Play). De volgende ronde werkt het concept bij.
 
 - Titels en links van de video's bij PSV Play, en de alt-teksten van de
   beelden.
-- Feedback uit reacties verwerken: de aanvrager past de brief aan; de
-  automaat werkt dan hetzelfde concept bij, met dezelfde voorbeeldlink.
+- Feedback op beelden en de header (feedback op tekst en links gaat wel
+  vanzelf, zie Automatisch).
 - Meteen reageren (webhook van Asana): nu kijkt de cron elke 5 minuten.
 
 ## Eerste test: wat nog niet zeker is
@@ -386,7 +609,7 @@ bij de eerste keer op het volgende:
 | Voorbeeldlink | `app/share/mail/[id]/route.ts` |
 | Pagina en layout zonder menu | `app/marnix/maileon-concept/page.tsx`, `app/marnix/layout.tsx` |
 | Formulier | `components/marnix/maileon-concept.tsx` |
-| Toegang (alleen admins) | `lib/access.ts` (`TEST_HREF`, `TEST_API`), `lib/marnix/toegang.ts` |
+| Toegang (alleen admins) | `lib/access.ts` (`TEST_HREFS`, `TEST_APIS`), `lib/marnix/toegang.ts` |
 | Asana: client, alleen het testproject | `lib/asana/client.ts` (met tests) |
 | Asana: brief naar Mail Builder, template kiezen | `lib/asana/brief.ts` (met tests op echte briefs in `brief.fixtures.ts`) |
 | Asana: beschrijving met opmaak lezen | `lib/asana/rijke-tekst.ts` |
@@ -399,5 +622,9 @@ bij de eerste keer op het volgende:
 | Asana: taken en één taak | `app/api/marnix/asana/route.ts`, `app/api/marnix/asana/[taak]/route.ts` |
 | HTML van de Mail Builder (pagina, server, Mail Builder zelf) | `lib/mail-builder/html.ts` |
 | Van opzet naar mail | `lib/asana/mail.ts` |
+| Taalfouten en huisstijl verbeteren (regels, woordenlijst) | `lib/taal/` (met tests), zie `docs/taalcontrole.md` |
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
+| Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
+| Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |
+| Feedback: lezen, wijzigingen op de brief, Claude | `lib/asana/feedback.ts`, `lib/asana/feedback-tekst.ts`, `lib/asana/feedback-claude.ts` (met tests in `lib/asana/feedback.test.ts`) |

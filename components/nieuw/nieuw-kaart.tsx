@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { datumTekst, SOORT_LABEL, type NieuwItem } from "@/lib/nieuw";
+import { track } from "@/lib/gebruik/client";
 
 /** Eén melding: soort, datum, titel, uitleg en een link om het te proberen. */
 export function NieuwKaart({
@@ -46,7 +49,10 @@ export function NieuwKaart({
       {item.href && (
         <Link
           href={item.href}
-          onClick={onOpen}
+          onClick={() => {
+            track("nieuw_geklikt", { melding: item.id });
+            onOpen?.();
+          }}
           className="group mt-auto inline-flex items-center gap-1.5 self-start pt-2 font-heading text-xs uppercase tracking-wide text-psv-red-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           Probeer het

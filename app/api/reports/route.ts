@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { listReports, parseReportInput, saveReport, type ReportRecord } from "@/lib/reports";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
 
   try {
     await saveReport(report);
+    trackServer(req, "rapport_opgeslagen", { tool: "/dashboard/rapportage-generator" });
     return NextResponse.json({ report }, { status: 201 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

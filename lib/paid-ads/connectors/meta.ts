@@ -584,7 +584,7 @@ function addMetrics(target: PaidMetrics, source: PaidMetrics): void {
 /* ---------------------------------------------------------- connector -- */
 
 /** Wat we van een campagne onthouden om adsets en ads te kunnen indelen. */
-interface CampaignContext {
+export interface CampaignContext {
   phase: PaidPhase;
   businessUnit: string;
   campaignGroup: string | null;
@@ -631,23 +631,9 @@ function toCampaigns(
   return { campaigns, context };
 }
 
-async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<ConnectorResult> {
-  const config = getConfig();
-
-  // De campagnes eerst: hun fase en exploitatie gelden ook voor de onderliggende
-  // advertentiesets en advertenties.
-  const campaignRows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
-  const { campaigns, context } = toCampaigns(config, campaignRows);
-
-  // Advertentiesets, advertenties en de dagreeks zijn onafhankelijk van elkaar.
-  const [adSetRows, adRows, dailyRows] = await Promise.all([
-    fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
-    fetchInsights(config, "ad", AD_FIELDS, window, { signal }),
-    fetchInsights(config, "campaign", DAILY_FIELDS, window, { timeIncrement: 1, signal }),
-  ]);
-
+function toAdSets(config: MetaConfig, rows: MetaInsightRow[], context: Map<string, CampaignContext>): PaidAdsAdSet[] {
   const adSets: PaidAdsAdSet[] = [];
-  for (const row of adSetRows) {
+  for (const row of rows) {
     const id = row.adset_id;
     const campaignId = row.campaign_id;
     if (!id || !campaignId) continue;
@@ -668,9 +654,12 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
       metrics,
     });
   }
+  return adSets;
+}
 
+function toAds(config: MetaConfig, rows: MetaInsightRow[], context: Map<string, CampaignContext>): PaidAdsAd[] {
   const ads: PaidAdsAd[] = [];
-  for (const row of adRows) {
+  for (const row of rows) {
     const id = row.ad_id;
     const adSetId = row.adset_id;
     const campaignId = row.campaign_id;
@@ -702,6 +691,26 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
       metrics,
     });
   }
+  return ads;
+}
+
+async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<ConnectorResult> {
+  const config = getConfig();
+
+  // De campagnes eerst: hun fase en exploitatie gelden ook voor de onderliggende
+  // advertentiesets en advertenties.
+  const campaignRows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
+  const { campaigns, context } = toCampaigns(config, campaignRows);
+
+  // Advertentiesets, advertenties en de dagreeks zijn onafhankelijk van elkaar.
+  const [adSetRows, adRows, dailyRows] = await Promise.all([
+    fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
+    fetchInsights(config, "ad", AD_FIELDS, window, { signal }),
+    fetchInsights(config, "campaign", DAILY_FIELDS, window, { timeIncrement: 1, signal }),
+  ]);
+
+  const adSets = toAdSets(config, adSetRows, context);
+  const ads = toAds(config, adRows, context);
 
   // De dagreeks komt per campagne binnen, zodat elke rij met de fase van zijn
   // eigen campagne geteld wordt en het dashboard de grafieken kan filteren.
@@ -1151,6 +1160,101 @@ async function fetchAccountBatch<T>(
     next = body.paging?.next;
   }
   return out;
+}
+
+/* ------------------------------------------- analyse op /yves/paid-ads -- */
+
+/** Het account dat Paid Ads leest, met `act_`. */
+export function metaAccountPath(): string {
+  return getConfig().accountPath;
+}
+
+/**
+ * De kerncijfers van campagnes, advertentiesets en advertenties, met dezelfde
+ * definities als het dashboard maar zonder de extra's (dagreeks, demografie,
+ * targeting). Voor de analyse op `/yves/paid-ads`. `context` bevat elke
+ * campagne, ook zonder volume, zodat een advertentieset altijd zijn campagne
+ * en exploitatie vindt.
+ */
+export async function fetchMetaKern(
+  window: FetchWindow,
+  options: { ads?: boolean; signal?: AbortSignal } = {}
+): Promise<{ context: Map<string, CampaignContext>; adSets: PaidAdsAdSet[]; ads: PaidAdsAd[] }> {
+  const config = getConfig();
+  const { signal } = options;
+  const campaignRows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
+  const { context } = toCampaigns(config, campaignRows);
+  const [adSetRows, adRows] = await Promise.all([
+    fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
+    options.ads ? fetchInsights(config, "ad", AD_FIELDS, window, { signal }) : Promise.resolve([]),
+  ]);
+  const adSets = toAdSets(config, adSetRows, context);
+  const ads = toAds(config, adRows, context);
+  if (ads.length) {
+    const statuses = await fetchFromAccount<MetaAdStatus>(config, "ads", ads.map((a) => a.id), "status,effective_status", signal)
+      .then((result) => ({ nodes: result.nodes, error: result.error }))
+      .catch((error: unknown) => ({ nodes: null, error }));
+    for (const ad of ads) ad.active = adIsActive(ad.id, statuses);
+  }
+  return { context, adSets, ads };
+}
+
+/** Instellingen van een advertentieset die niet in Insights staan. Budgetten in centen, als tekst. */
+export interface MetaAdSetInstellingen {
+  status?: string;
+  effective_status?: string;
+  start_time?: string;
+  end_time?: string;
+  daily_budget?: string;
+  lifetime_budget?: string;
+  optimization_goal?: string;
+  bid_strategy?: string;
+  /** Bij een budget op campagneniveau staat het hier. */
+  campaign?: { id?: string; daily_budget?: string; lifetime_budget?: string; bid_strategy?: string };
+}
+
+/** Status, start, budget en biedstrategie per advertentieset. Een mislukt blok laat de rest staan. */
+export async function fetchMetaAdSetInstellingen(
+  ids: string[],
+  signal?: AbortSignal
+): Promise<Map<string, MetaAdSetInstellingen>> {
+  if (!ids.length) return new Map();
+  const config = getConfig();
+  const result = await fetchFromAccount<MetaAdSetInstellingen>(
+    config,
+    "adsets",
+    ids,
+    "status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy}",
+    signal
+  );
+  if (result.error) console.warn(`[paid-ads] meta instellingen: ${result.failed} van ${ids.length} niet opgehaald`, result.error);
+  return result.nodes;
+}
+
+/**
+ * Wat elke advertentieset sinds de start heeft uitgegeven, in euro's. Mag
+ * mislukken: dan ontbreekt alleen dit getal.
+ */
+export async function fetchMetaAdSetTotaal(ids: string[], signal?: AbortSignal): Promise<Map<string, number>> {
+  const uit = new Map<string, number>();
+  if (!ids.length) return uit;
+  try {
+    const config = getConfig();
+    const result = await fetchFromAccount<{ insights?: { data?: { spend?: string }[] } }>(
+      config,
+      "adsets",
+      ids,
+      "insights.date_preset(maximum){spend}",
+      signal
+    );
+    for (const [id, node] of result.nodes) {
+      const spend = node.insights?.data?.[0]?.spend;
+      if (spend !== undefined) uit.set(id, num(spend));
+    }
+  } catch (error) {
+    console.warn("[paid-ads] meta totale besteding niet opgehaald", error);
+  }
+  return uit;
 }
 
 /* ---------------------------------------------------------- targeting -- */

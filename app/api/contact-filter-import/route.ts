@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { checkIds, ID_TYPES, isIdType } from "@/lib/contact-filter-import/ids";
 import { createFilterOnFirstField, MAILEON_FIELDS } from "@/lib/contact-filter-import/maileon";
 import {
@@ -95,6 +96,7 @@ export async function POST(req: NextRequest) {
       console.warn("[contact-filter-import] Maileon-filter verversen mislukt:", error instanceof Error ? error.message : error)
     );
 
+    trackServer(req, "filter_geimporteerd", { tool: "/dashboard/contact-filter-import" });
     return NextResponse.json(
       {
         name,

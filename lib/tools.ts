@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   Building2,
+  Camera,
   ClipboardCheck,
   Database,
   Earth,
@@ -48,6 +49,11 @@ export interface ToolEntry {
   href: string;
   icon: LucideIcon;
   badge?: string;
+  /**
+   * Niet in het menu en niet op het dashboard. De pagina blijft bestaan, met
+   * hetzelfde toegangsrecht, voor wie de link heeft.
+   */
+  uitMenu?: boolean;
 }
 
 /** Navigatie-items die geen ingang zijn maar wel in de sidebar staan. */
@@ -84,6 +90,8 @@ export const makeTools: ToolEntry[] = [
       "Zet een Maileon-mail in elkaar met kant-en-klare templates en huisstijlblokken.",
     href: "/dashboard/mail-builder",
     icon: MailPlus,
+    // Mails komen nu uit Asana via de templates in Maileon (`docs/maileon-concept.md`).
+    uitMenu: true,
   },
   {
     name: "Huisstijl Checker",
@@ -215,6 +223,7 @@ export const betaTools: Pick<ToolEntry, "name" | "href" | "icon">[] = [
   { name: "Kleurplaat Creator", href: "/dashboard/kleurplaat", icon: Palette },
   { name: "Aangrenzende stoelen", href: "/dashboard/aangrenzende-stoelen", icon: Armchair },
   { name: "Groepsfoto", href: "/dashboard/groepsfoto", icon: Users },
+  { name: "Fotomoment", href: "/dashboard/fotomoment", icon: Camera },
   { name: "Contact Filter Import", href: "/dashboard/contact-filter-import", icon: ListFilter },
   { name: "Playable loader (test)", href: "/dashboard/playable-loader", icon: Plug },
   { name: "Active & Engaged Fans", href: "/dashboard/fans", icon: Target },

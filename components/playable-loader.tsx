@@ -42,6 +42,7 @@ import { selectieNotitie, type Aanwijzing, type Selectie } from "@/lib/playable-
 import type { BundleStatus } from "@/lib/playable-loader/status";
 import type { PublishedPage, RecentCampaign } from "@/lib/playable-loader/store";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 
 /**
  * Playable loader (beta), in stappen zoals een flow in Maileon:
@@ -122,6 +123,7 @@ function CodeBlock({ label, value }: { label: string; value: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
+      track("code_gekopieerd");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

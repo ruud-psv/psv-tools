@@ -28,6 +28,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { track } from "@/lib/gebruik/client";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -475,6 +476,7 @@ export function FANdeskDashboard() {
   const perDay = total / Math.max(1, spanDays);
 
   function applyPeriod(next: Exclude<Period, "custom">) {
+    track("periode_gewijzigd");
     setPeriod(next);
     setCustomFrom("");
     setCustomTo("");
@@ -531,6 +533,7 @@ export function FANdeskDashboard() {
                 if (customFrom && customTo) {
                   setPeriod("custom");
                   setGranularity("auto");
+                  track("periode_gewijzigd");
                 }
               }}
               disabled={!customFrom || !customTo}

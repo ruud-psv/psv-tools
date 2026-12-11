@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AlertTriangle, ExternalLink, KeyRound, Search } from "lucide-react";
+import { track } from "@/lib/gebruik/client";
 import { cn } from "@/lib/utils";
 import { CATEGORIE_VOLGORDE, type TldCategorie, type TldResultaat, type TldScan } from "@/lib/tld-overzicht/types";
 
@@ -41,7 +42,7 @@ function Kaart({ r }: { r: TldResultaat }) {
   return (
     <article className={cn("flex flex-col overflow-hidden border border-border border-t-4 bg-card", kleur?.rand ?? "border-t-psv-gray-08")}>
       {beeld ? (
-        <a href={beeld} target="_blank" rel="noreferrer" className="block border-b border-border bg-psv-offWhite">
+        <a href={beeld} target="_blank" rel="noreferrer" onClick={() => track("domein_geopend")} className="block border-b border-border bg-psv-offWhite">
           <img src={beeld} alt={`Screenshot van ${r.domein}`} loading="lazy" className="aspect-[16/10] w-full object-cover object-top" />
         </a>
       ) : (
@@ -55,6 +56,7 @@ function Kaart({ r }: { r: TldResultaat }) {
             href={r.eindUrl ?? `http://${r.domein}`}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => track("domein_geopend")}
             className="mr-auto inline-flex items-center gap-1 font-heading text-lg uppercase hover:text-psv-red-primary"
           >
             {r.domein}

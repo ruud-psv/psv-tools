@@ -1,11 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeHref, ALL_LINKS, NAV_SECTIONS, sectionForPath, sectionsFor } from "@/lib/navigation";
+import { activeHref, ALL_LINKS, NAV_SECTIONS, sectionForPath, sectionsFor, UIT_MENU } from "@/lib/navigation";
 
-test("elke pagina hangt precies één keer in de navigatie", () => {
+test("elke pagina hangt precies één keer in de navigatie, behalve wat uit het menu is", () => {
   const placed = NAV_SECTIONS.flatMap((s) => s.groups.flatMap((g) => g.links.map((l) => l.href)));
   assert.equal(new Set(placed).size, placed.length, "een pagina staat dubbel");
-  for (const href of ALL_LINKS.keys()) assert.ok(placed.includes(href), `${href} staat niet in de navigatie`);
+  for (const href of ALL_LINKS.keys()) {
+    if (UIT_MENU.has(href)) assert.ok(!placed.includes(href), `${href} staat toch in de navigatie`);
+    else assert.ok(placed.includes(href), `${href} staat niet in de navigatie`);
+  }
+});
+
+test("de Mail Builder staat niet meer in het menu, maar heeft nog wel een toegangsrecht", () => {
+  assert.ok(UIT_MENU.has("/dashboard/mail-builder"));
+  assert.ok(ALL_LINKS.has("/dashboard/mail-builder"));
+  assert.ok(!sectionsFor([...ALL_LINKS.keys()]).some((s) => s.groups.some((g) => g.links.some((l) => l.href === "/dashboard/mail-builder"))));
 });
 
 test("beta tools krijgen het label Beta", () => {

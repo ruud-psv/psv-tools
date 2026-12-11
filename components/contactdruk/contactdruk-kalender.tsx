@@ -10,6 +10,7 @@ import type { Doelgroep } from "@/lib/contactdruk/instellingen";
 import { ContactdrukInstellingenPaneel } from "./contactdruk-instellingen";
 import type { Wedstrijd } from "@/lib/contactdruk/wedstrijden";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 
 /* ---------- Opmaak ---------- */
 
@@ -346,7 +347,7 @@ export function ContactdrukKalender({ isAdmin = false }: { isAdmin?: boolean }) 
                       if (!t) return null;
                       return (
                         <li key={gid}>
-                          <button type="button" onClick={() => setOpen(t)} className="text-left hover:underline">
+                          <button type="button" onClick={() => { setOpen(t); track("taak_geopend"); }} className="text-left hover:underline">
                             {t.naam}
                           </button>
                           {a?.vast && (
@@ -417,7 +418,7 @@ export function ContactdrukKalender({ isAdmin = false }: { isAdmin?: boolean }) 
                           analyse={analyse}
                           status={status}
                           naar={verschuifVan.get(taak.gid)?.naar}
-                          onOpen={() => setOpen(taak)}
+                          onOpen={() => { setOpen(taak); track("taak_geopend"); }}
                         />
                       ))}
                     </ol>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
 import { AsanaConfigError, AsanaFout, asanaApi, asanaConfig, isGid } from "@/lib/asana/client";
 import { taakMetBrief } from "@/lib/asana/taak-brief";
 import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
@@ -7,7 +8,8 @@ import { alleenAdmins } from "@/lib/marnix/toegang";
 
 /**
  * Eén taak uit het Asana-testproject, met de content brief omgezet naar een
- * opzet voor de Mail Builder en de punten die opvallen. Alleen lezen.
+ * opzet voor de Mail Builder en de punten die opvallen, met de feedback die
+ * de automaat al verwerkte. Alleen lezen.
  */
 
 export const dynamic = "force-dynamic";
@@ -22,7 +24,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ taak
   try {
     // Beelden uit de bijlagen gaan nu al naar Bunny, zodat het voorbeeld ze toont (steeds hetzelfde pad per bijlage).
     const bunny = bunnyConfig();
-    const { taak, uitkomst } = await taakMetBrief(asanaApi(asanaConfig()), gid, bunny ? bunnyOpslag(bunny) : null);
+    const aanpassingen = (await blobTaakStatus.get(gid))?.feedback?.aanpassingen ?? [];
+    const { taak, uitkomst } = await taakMetBrief(asanaApi(asanaConfig()), gid, bunny ? bunnyOpslag(bunny) : null, aanpassingen);
     return NextResponse.json({
       taak: { gid: taak.gid, naam: taak.naam, url: taak.url, sectie: taak.sectie, dueOn: taak.dueOn },
       uitkomst,

@@ -3,7 +3,9 @@ import { maileonGet } from "../../maileon/dm-performance";
 import { maakVoorbeeldToken } from "../../maileon/voorbeeld-link";
 import type { NotifyStore } from "../store";
 import type { NotificationSource } from "../types";
+import { leesLaatsteAnalyse } from "../../yves/opslag";
 import { maileonSource, type MaileonBronState } from "./maileon";
+import { paidAdsSource } from "./paid-ads";
 
 /**
  * Alle bronnen die `/api/cron/notify` elke run nagaat. Een nieuwe bron: een
@@ -35,6 +37,11 @@ export function registeredSources(opties: { store: NotifyStore; basisUrl: string
         bewaarState: (s) => opties.store.saveSourceState("maileon", s),
       })
     );
+  }
+
+  // De analyse van elke ochtend op /yves/paid-ads; alleen als de assistent daar is ingesteld.
+  if (env.META_MCP_TOKEN?.trim()) {
+    sources.push(paidAdsSource({ leesAnalyse: leesLaatsteAnalyse, basisUrl: opties.basisUrl }));
   }
 
   return sources;

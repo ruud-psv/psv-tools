@@ -1,5 +1,7 @@
 import { get, put } from "@vercel/blob";
 
+import type { Aanpassing } from "./feedback-tekst";
+
 /**
  * Wat de automaat per Asana-taak onthoudt, in Vercel Blob (privé), onder
  * `asana-mail/taken/<gid>.json`: welke versie van de brief hij het laatst
@@ -14,6 +16,12 @@ export interface TaakStatus {
   status: "concept" | "wachten" | "fout";
   mailingId?: number;
   bijgewerkt: string;
+  /**
+   * Feedback uit de subtaak "Feedback geven": welke stukken al gelezen zijn
+   * (reactie-ID's, en `notes-<hash>` voor de beschrijving), en de wijzigingen
+   * die eruit kwamen. Die past de automaat opnieuw toe als de brief verandert.
+   */
+  feedback?: { gelezen: string[]; aanpassingen: Aanpassing[] };
 }
 
 export interface TaakStatusOpslag {

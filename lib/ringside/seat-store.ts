@@ -19,14 +19,29 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { put, del } from "@vercel/blob";
 import { readPrivateBlob } from "../blob/read";
 import { summarizeEvent, type EventSeatState, type EventStates } from "./seat-state";
+import type { SeatRebuild } from "./seat-rebuild";
+
+export type { SeatRebuild } from "./seat-rebuild";
 
 const PREFIX = "ringside/stoelen";
 const STATE_PATH = `${PREFIX}/state.json`;
 const INDEX_PATH = `${PREFIX}/index.json`;
 const ARCHIVE_INDEX_PATH = `${PREFIX}/archief/index.json`;
+/** Waar een nieuwe opbouw na een ververste dataset staat; zie `SeatRebuild`. */
+const REBUILD_PREFIX = `${PREFIX}/opbouw`;
 
-function eventPath(eventId: string): string {
-  return `${PREFIX}/events/${eventId}.json.gz`;
+/**
+ * `live` is wat de pagina's lezen. `work` is een opbouw die nog bezig is: die
+ * vervangt `live` pas als hij compleet is.
+ */
+export type SeatDataKind = "live" | "work";
+
+function indexPath(kind: SeatDataKind): string {
+  return kind === "live" ? INDEX_PATH : `${REBUILD_PREFIX}/index.json`;
+}
+
+function eventPath(eventId: string, kind: SeatDataKind = "live"): string {
+  return `${kind === "live" ? PREFIX : REBUILD_PREFIX}/events/${eventId}.json.gz`;
 }
 
 function archivePath(eventId: string): string {
@@ -95,6 +110,11 @@ export interface SeatIngestState {
    * is de stoelstatus: Ringside zelf loopt meestal minder dan een minuut achter.
    */
   caughtUpAt: string | null;
+  /**
+   * Een opbouw na een ververste dataset, of `null`. De pagina's lezen intussen
+   * de vorige, complete stand; zie `nextSeatRebuild()`.
+   */
+  rebuild: SeatRebuild | null;
 }
 
 export const EMPTY_SEAT_STATE: SeatIngestState = {
@@ -109,6 +129,7 @@ export const EMPTY_SEAT_STATE: SeatIngestState = {
   lastError: null,
   runningUntil: null,
   caughtUpAt: null,
+  rebuild: null,
   capacityCursor: null,
   capacityComplete: false,
   capacityRead: 0,
@@ -181,12 +202,17 @@ export async function writeSeatState(state: SeatIngestState): Promise<void> {
   await writeJson(STATE_PATH, { ...state, updatedAt: new Date().toISOString() });
 }
 
-export async function readSeatIndex(): Promise<SeatIndex> {
-  return (await readJson<SeatIndex>(INDEX_PATH)) ?? {};
+export async function readSeatIndex(kind: SeatDataKind = "live"): Promise<SeatIndex> {
+  return (await readJson<SeatIndex>(indexPath(kind))) ?? {};
 }
 
-export async function readEventSeats(eventId: string): Promise<EventSeatState | null> {
-  const bytes = await readPrivateBlob(eventPath(eventId));
+/** De index van een opbouw, of `null` als die er niet (meer) is. */
+export async function readRebuildIndex(): Promise<SeatIndex | null> {
+  return readJson<SeatIndex>(indexPath("work"));
+}
+
+export async function readEventSeats(eventId: string, kind: SeatDataKind = "live"): Promise<EventSeatState | null> {
+  const bytes = await readPrivateBlob(eventPath(eventId, kind));
   if (!bytes) return null;
   try {
     return JSON.parse(gunzipSync(bytes).toString("utf8")) as EventSeatState;
@@ -197,9 +223,9 @@ export async function readEventSeats(eventId: string): Promise<EventSeatState | 
 }
 
 /** Laadt alle wedstrijden uit de index. */
-export async function readAllEventSeats(index: SeatIndex): Promise<EventStates> {
+export async function readAllEventSeats(index: SeatIndex, kind: SeatDataKind = "live"): Promise<EventStates> {
   const events: EventStates = new Map();
-  const loaded = await Promise.all(Object.keys(index).map((eventId) => readEventSeats(eventId)));
+  const loaded = await Promise.all(Object.keys(index).map((eventId) => readEventSeats(eventId, kind)));
   for (const event of loaded) if (event) events.set(event.eventId, event);
   return events;
 }
@@ -208,20 +234,22 @@ export async function readAllEventSeats(index: SeatIndex): Promise<EventStates> 
  * Schrijft de gewijzigde wedstrijden en een nieuwe index.
  *
  * `removed` zijn wedstrijden die voorbij zijn; hun bestand wordt opgeruimd.
+ * `kind` zegt of dit de stand voor de pagina's is of een opbouw.
  */
 export async function writeEventSeats(
   events: EventStates,
   changed: Set<string>,
-  removed: string[]
+  removed: string[],
+  kind: SeatDataKind = "live"
 ): Promise<SeatIndex> {
   const now = new Date().toISOString();
-  const previous = await readSeatIndex();
+  const previous = await readSeatIndex(kind);
 
   await Promise.all(
     [...changed]
       .filter((eventId) => events.has(eventId))
       .map((eventId) =>
-        put(eventPath(eventId), gzipSync(JSON.stringify(events.get(eventId))), {
+        put(eventPath(eventId, kind), gzipSync(JSON.stringify(events.get(eventId))), {
           access: "private",
           addRandomSuffix: false,
           allowOverwrite: true,
@@ -231,7 +259,7 @@ export async function writeEventSeats(
   );
 
   if (removed.length) {
-    await del(removed.map(eventPath)).catch((error) =>
+    await del(removed.map((eventId) => eventPath(eventId, kind))).catch((error) =>
       console.error("[ringside/stoelen] opruimen mislukt:", error instanceof Error ? error.message : error)
     );
   }
@@ -246,8 +274,19 @@ export async function writeEventSeats(
       updatedAt: changed.has(eventId) ? now : previous[eventId]?.updatedAt ?? now,
     };
   }
-  await writeJson(INDEX_PATH, index);
+  await writeJson(indexPath(kind), index);
   return index;
+}
+
+/**
+ * Ruimt een opbouw op nadat hij `live` is geworden. Gooit niet: blijft er iets
+ * staan, dan overschrijft de volgende opbouw het.
+ */
+export async function clearSeatRebuild(eventIds: Iterable<string>): Promise<void> {
+  const paths = [...new Set(eventIds)].map((eventId) => eventPath(eventId, "work"));
+  await del([...paths, indexPath("work")]).catch((error) =>
+    console.error("[ringside/stoelen] opbouw opruimen mislukt:", error instanceof Error ? error.message : error)
+  );
 }
 
 /* ---------- Archief ---------- */
@@ -347,6 +386,7 @@ export async function archiveEventSeats(events: EventSeatState[]): Promise<Set<s
 
 /** Leesbare namen van de rondes uit `seatIngestProgress()`, voor Beheer > Crons. */
 export const SEAT_PHASE_LABELS: Record<string, string> = {
+  opbouw: "Opnieuw opbouwen",
   stoelen: "Stoelen",
   verkoop: "Verkoop",
   capaciteit: "Capaciteit",
@@ -361,6 +401,8 @@ export const SEAT_PHASE_LABELS: Record<string, string> = {
 export function seatIngestProgress(state: SeatIngestState) {
   const phase = (read: number, complete: boolean) => ({ read, complete });
   const phases = {
+    // Alleen na een ververste dataset; anders meteen klaar.
+    opbouw: phase(state.rebuild?.read ?? 0, !state.rebuild),
     stoelen: phase(state.manifestsRead, state.manifestsComplete),
     verkoop: phase(state.salesRead, state.salesComplete),
     capaciteit: phase(state.capacityRead, state.capacityComplete),

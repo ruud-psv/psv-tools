@@ -78,3 +78,14 @@ Gebruik in componenten:
 - Volg de schrijfregels in `docs/wat-is-er-nieuw.md`: gewone taal, "je", geen jargon, maximaal twee zinnen, wat kun je nu en waarom is dat handig
 - Leg de tekst van de melding voor ter goedkeuring voordat de wijziging live gaat
 - Geen melding voor bugfixes en onderhoud waar gebruikers niets van merken
+
+## Gebruik meten
+
+- Paginaweergaven onder `/dashboard` worden vanzelf gemeten; daar hoef je niets voor te doen
+- Nieuwe tool? Zet hem in dezelfde wijziging in `EVENTS_PER_TOOL` in `lib/gebruik/events.ts` met de events die hij verstuurt (wat iemand in de tool maakt, genereert, downloadt, kopieert of deelt), en verstuur die: liefst `trackServer(req, naam, { tool })` in de API-route na het gelukte werk, anders `track(naam)` in de browser
+- Nieuwe handeling in een bestaande tool die ertoe doet? Meet hem ook, en zet hem bij de tool in `EVENTS_PER_TOOL`
+- Gebruik eerst een bestaand event (`export_gedownload`, `link_gekopieerd`, `vraag_beantwoord`, …); een nieuw event krijgt in `EVENTS` een `label` in gewone taal (dat ziet Beheer) en een omschrijving. Naam: object + voltooid deelwoord, Nederlands, snake_case, zonder de tool erin
+- Nooit vrije tekst, namen of e-mailadressen in events: eigenschappen alleen met vaste waarden uit de lijst
+- Geen overzicht per persoon bouwen; alleen totalen (privacy, zie `docs/gebruik.md`)
+- De cijfers zijn alleen voor admins (Beheer > Gebruik); geen melding in Wat is er nieuw over het meten zelf
+- `lib/gebruik/events.test.ts` faalt als een tool geen events heeft of een event nergens wordt verstuurd

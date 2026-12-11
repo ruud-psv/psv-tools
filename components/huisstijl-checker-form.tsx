@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
+import { track } from "@/lib/gebruik/client";
 
 interface HuisstijlOutput {
   gecorrigeerde_tekst: string;
@@ -117,6 +118,7 @@ export function HuisstijlCheckerForm() {
   async function handleCopy() {
     if (!output?.gecorrigeerde_tekst) return;
     await navigator.clipboard.writeText(output.gecorrigeerde_tekst);
+    track("tekst_gekopieerd");
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }

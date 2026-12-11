@@ -5,13 +5,16 @@ import { verifySession } from "@/lib/auth";
 import { publiekeBasis as publiekeUrl } from "@/lib/public-url";
 import { draaiRonde } from "@/lib/asana/automaat";
 import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
+import { vraagFeedbackAanpassingen } from "@/lib/asana/feedback-claude";
 import { AsanaConfigError, asanaApi, asanaConfig, type AsanaApi } from "@/lib/asana/client";
 import { mailUitOpzet } from "@/lib/asana/mail";
-import { maileonConceptApi, type MaileonConceptApi } from "@/lib/maileon/concept";
+import { maileonBytes, maileonConceptApi, maileonVraag, type MaileonConceptApi } from "@/lib/maileon/concept";
 import { asanaSleutel } from "@/lib/maileon/concept-opslag";
 import { zetConceptMetVoorbeeld } from "@/lib/maileon/concept-zetten";
 import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
 import { MaileonConfigError, maileonConfig } from "@/lib/maileon/rapport";
+import { templateConcept } from "@/lib/maileon/template-concept";
+import { maileonTemplatesApi, type MaileonTemplatesApi } from "@/lib/maileon/templates";
 
 /**
  * De automaat voor het Asana-testproject: elke 5 minuten via de cron in
@@ -20,7 +23,8 @@ import { MaileonConfigError, maileonConfig } from "@/lib/maileon/rapport";
  */
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+// Feedback verwerken vraagt Claude om wijzigingen; dat kost per taak tot een minuut.
+export const maxDuration = 300;
 
 /** De cron met het gedeelde geheim, of een ingelogde admin. */
 async function magDraaien(req: NextRequest): Promise<boolean> {
@@ -44,9 +48,12 @@ export async function GET(req: NextRequest) {
 
   let asana: AsanaApi;
   let maileon: MaileonConceptApi;
+  let templates: MaileonTemplatesApi;
   try {
     asana = asanaApi(asanaConfig());
-    maileon = maileonConceptApi(maileonConfig());
+    const cfg = maileonConfig();
+    maileon = maileonConceptApi(cfg);
+    templates = maileonTemplatesApi(maileonVraag(cfg), maileonBytes(cfg));
   } catch (err) {
     const melding = err instanceof AsanaConfigError || err instanceof MaileonConfigError ? err.message : "Configuratie ontbreekt.";
     console.error(`[asana/automaat] ${melding}`);
@@ -60,17 +67,25 @@ export async function GET(req: NextRequest) {
       asana,
       status: blobTaakStatus,
       opslag: bunny ? bunnyOpslag(bunny) : null,
+      // Zonder sleutel voor Claude blijft feedback liggen; de rest werkt gewoon.
+      ...(process.env.ANTHROPIC_API_KEY && { feedback: vraagFeedbackAanpassingen }),
       maakMail: (opzet) => {
         const mail = mailUitOpzet(opzet);
         return { html: mail.html, problemen: mail.problemen };
       },
-      maakConcept: async (invoer, taakGid) => {
-        const concept = await zetConceptMetVoorbeeld(maileon, invoer, "automaat (Asana)", { sleutel: asanaSleutel(taakGid) });
+      maakConcept: async (invoer, taakGid, opzet) => {
+        // Staat er een template voor deze brief in Maileon, dan wordt dat gevuld; anders de HTML van de Mail Builder.
+        const tc = await templateConcept(templates, maileon, opzet, invoer);
+        const concept = await zetConceptMetVoorbeeld(tc?.api ?? maileon, tc?.invoer ?? invoer, "automaat (Asana)", {
+          sleutel: asanaSleutel(taakGid),
+          ...(tc && { editor: "cms2" as const }),
+        });
         return {
           mailingId: concept.mailingId,
           nieuw: concept.nieuw,
           naam: concept.naam,
           voorbeeldUrl: new URL(concept.voorbeeldPad, basis).toString(),
+          ...(tc && { template: tc.template.naam, letOp: tc.letOp }),
         };
       },
     });

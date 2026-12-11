@@ -126,7 +126,7 @@ test("eerste vulling: bouwt op in work en zet pas aan het eind live", async () =
 });
 
 test("bijhouden: leest en schrijft live, en volgt nieuwe producten", async () => {
-  const live: SalesData = { productsCursor: "p1", salesCursor: "s2", events: {} };
+  const live: SalesData = { productsCursor: "p1", salesCursor: "s2", events: {}, tracksTickets: true, ticketKeys: "item" };
   const h = harness(
     {
       "/v1/products": [{ rows: [PRODUCT], cursor: "p2", end: true }],
@@ -146,7 +146,7 @@ test("ververste dataset (205): opnieuw beginnen, live blijft staan", async () =>
   const events: Record<string, StoredEvent> = {};
   applyProducts(events, [PRODUCT]);
   events[MATCH].stand = { vrij: { "2026-11-01": 500 } };
-  const live: SalesData = { productsCursor: "p1", salesCursor: "oud", events };
+  const live: SalesData = { productsCursor: "p1", salesCursor: "oud", events, tracksTickets: true, ticketKeys: "item" };
   const h = harness({ "/v1/sales": [{ reset: true }] }, { live });
   const s = state({ mode: "live", salesComplete: true, productsComplete: true, rowsRead: 15_000_000 });
 
@@ -263,4 +263,29 @@ test("register: data van daarvoor telt op zoals eerst, zonder register", async (
   const { deps, registries } = harness({ "/v1/products": [{ end: true }], "/v1/sales": [{ rows: [sale(1)], end: true }] }, { live: old });
   await runSalesIngest(state({ mode: "live", salesComplete: true }), FAR, {}, deps);
   assert.equal(registries.size, 0);
+});
+
+test("data die niet per ticket telt (zonder register), wordt opnieuw opgebouwd; live blijft tot het klaar is", async () => {
+  // Een wedstrijd die nog komt: alleen daarvoor houdt het register tickets bij.
+  const upcoming = { ...PRODUCT, event_date: "2099-05-01 18:45:00" };
+  const old: SalesData = { productsCursor: null, salesCursor: "oud", events: {} };
+  applyProducts(old.events, [upcoming]);
+  old.events[MATCH].stand = { vrij: { "2026-11-10": 9 } };
+  const s = state({ mode: "live", salesComplete: true });
+  const h = harness(
+    {
+      "/v1/products": [{ rows: [upcoming], cursor: "p1", end: true }],
+      // Twee regels van hetzelfde ticket: één keer tellen.
+      "/v1/sales": [{ rows: [sale(1), sale(2, { product_item_id: "ticket-1" })], cursor: "s1" }],
+    },
+    { live: old }
+  );
+  await runSalesIngest(s, FAR, {}, h.deps);
+  assert.equal(s.mode, "backfill");
+  assert.deepEqual(h.cursors["/v1/sales"], [null]);
+  assert.equal(total(h.store.get("live")), 9);
+  const work = h.store.get("work") as SalesData;
+  assert.equal(work.ticketKeys, "item");
+  assert.equal(total(work), 1);
+  assert.equal(s.check.merged, 1);
 });

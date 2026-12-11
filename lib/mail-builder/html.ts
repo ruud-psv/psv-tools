@@ -223,7 +223,7 @@ function preheaderHtml(state: MailBuilderState, forExport: boolean): string {
   return `${eigen || "[[PREVIEW-TEXT|]]"}[[% unescape_html (repeat zwnjnbsp 180)]]`;
 }
 
-function normalizeUrl(url: string): string {
+export function normalizeUrl(url: string): string {
   const u = url.trim();
   if (!u) return u;
   if (/^(\[\[|#|\/|mailto:|tel:)/i.test(u)) return u;
@@ -299,7 +299,7 @@ function richToInline(html: string, links?: { state: MailBuilderState; forExport
   });
 }
 
-function applyUtm(rawUrl: string, campaign: string): string {
+export function applyUtm(rawUrl: string, campaign: string): string {
   const url = normalizeUrl(rawUrl);
   if (!url) return url;
   try {

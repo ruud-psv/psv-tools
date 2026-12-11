@@ -41,6 +41,20 @@ ingepland of verzet). Beheer op `/dashboard/beheer?tab=meldingen`. Alles staat i
 - **Env vars**: `NOTIFY_INBOUND_SECRET` (voor `/api/notify`, n8n), `TEAMS_WEBHOOK_*`, en de
   bestaande `CRON_SECRET` en `MAILEON_API_KEY*`.
 
+## Gebruik meten
+
+PSV Tools telt paginaweergaven en per tool wat er gebeurt (acties), zonder externe dienst, en
+toont de totalen alleen aan admins in Beheer > Gebruik (`/dashboard/beheer?tab=gebruik`).
+Alles staat in [`docs/gebruik.md`](docs/gebruik.md); kort:
+
+- **Standaard uit.** Een admin zet het aan in Beheer > Gebruik.
+- **Een nieuwe tool**: paginaweergaven gaan vanzelf. Zet de events in `EVENTS_PER_TOOL` in
+  `lib/gebruik/events.ts` en verstuur ze met `trackServer()` (API-route) of `track()`
+  (browser). `lib/gebruik/events.test.ts` faalt als dat ontbreekt.
+- **Privacy**: geen namen of e-mailadressen, alleen een code per collega en alleen totalen.
+- **Env vars**: optioneel `GEBRUIK_SECRET` (anders afgeleid van `SESSION_SECRET`), en de
+  bestaande `CRON_SECRET` en `BLOB_READ_WRITE_TOKEN`.
+
 ## Tests
 
 ```bash

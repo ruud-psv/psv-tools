@@ -14,7 +14,8 @@ export default function MaileonConceptPage() {
           <span className="tag tag--gold">Maileon</span>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Zet een mail uit de Mail Builder als concept in Maileon en krijg een voorbeeldlink voor de aanvrager.
+          Zet een mail uit Asana of de Mail Builder, of een template uit Maileon, als concept in Maileon en krijg een
+          voorbeeldlink voor de aanvrager.
           De mail wordt niet verstuurd of ingepland; de doelgroep en het inplannen doe je in Maileon.
         </p>
       </div>

@@ -1,15 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
-import type { Punt } from "@/lib/asana/brief";
+import type { MailOpzet, Punt } from "@/lib/asana/brief";
 import { AsanaConfigError, AsanaFout, TESTPROJECT, asanaApi, asanaConfig, isGid, type AsanaApi, type AsanaBijlage, type AsanaTaak } from "@/lib/asana/client";
 import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
 import { conceptReactie } from "@/lib/asana/reactie";
 import { briefHash, taakMetBrief } from "@/lib/asana/taak-brief";
-import { BewarenFout, ConceptFout, conceptNaam, controleerInvoer, maileonConceptApi, type MaileonConceptApi } from "@/lib/maileon/concept";
+import {
+  BewarenFout,
+  ConceptFout,
+  conceptNaam,
+  controleerInvoer,
+  maileonBytes,
+  maileonConceptApi,
+  maileonVraag,
+  type MaileonConceptApi,
+} from "@/lib/maileon/concept";
 import { asanaSleutel, conceptSleutel, getConcept } from "@/lib/maileon/concept-opslag";
 import { voorbeeldPad, zetConceptMetVoorbeeld, type GezetConcept } from "@/lib/maileon/concept-zetten";
 import { MaileonConfigError, MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
+import { templateConcept, type TemplateConcept } from "@/lib/maileon/template-concept";
+import { maileonTemplatesApi } from "@/lib/maileon/templates";
 import { alleenAdmins } from "@/lib/marnix/toegang";
 
 /**
@@ -17,7 +28,9 @@ import { alleenAdmins } from "@/lib/marnix/toegang";
  * bij de testpagina `/marnix/maileon-concept`, buiten het menu. Komt de mail
  * uit een taak in het Asana-testproject (`asanaTaakId`), dan zet de route
  * daarna een reactie met de link op die taak, verplaatst hij hem naar
- * Feedback, en onthoudt hij de versie van de brief voor de automaat.
+ * Feedback, en onthoudt hij de versie van de brief voor de automaat. Staat
+ * het template uit de brief in Maileon (map "Templates - Mail Builder"), dan
+ * is dat template het beginpunt en vult de route het met de brief.
  * Versturen, inplannen en de doelgroep blijven in Maileon; zie
  * `docs/maileon-concept.md`.
  */
@@ -61,7 +74,7 @@ async function meldInAsana(
   taak: AsanaTaak,
   bijlagen: AsanaBijlage[],
   punten: Punt[],
-  concept: { mailingId: number; naam: string; nieuw: boolean; voorbeeldUrl: string }
+  concept: { mailingId: number; naam: string; nieuw: boolean; voorbeeldUrl: string; template?: string }
 ): Promise<AsanaUitkomst> {
   const uit: AsanaUitkomst = { reactie: false };
   try {
@@ -72,12 +85,15 @@ async function meldInAsana(
       await api.naarSectie(feedback.gid, taak.gid);
       uit.sectie = feedback.naam;
     }
+    // De feedback die de automaat al verwerkte, blijft bewaard (hij zit ook in dit concept).
+    const verwerkt = (await blobTaakStatus.get(taak.gid))?.feedback;
     await blobTaakStatus.save({
       gid: taak.gid,
       hash: briefHash(taak, bijlagen),
       status: "concept",
       mailingId: concept.mailingId,
       bijgewerkt: new Date().toISOString(),
+      ...(verwerkt && { feedback: verwerkt }),
     });
   } catch (err) {
     uit.fout = err instanceof AsanaFout ? `Asana gaf een fout (${err.status}): ${err.message}` : "Asana is niet bereikbaar.";
@@ -101,14 +117,15 @@ export async function POST(req: NextRequest) {
 
   // Komt de mail uit Asana? Dan eerst controleren dat de taak in het testproject staat.
   const ruwTaakId = (body as Record<string, unknown>).asanaTaakId;
-  let asana: { api: AsanaApi; taak: AsanaTaak; bijlagen: AsanaBijlage[]; punten: Punt[] } | null = null;
+  let asana: { api: AsanaApi; taak: AsanaTaak; bijlagen: AsanaBijlage[]; punten: Punt[]; opzet: MailOpzet | null } | null = null;
   if (ruwTaakId !== undefined && ruwTaakId !== null && ruwTaakId !== "") {
     if (typeof ruwTaakId !== "string" || !isGid(ruwTaakId)) return NextResponse.json({ error: "Ongeldig Asana-ID." }, { status: 400 });
     try {
       const api = asanaApi(asanaConfig());
       const bunny = bunnyConfig();
-      const { taak, uitkomst, bijlagen } = await taakMetBrief(api, ruwTaakId, bunny ? bunnyOpslag(bunny) : null);
-      asana = { api, taak, bijlagen, punten: uitkomst.punten };
+      const aanpassingen = (await blobTaakStatus.get(ruwTaakId))?.feedback?.aanpassingen ?? [];
+      const { taak, uitkomst, bijlagen } = await taakMetBrief(api, ruwTaakId, bunny ? bunnyOpslag(bunny) : null, aanpassingen);
+      asana = { api, taak, bijlagen, punten: uitkomst.punten, opzet: uitkomst.opzet ?? null };
     } catch (err) {
       if (err instanceof AsanaConfigError) return NextResponse.json({ error: err.message }, { status: 500 });
       if (err instanceof AsanaFout) {
@@ -122,8 +139,10 @@ export async function POST(req: NextRequest) {
   }
 
   let api: MaileonConceptApi;
+  let cfg: { apiKey: string };
   try {
-    api = maileonConceptApi(maileonConfig());
+    cfg = maileonConfig();
+    api = maileonConceptApi(cfg);
   } catch (err) {
     const melding = err instanceof MaileonConfigError ? err.message : "Maileon-configuratie ontbreekt.";
     console.error(`[marnix/maileon-concept] ${melding}`);
@@ -133,8 +152,14 @@ export async function POST(req: NextRequest) {
   // Een mail uit Asana: één concept per taak.
   const sleutel = asana ? asanaSleutel(asana.taak.gid) : conceptSleutel(invoer.dmid, invoer.naam);
   let concept: GezetConcept;
+  let tc: TemplateConcept | null = null;
   try {
-    concept = await zetConceptMetVoorbeeld(api, invoer, sessie.email, { sleutel });
+    // Een mail uit Asana met een template in Maileon: dat template, gevuld met de brief.
+    if (asana?.opzet) tc = await templateConcept(maileonTemplatesApi(maileonVraag(cfg), maileonBytes(cfg)), api, asana.opzet, invoer);
+    concept = await zetConceptMetVoorbeeld(tc?.api ?? api, tc?.invoer ?? invoer, sessie.email, {
+      sleutel,
+      ...(tc && { editor: "cms2" as const }),
+    });
   } catch (err) {
     if (err instanceof ConceptFout) {
       const eerder = await getConcept(sleutel).catch(() => null);
@@ -149,12 +174,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Maileon is niet bereikbaar. Probeer het zo nog eens." }, { status: 502 });
   }
 
+  const letOp = tc?.letOp ?? [];
   const asanaUitkomst = asana
-    ? await meldInAsana(asana.api, asana.taak, asana.bijlagen, asana.punten, {
+    ? await meldInAsana(asana.api, asana.taak, asana.bijlagen, [...asana.punten, ...letOp.map((tekst): Punt => ({ soort: "let-op", tekst }))], {
         mailingId: concept.mailingId,
         naam: concept.naam,
         nieuw: concept.nieuw,
         voorbeeldUrl: new URL(concept.voorbeeldPad, req.nextUrl.origin).toString(),
+        ...(tc && { template: tc.template.naam }),
       })
     : undefined;
 
@@ -170,6 +197,7 @@ export async function POST(req: NextRequest) {
     voorbeeldUrl: concept.voorbeeldPad,
     voorbeeldBron: concept.voorbeeldBron,
     bijgewerkt: concept.bijgewerkt,
+    ...(tc && { maileonTemplate: tc.template.naam, letOp }),
     ...(asanaUitkomst && { asana: asanaUitkomst }),
   });
 }

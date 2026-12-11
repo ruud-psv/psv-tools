@@ -1,0 +1,56 @@
+/**
+ * Ingang voor Bunny Edge Scripting (standalone script). Leest de secrets en
+ * geeft elke aanvraag door aan `verwerk()` in `handler.ts`.
+ *
+ * Bouwen tot één bestand: `npm run edge:build:fotomoment` (zie README.md).
+ */
+
+import * as BunnySDK from "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0";
+import { verwerk, type Omgeving } from "./handler.ts";
+import { bunnyOpslag } from "./opslag.ts";
+import { maakTicketSleutel } from "../../groepsfoto-edge/src/ticket.ts";
+
+function env(naam: string): string | undefined {
+  try {
+    if (typeof Deno !== "undefined") return Deno.env.get(naam);
+  } catch {
+    // geen rechten op de omgeving
+  }
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[naam];
+}
+
+function verplicht(naam: string): string {
+  const waarde = env(naam)?.trim();
+  if (!waarde) throw new Error(`${naam} ontbreekt in de omgeving van het script.`);
+  return waarde;
+}
+
+async function bouwOmgeving(): Promise<Omgeving> {
+  return {
+    opslag: bunnyOpslag({
+      zone: verplicht("STORAGE_ZONE"),
+      sleutel: verplicht("STORAGE_KEY"),
+      host: env("STORAGE_HOST"),
+    }),
+    sessieSleutel: await maakTicketSleutel(verplicht("SESSIE_SLEUTEL")),
+    ipHeader: env("IP_HEADER")?.trim().toLowerCase() || "x-real-ip",
+    nu: () => Date.now(),
+    log: (...args) => console.error("[fotomoment]", ...args),
+  };
+}
+
+let omgeving: Promise<Omgeving> | null = null;
+
+BunnySDK.net.http.serve(async (req: Request) => {
+  try {
+    omgeving ??= bouwOmgeving();
+    return await verwerk(req, await omgeving);
+  } catch (err) {
+    console.error("[fotomoment] Script niet ingesteld:", err);
+    omgeving = null;
+    return new Response(JSON.stringify({ code: "storing", melding: "Er ging iets mis. Probeer het later opnieuw." }), {
+      status: 503,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+});

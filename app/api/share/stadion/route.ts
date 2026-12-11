@@ -19,12 +19,12 @@ export async function GET(req: NextRequest) {
     const data = await loadStadionMatch(eventId);
     if (!data) {
       return NextResponse.json(
-        { error: "Deze wedstrijd is niet meer beschikbaar. Waarschijnlijk is hij al gespeeld." },
+        { error: "Deze wedstrijd is niet (meer) beschikbaar." },
         { status: 404 }
       );
     }
     // De recette (omzet tegenover het target) is intern: niet via een link zonder login.
-    return NextResponse.json({ ...data, recette: null }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    return NextResponse.json({ ...data, recette: null, freeBreakdown: null }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     console.error("[share/stadion] mislukt:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "De wedstrijd kon niet worden geladen." }, { status: 500 });

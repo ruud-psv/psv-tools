@@ -68,6 +68,13 @@ export interface StoredEvent {
    * verkoop van het vak). Zie `areaPrices()`.
    */
   listPrices?: Record<string, Record<string, number>>;
+  /**
+   * Alleen bij thuiswedstrijden van PSV 1: waaruit de vrije verkoop in de
+   * tribunevakken bestaat, per prijssoort (`price_type_group / price_type`).
+   * Zo is na te gaan of er iets in zit dat geen vrije verkoop is. Zie
+   * `freeSaleGroup()`.
+   */
+  freeBreakdown?: Record<string, number>;
 }
 
 /** De velden uit `/v1/sales` die de indeling nodig heeft. Geen persoonsgegevens. */
@@ -263,6 +270,11 @@ export interface PageResult {
   replaced: number;
   /** Tickets van een komende wedstrijd die niet meer verkocht zijn (retour, doorverkocht, verwijderd) en eraf gingen. */
   removed: number;
+  /**
+   * Verkochte regels die bij een ticket hoorden dat al via een andere regel
+   * telde (zelfde `product_item_id`): samengevoegd in plaats van dubbel geteld.
+   */
+  merged: number;
   /** Verkochte tickets van een product dat (nog) niet in de productenlijst staat. */
   unknownProduct: number;
   earliest: string | null;
@@ -271,28 +283,37 @@ export interface PageResult {
 
 /**
  * Wat één verkocht ticket bijdraagt aan de tellingen van zijn wedstrijd:
- * `[tribune (1) of niet (0), reeks, dag, centen, vak, lijstprijs in centen]`.
- * De laatste twee alleen als het ticket meetelt voor de vakprijs (`listPrices`).
+ * `[tribune (1) of niet (0), reeks, dag, centen, regel, prijssoort, vak,
+ * lijstprijs in centen]`. `regel` is de sleutel van de verkoopregel die nu telt
+ * (`ticketKey(sales_item_id)`); `prijssoort` staat er alleen bij vrije verkoop
+ * in een tribunevak (`freeBreakdown`). De laatste twee alleen als het ticket
+ * meetelt voor de vakprijs (`listPrices`).
  */
 export type TicketContribution = [
   onStand: 0 | 1,
   category: number,
   day: string,
   cents: number,
+  row: string,
+  group: string,
   listArea?: string,
   listCents?: number,
 ];
 
 /**
  * Per komende wedstrijd wat elk verkocht ticket bijdraagt, op een korte
- * sleutel van `sales_item_id` (`ticketKey()`).
+ * sleutel van het **ticket**: `product_item_id` (`itemKey()`), of de regel als
+ * die er niet is.
  *
  * Ringside levert een regel opnieuw aan als hij wijzigt: een kaart die in de
- * resale gezet wordt, een retour, een doorverkoop. Optellen telde zo'n ticket
- * dan nog een keer en haalde een retour er niet af. Met dit register wint de
- * laatste versie: de oude bijdrage gaat eraf, de nieuwe erbij. Alleen voor
- * wedstrijden die nog niet gespeeld zijn; daarna verandert er niets meer en
- * valt het register voor die wedstrijd weg.
+ * resale gezet wordt, een retour, een doorverkoop. En één ticket kan meerdere
+ * verkoopregels hebben, elk met een eigen `sales_item_id`; daarom telt de
+ * definitie van een verkocht ticket `COUNT(DISTINCT product_item_id)` (zie
+ * docs/ringside-api.md). Met dit register telt elk ticket één keer, met de
+ * laatst binnengekomen verkochte regel. Vervalt een andere regel van hetzelfde
+ * ticket, dan blijft het ticket staan; alleen als de regel die telt vervalt,
+ * gaat het eraf. Alleen voor wedstrijden die nog niet gespeeld zijn; daarna
+ * verandert er niets meer en valt het register voor die wedstrijd weg.
  */
 export type TicketRegistry = Record<string, Record<string, TicketContribution>>;
 
@@ -319,6 +340,20 @@ export function ticketKey(salesItemId: string): string {
   return a.toString(16).padStart(8, "0") + (b >>> 16).toString(16).padStart(4, "0");
 }
 
+/** Sleutel van een ticket in het register: `product_item_id`, of anders de regel. */
+export function itemKey(row: Pick<SalesSeriesRow, "product_item_id" | "sales_item_id">): string {
+  const item = id(row.product_item_id);
+  return item ? ticketKey(`item:${item}`) : ticketKey(id(row.sales_item_id));
+}
+
+/** De prijssoort van een ticket in de vrije verkoop, voor `freeBreakdown`. */
+export function freeSaleGroup(row: Pick<SalesSeriesRow, "price_type_group" | "price_type">): string {
+  const group = text(row.price_type_group);
+  const type = text(row.price_type);
+  if (group && type && group.toLowerCase() !== type.toLowerCase()) return `${group} / ${type}`;
+  return group || type || "Onbekend";
+}
+
 /** Of de wedstrijd vandaag of later is: dan kan zijn verkoop nog veranderen. */
 export function isUpcoming(event: Pick<StoredEvent, "eventDate">, today: string): boolean {
   return Boolean(event.eventDate) && event.eventDate.slice(0, 10) >= today;
@@ -330,11 +365,14 @@ function contributionOf(event: StoredEvent, row: SalesSeriesRow): TicketContribu
   const day = amsterdamDay(row.transaction_date);
   if (!day) return null;
   const onStand = isStandTicket(event.name, row.area);
+  const category = categoryOf(row);
   const contribution: TicketContribution = [
     onStand ? 1 : 0,
-    SALES_CATEGORIES.indexOf(categoryOf(row)),
+    SALES_CATEGORIES.indexOf(category),
     day,
     ticketPriceCents(row),
+    ticketKey(id(row.sales_item_id)),
+    onStand && category === "vrij" ? freeSaleGroup(row) : "",
   ];
   if (event.listPrices && onStand && text(row.price_type).toLowerCase() === "normaal") {
     const list = parseMoney(row.list_price);
@@ -352,7 +390,7 @@ function bump(map: Record<string, number>, key: string, by: number): void {
 
 /** Telt een bijdrage op (`sign` 1) of haalt hem eraf (`sign` −1). */
 function applyContribution(event: StoredEvent, contribution: TicketContribution, sign: 1 | -1): void {
-  const [onStand, categoryIndex, day, cents, listArea, listCents] = contribution;
+  const [onStand, categoryIndex, day, cents, , group, listArea, listCents] = contribution;
   const category = SALES_CATEGORIES[categoryIndex];
   if (!category) return;
   bump(((onStand ? event.stand : event.other)[category] ??= {}), day, sign);
@@ -361,6 +399,7 @@ function applyContribution(event: StoredEvent, contribution: TicketContribution,
   const amounts = onStand ? event.standCents : event.otherCents;
   if (amounts && cents) bump((amounts[category] ??= {}), day, sign * cents);
   if (event.listPrices && listArea && listCents) bump((event.listPrices[listArea] ??= {}), String(listCents), sign);
+  if (event.freeBreakdown && group) bump(event.freeBreakdown, group, sign);
 }
 
 /**
@@ -378,7 +417,18 @@ export function applySalesPage(
   rows: readonly SalesSeriesRow[],
   options: { registry?: TicketRegistry; today?: string } = {}
 ): PageResult {
-  const result: PageResult = { counted: 0, replaced: 0, removed: 0, unknownProduct: 0, earliest: null, latest: null };
+  const result: PageResult = { counted: 0, replaced: 0, removed: 0, merged: 0, unknownProduct: 0, earliest: null, latest: null };
+  // Regel → [wedstrijd, ticket], alleen opgebouwd als een verwijderde regel niets dan zijn sleutel heeft.
+  const rowIndex: { byRow: Map<string, [string, string]> | null } = { byRow: null };
+  const findRow = (rowKey: string): [string, string] | null => {
+    if (!rowIndex.byRow) {
+      rowIndex.byRow = new Map();
+      for (const [eventId, tickets] of Object.entries(registry ?? {})) {
+        for (const [ticket, contribution] of Object.entries(tickets)) rowIndex.byRow.set(contribution[4], [eventId, ticket]);
+      }
+    }
+    return rowIndex.byRow.get(rowKey) ?? null;
+  };
   const seen = new Set<string>();
   const { registry, today } = options;
 
@@ -395,24 +445,33 @@ export function applySalesPage(
     const isDelete = row._ringside_operation === "D";
 
     if (registry && today && salesItemId) {
-      const key = ticketKey(salesItemId);
+      const rowKey = ticketKey(salesItemId);
+      let key = itemKey(row);
       // Een verwijderde regel heeft soms alleen zijn sleutel; dan zoeken.
       let eventId = productId && events[productId] ? productId : null;
-      if (!eventId && isDelete) eventId = Object.keys(registry).find((candidate) => registry[candidate][key]) ?? null;
+      if (isDelete && (!eventId || !id(row.product_item_id))) {
+        const found = findRow(rowKey);
+        if (found && (!eventId || found[0] === eventId)) [eventId, key] = found;
+      }
       const event = eventId ? events[eventId] : undefined;
       if (eventId && event && isUpcoming(event, today)) {
         const tickets = (registry[eventId] ??= {});
         const previous = tickets[key];
         const next = isDelete ? null : contributionOf(event, row);
-        if (previous) applyContribution(event, previous, -1);
         if (next) {
+          if (previous) applyContribution(event, previous, -1);
           applyContribution(event, next, 1);
           tickets[key] = next;
-          if (previous) result.replaced++;
-          else result.counted++;
+          rowIndex.byRow?.set(rowKey, [eventId, key]);
+          if (!previous) result.counted++;
+          else if (previous[4] === rowKey) result.replaced++;
+          else result.merged++;
           note(row);
-        } else if (previous) {
+        } else if (previous && previous[4] === rowKey) {
+          // Alleen als de regel die telt vervalt; een andere regel van hetzelfde ticket laat het staan.
+          applyContribution(event, previous, -1);
           delete tickets[key];
+          rowIndex.byRow?.delete(rowKey);
           result.removed++;
         }
         continue;
@@ -474,6 +533,8 @@ export interface EventSales {
   revenueCents: Record<SalesCategory, OffsetCounts> | null;
   /** Prijs per vak in de vrije verkoop (en resale), in centen; zie `areaPrices()`. Leeg zonder bedragen. */
   areaPriceCents: Record<string, number>;
+  /** Waaruit de vrije verkoop bestaat, per prijssoort; `null` zolang de doorloop die niet bijhield. */
+  freeBreakdown?: Record<string, number> | null;
 }
 
 function sumCategories(bucket: CategoryDays): number {
@@ -521,6 +582,7 @@ export function toEventSales(event: StoredEvent, exclude: readonly SalesCategory
     otherTotal: standTotal > 0 ? sumCategories(event.other) : 0,
     revenueCents,
     areaPriceCents: areaPrices(event),
+    freeBreakdown: event.freeBreakdown ?? null,
   };
 }
 

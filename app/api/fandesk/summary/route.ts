@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/auth";
+import { trackServer } from "@/lib/gebruik/server";
 import {
   amsterdamDayBounds,
   countsByGroup,
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    trackServer(req, "samenvatting_gemaakt", { tool: "/dashboard/fandesk" });
     return NextResponse.json({
       summary: stored.result.summary,
       highlights: stored.result.highlights ?? [],

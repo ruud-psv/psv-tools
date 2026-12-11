@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { readSalesData } from "@/lib/ringside/store";
 import { exportFileName } from "@/lib/ticketing-stadion/export";
 import { EVENT_ID } from "@/lib/ticketing-stadion/load";
@@ -26,7 +27,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ even
     if (!event) {
       return NextResponse.json({ error: "Voor deze wedstrijd is geen verkoop per dag gevonden." }, { status: 404 });
     }
-    return new NextResponse(buildDailySalesExport(event), {
+    const csv = buildDailySalesExport(event);
+    trackServer(req, "export_gedownload", { tool: "/dashboard/ticketing-stadion" });
+    return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${exportFileName(event, "verkoop-per-dag")}"`,

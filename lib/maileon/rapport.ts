@@ -49,11 +49,11 @@ function decodeer(tekst: string): string {
     .trim();
 }
 
-function blokken(xml: string, tag: string): string[] {
+export function blokken(xml: string, tag: string): string[] {
   return [...xml.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "g"))].map((m) => m[1]);
 }
 
-function inhoud(xml: string, tag: string): string {
+export function inhoud(xml: string, tag: string): string {
   const m = xml.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`));
   return m ? decodeer(m[1]) : "";
 }

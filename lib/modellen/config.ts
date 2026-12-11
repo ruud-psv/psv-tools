@@ -107,6 +107,17 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     json: true,
   },
   {
+    id: "mail-feedback",
+    naam: "Feedback in mails",
+    groep: "Bouwen",
+    beschrijving:
+      "Verwerkt de feedback uit de Asana-subtaak Feedback geven in de tekst van een mail-concept in Maileon.",
+    href: "/marnix/maileon-concept",
+    standaard: "claude-opus-5-5",
+    inspanning: "medium",
+    json: true,
+  },
+  {
     id: "inzichten-dm",
     naam: "DM-analyse",
     groep: "AI-analyses",
@@ -185,6 +196,29 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     inspanning: "medium",
     json: true,
   },
+  {
+    id: "ads-mcp-test",
+    naam: "Meta Ads-assistent (test)",
+    groep: "Testpagina's",
+    beschrijving:
+      "De chat op de testpagina /yves/paid-ads: rapporteert en zet concepten klaar via de MCP-server van Meta.",
+    href: "/yves/paid-ads",
+    standaard: "claude-sonnet-5-5",
+    inspanning: "medium",
+    tools: true,
+  },
+  {
+    id: "ads-mcp-analyse",
+    naam: "Meta Ads-analyse (test)",
+    groep: "Testpagina's",
+    beschrijving:
+      "De analyse op /yves/paid-ads: aanbevelingen per advertentieset en adviezen voor de opdrachtgever, met de leestools van Meta.",
+    href: "/yves/paid-ads",
+    standaard: "claude-opus-5-5",
+    inspanning: "medium",
+    tools: true,
+    json: true,
+  },
 ];
 
 export type PlekId =
@@ -196,6 +230,7 @@ export type PlekId =
   | "dm-vraag"
   | "playable-vraag"
   | "playable-loader"
+  | "mail-feedback"
   | "inzichten-dm"
   | "inzichten-playable"
   | "inzichten-analytics"
@@ -203,7 +238,9 @@ export type PlekId =
   | "inzichten-fanstore"
   | "inzichten-rapport"
   | "inzichten-fandesk"
-  | "contactdruk-advies";
+  | "contactdruk-advies"
+  | "ads-mcp-test"
+  | "ads-mcp-analyse";
 
 export function plek(id: PlekId): ModelPlek {
   const gevonden = MODEL_PLEKKEN.find((p) => p.id === id);
