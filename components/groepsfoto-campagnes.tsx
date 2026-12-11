@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ModelKiezer } from "@/components/replicate/model-kiezer";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 import {
   AANBEVOLEN_MODELLEN,
   KLEDING,
@@ -230,6 +231,7 @@ export function GroepsfotoCampagnes() {
           body: JSON.stringify({ slug: campagne.slug }),
         });
         vervang(r.campagne);
+        track("campagne_gepubliceerd");
         setMelding(
           r.campagne.actief
             ? `"${campagne.naam}" staat op Bunny en is aan.`

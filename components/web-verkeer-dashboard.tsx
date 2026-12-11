@@ -37,6 +37,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from "recharts";
+import { track } from "@/lib/gebruik/client";
 
 /* ---------- Types ---------- */
 
@@ -428,7 +429,7 @@ export function WebVerkeerDashboard() {
       {/* Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Select value={period} onValueChange={setPeriod}>
+          <Select value={period} onValueChange={(v) => { setPeriod(v); track("periode_gewijzigd"); }}>
             <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
             <SelectContent>
               {PERIOD_OPTIONS.map((o) => (

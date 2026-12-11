@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/dm-share";
+import { track } from "@/lib/gebruik/client";
 import type { ReportRecord } from "@/lib/reports";
 import { SOURCE_META, periodLabel } from "@/components/report-wizard/constants";
 import { ReportWizard } from "@/components/report-wizard/ReportWizard";
@@ -41,6 +42,7 @@ function ReportList({
   function copyLink(report: ReportRecord) {
     navigator.clipboard.writeText(`${window.location.origin}/share/rapportage?id=${report.id}`)
       .then(() => {
+        track("link_gekopieerd");
         setCopiedId(report.id);
         setTimeout(() => setCopiedId((cur) => (cur === report.id ? null : cur)), 2000);
       })

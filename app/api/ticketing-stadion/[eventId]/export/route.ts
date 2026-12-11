@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { readEventSeatsOrArchive } from "@/lib/ringside/seat-store";
 import { buildSalesExport, exportFileName } from "@/lib/ticketing-stadion/export";
 import { EVENT_ID } from "@/lib/ticketing-stadion/load";
@@ -32,7 +33,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ even
         { status: 404 }
       );
     }
-    return new NextResponse(buildSalesExport(event), {
+    const csv = buildSalesExport(event);
+    trackServer(req, "export_gedownload", { tool: "/dashboard/ticketing-stadion" });
+    return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${exportFileName(event)}"`,

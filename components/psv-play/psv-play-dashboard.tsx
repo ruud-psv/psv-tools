@@ -5,6 +5,7 @@ import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptySection } from "@/components/paid-ads/shared";
+import { track } from "@/lib/gebruik/client";
 import { cn } from "@/lib/utils";
 import { datumLang } from "./format";
 import {
@@ -161,7 +162,7 @@ export function PsvPlayDashboard() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={periode} onValueChange={(v) => setPeriode(v as PeriodeKeuze)}>
+        <Select value={periode} onValueChange={(v) => { setPeriode(v as PeriodeKeuze); track("periode_gewijzigd"); }}>
           <SelectTrigger className="w-48" aria-label="Periode">
             <SelectValue />
           </SelectTrigger>
@@ -180,6 +181,7 @@ export function PsvPlayDashboard() {
             onSubmit={(e) => {
               e.preventDefault();
               setEigenToegepast(eigen);
+              track("periode_gewijzigd");
             }}
           >
             <Input type="date" aria-label="Van" value={eigen.van} onChange={(e) => setEigen((x) => ({ ...x, van: e.target.value }))} className="w-40" required />

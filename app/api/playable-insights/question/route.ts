@@ -5,6 +5,7 @@ import { modelVoor } from "@/lib/modellen/store";
 import { buildPlayableContext } from "@/lib/playable-analysis";
 import type { Campaign, PlayableTotals } from "@/lib/playable-analysis";
 import { authorize } from "@/lib/auth";
+import { trackServer } from "@/lib/gebruik/server";
 
 interface ConversationMessage {
   role: "user" | "assistant";
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
 
     const tekst = tekstUit(message.content).trim();
     const answer = tekst || ((message.stop_reason as string) === "refusal" ? GEWEIGERD : "");
+    trackServer(req, "vraag_beantwoord", { tool: "/dashboard/landingspaginas" });
     return NextResponse.json({ answer });
   } catch (error) {
     return NextResponse.json(

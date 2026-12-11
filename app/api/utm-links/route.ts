@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import {
   getUtmLink,
   listUtmLinks,
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
       createdAt: new Date().toISOString(),
     };
     await saveUtmLink(link);
+    trackServer(req, "link_gemaakt", { tool: "/dashboard/utm-builder" });
     return NextResponse.json({ link }, { status: 201 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

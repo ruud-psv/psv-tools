@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { isStale } from "@/lib/database/analysis";
 import {
   listCampaigns,
@@ -124,6 +125,7 @@ export async function POST(req: NextRequest) {
     console.error("[database/campaigns] opslaan mislukt:", err);
     return NextResponse.json({ error: "Opslaan van de campagne mislukt." }, { status: 500 });
   }
+  trackServer(req, "campagne_toegevoegd", { tool: "/dashboard/database" });
 
   // De campagne staat er; lukt de analyse niet (nog geen bron bijvoorbeeld),
   // dan is dat geen reden om de upload weg te gooien.

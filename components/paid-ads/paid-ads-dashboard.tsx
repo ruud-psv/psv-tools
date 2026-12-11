@@ -24,6 +24,7 @@ import {
   withoutPhase,
   type PaidFilters,
 } from "@/lib/paid-ads/derive";
+import { track } from "@/lib/gebruik/client";
 import { longDate } from "@/lib/paid-ads/format";
 import {
   BenchmarkKey,
@@ -230,7 +231,7 @@ export function PaidAdsDashboard() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
+        <Select value={period} onValueChange={(v) => { setPeriod(v as PeriodKey); track("periode_gewijzigd"); }}>
           <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
           <SelectContent>
             {PERIODS.map((p) => (

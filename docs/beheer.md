@@ -1,8 +1,10 @@
 # Beheer
 
-`/dashboard/beheer` is alleen voor admins en heeft twee tabbladen:
+`/dashboard/beheer` is alleen voor admins en heeft deze tabbladen:
 
 - **Gebruikers**: per collega welke pagina's zichtbaar zijn.
+- **Gebruik** (`?tab=gebruik`): hoe de tools worden gebruikt, in totalen per tool en per
+  periode, en de schakelaar om meten aan of uit te zetten. Zie `docs/gebruik.md`.
 - **MCP Servers** (`?tab=mcp`): welke MCP-servers de assistent mag gebruiken,
   en welke tools daarvan.
 - **Meldingen** (`?tab=meldingen`): naar welke Teams-kanalen meldingen gaan, welke
@@ -400,8 +402,9 @@ Tabblad op `/dashboard/beheer?tab=crons` (`components/cron-beheer.tsx`, API
     die gaat verder waar hij was.
   - **Opnieuw beginnen** (alleen de verkoop) start een nieuwe doorloop (`?restart=1`). Kan
     alleen als er geen run bezig is: stop hem eerst.
-- **Overige crons** (wachtlijst, PSV Play, Active & Engaged Fans, Asana-automaat): alleen het
-  schema. Active & Engaged Fans heeft een knop **Nu bijwerken** op de eigen pagina
+- **Overige crons** (wachtlijst, PSV Play, Active & Engaged Fans, Asana-automaat, Gebruik
+  optellen): alleen het schema. Gebruik optellen heeft een knop **Nu bijwerken** in
+  Beheer > Gebruik (`docs/gebruik.md`). Active & Engaged Fans heeft een knop **Nu bijwerken** op de eigen pagina
   (`docs/fans.md`).
 
 Status zonder te starten kan ook via de routes zelf: `/api/ringside/ingest?status=1` en

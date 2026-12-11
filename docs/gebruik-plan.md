@@ -1,7 +1,14 @@
 # Gebruik meten in PSV Tools — plan
 
-> Status: **plan, nog niet gebouwd**. De open beslissingen staan onderaan. Er wordt niets
-> gemeten voordat die genomen zijn en de privacy-check (fase 0) is gedaan.
+> Status: **gebouwd** (fase 1 en 2 samen, en de retentie uit fase 3). Hoe het nu werkt en hoe
+> je een nieuwe tool meet: `docs/gebruik.md`. Besloten: zelf bouwen, opslag in Blob, alleen
+> totalen en geen overzicht per persoon. Meten staat uit tot een admin het aanzet in
+> Beheer > Gebruik, na de privacy-check (fase 0).
+>
+> Anders dan hieronder: meten werkt in elke omgeving, maar previews en lokaal schrijven naar
+> een eigen map (`gebruik-test/`); zoekparameters tellen nooit mee; de optelling draait elk
+> kwartier in plaats van elk uur; de kernacties hebben deels andere namen (zie
+> `lib/gebruik/events.ts`).
 
 ## 1. Wat we willen weten
 

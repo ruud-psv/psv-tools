@@ -71,6 +71,13 @@ const OTHER_JOBS = [
     schedule: "Elke 10 minuten",
     description: "Gaat de bronnen na (nu Maileon: ingeplande mailings) en stuurt nieuwe meldingen naar Teams. Zie Beheer > Meldingen.",
   },
+  {
+    id: "gebruik",
+    name: "Gebruik optellen",
+    path: "/api/cron/gebruik",
+    schedule: "Elk kwartier",
+    description: "Telt de gemeten paginaweergaven en kernacties op tot uren en dagen voor Beheer > Gebruik, en ruimt 's nachts oude ruwe gegevens op.",
+  },
 ];
 
 async function jobs() {

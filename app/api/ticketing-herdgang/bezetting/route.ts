@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { CATCH_UP_SECONDS } from "@/lib/aangrenzende-stoelen/settings";
 import { isRingsideConfigured } from "@/lib/ringside/auth";
 import { catchUpSeatIngest, type CatchUp } from "@/lib/ringside/seat-ingest";
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
     const event = await readEventSeats(eventId);
     if (!event) return NextResponse.json({ error: "Voor deze wedstrijd is geen stoelstatus gevonden." }, { status: 404 });
 
+    trackServer(req, "bezetting_bekeken", { tool: "/dashboard/ticketing-herdgang" });
     return NextResponse.json(
       {
         event: { eventId: event.eventId, name: event.name, eventDate: event.eventDate },

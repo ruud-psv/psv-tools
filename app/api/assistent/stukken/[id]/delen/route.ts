@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { normalizeEmail } from "@/lib/access";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { leesDeelInvoer } from "@/lib/stukken/delen";
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       deellink: { id: deelId, publiek: invoer.publiek, verlooptOp: invoer.verlooptOp, gedeeldOp: nu, versie: stuk.versie },
     };
     await saveStuk(bijgewerkt);
+    trackServer(req, "stuk_gedeeld", { tool: "/dashboard/assistent" });
     return NextResponse.json({ stuk: bijgewerkt });
   } catch (err) {
     console.error("[assistent/stukken/:id/delen] mislukt:", err instanceof Error ? err.message : err);

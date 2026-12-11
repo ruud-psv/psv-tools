@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 import { beoordeelCodes, toonCode, type Gebeurtenis } from "@/lib/fotomoment/code";
 import { leesCodesCsv, type CsvUitslag } from "@/lib/fotomoment/import";
 import {
@@ -337,6 +338,7 @@ function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerk
     try {
       const res = await vraag<{ event: FotomomentEvent }>("/api/fotomoment/codes", post({ slug: event.slug, aantal }));
       onBijgewerkt(res.event);
+      track("codes_gemaakt");
     } catch (err) {
       setFout(err instanceof Error ? err.message : "Codes maken mislukt.");
     } finally {
@@ -385,7 +387,7 @@ function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerk
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild>
-              <a href={`/api/fotomoment/codes?slug=${encodeURIComponent(event.slug)}`}>
+              <a href={`/api/fotomoment/codes?slug=${encodeURIComponent(event.slug)}`} onClick={() => track("export_gedownload")}>
                 <Download /> Codes downloaden (CSV)
               </a>
             </Button>
@@ -499,10 +501,12 @@ function Overzicht({
     const regels: (string | number | null)[][] = [["nummer", "code", "gebeurtenis", "tijd", "tekstversie"]];
     for (const r of rijen) for (const g of r.logboek) regels.push([r.nummer, toonCode(r.code), g.soort, g.tijd, g.tekst]);
     downloadTekst(`toestemmingen-${event.slug}.csv`, csv(regels));
+    track("export_gedownload");
   }
 
   function exportStand() {
     if (!rijen) return;
+    track("export_gedownload");
     downloadTekst(
       `stand-${event.slug}.csv`,
       csv([

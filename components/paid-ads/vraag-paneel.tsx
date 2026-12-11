@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Loader2, MessageSquarePlus, Sparkles } from "lucide-react";
 import { formatAnswer } from "@/components/chat-opmaak";
+import { track } from "@/lib/gebruik/client";
 import type { PaidAdsResponse } from "@/lib/paid-ads/types";
 import { cn } from "@/lib/utils";
 
@@ -104,6 +105,7 @@ export function VraagPaneel({
         }
       }
       if (!antwoord.trim()) throw new Error("Er kwam geen antwoord.");
+      track("vraag_beantwoord");
     } catch (err) {
       if (controller.signal.aborted) return;
       zetAntwoord(err instanceof Error ? err.message : "Er ging iets mis.", true);

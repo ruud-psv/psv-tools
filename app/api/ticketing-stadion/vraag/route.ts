@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import { readMatchSales } from "@/lib/ringside/store";
 import { matchContext, overviewContext } from "@/lib/ticketing-stadion/context";
 import { EVENT_ID, loadStadionMatch, loadStadionOverview, pickSalesSeries } from "@/lib/ticketing-stadion/load";
@@ -109,6 +110,7 @@ export async function POST(req: NextRequest) {
       .map((block) => block.text)
       .join("\n")
       .trim();
+    trackServer(req, "vraag_beantwoord", { tool: "/dashboard/ticketing-stadion" });
     return NextResponse.json({ answer: answer || "Ik heb hier geen antwoord op kunnen vinden." });
   } catch (error) {
     if (error instanceof Anthropic.RateLimitError) {

@@ -1,10 +1,20 @@
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
 import { verifySession } from "@/lib/auth";
 import { canAccessApi, canAccessPath } from "@/lib/access";
 import { getAccess } from "@/lib/access-store";
+import { legVast } from "@/lib/gebruik/server";
 
-export async function middleware(request: NextRequest) {
+/**
+ * Een pagina die iemand echt opent (adresbalk, link), geen prefetch of
+ * navigatie binnen de app. Linkvoorbeelden van Teams of Slack sturen dit
+ * meestal niet mee, en tellen dus niet als bezoek aan een deellink.
+ */
+function isDocument(request: NextRequest): boolean {
+  return request.headers.get("sec-fetch-dest") === "document" && !request.headers.has("rsc") && !request.headers.has("next-router-prefetch");
+}
+
+export async function middleware(request: NextRequest, event: NextFetchEvent) {
   const cookie = request.cookies.get("psv_session")?.value;
   const { pathname } = request.nextUrl;
 
@@ -13,7 +23,13 @@ export async function middleware(request: NextRequest) {
   const isShareRoute = pathname.startsWith("/share/");
   const isSamlRoute = pathname.startsWith("/saml/");
 
-  if (isShareRoute || isSamlRoute) return NextResponse.next();
+  if (isShareRoute || isSamlRoute) {
+    // Gebruik meten (docs/gebruik.md): een deellink telt per soort, zonder gebruiker.
+    if (isShareRoute && isDocument(request)) {
+      event.waitUntil(legVast(null, [{ naam: "deellink_bekeken", pad: pathname }]));
+    }
+    return NextResponse.next();
+  }
 
   const session = cookie ? verifySession(cookie) : null;
 
@@ -40,6 +56,10 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!canAccessPath(await getAccess(session.email), pathname)) {
+    // Gebruik meten: naar welke tools is vraag bij wie er geen toegang toe heeft?
+    if (!request.headers.has("next-router-prefetch") && (isDocument(request) || request.headers.has("rsc"))) {
+      event.waitUntil(legVast(session.email, [{ naam: "toegang_geweigerd", pad: pathname }]));
+    }
     const url = new URL("/dashboard", request.url);
     url.searchParams.set("geen-toegang", "1");
     return NextResponse.redirect(url);

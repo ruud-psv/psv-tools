@@ -26,6 +26,7 @@ import { maandenTussen } from "@/lib/fans/tijd";
 import { vennVorm } from "@/lib/fans/venn";
 import type { Tone } from "@/lib/paid-ads/derive";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 
 /* ---------- Opmaak ---------- */
 
@@ -108,11 +109,13 @@ export function FansDashboard() {
       const body = await r.json().catch(() => ({}));
       if (r.status === 409) setBijwerken({ bezig: false, melding: "Er loopt al een telling. Probeer het over een paar minuten opnieuw." });
       else if (!r.ok) setBijwerken({ bezig: false, melding: body.error ?? `Bijwerken mislukt (${r.status}).` });
-      else
+      else {
+        track("cijfers_bijgewerkt");
         setBijwerken({
           bezig: false,
           melding: body.chained ? "Maileon wordt vanaf 1 juli ingelezen. Dat loopt op de achtergrond door; kijk over een kwartier opnieuw." : null,
         });
+      }
     } catch (e) {
       setBijwerken({ bezig: false, melding: e instanceof Error ? e.message : String(e) });
     }

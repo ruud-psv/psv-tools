@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Bot, Plug, Sprout, Timer, Users } from "lucide-react";
+import { BarChart3, Bell, Bot, Plug, Sprout, Timer, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserManagement } from "@/components/user-management";
 import { McpBeheer } from "@/components/mcp-beheer";
@@ -10,18 +10,14 @@ import { ModelGarden } from "@/components/model-garden";
 import { CronBeheer } from "@/components/cron-beheer";
 import { AssistentBeheer } from "@/components/assistent-beheer";
 import { MeldingenBeheer } from "@/components/meldingen-beheer";
+import { GebruikBeheer } from "@/components/gebruik-beheer";
+import { leesBeheerTab, type BeheerTab } from "@/lib/beheer/tabs";
 
-export type BeheerTab = "gebruikers" | "assistent" | "mcp" | "modellen" | "crons" | "meldingen";
-
-function leesBeheerTab(tab?: string): BeheerTab {
-  // De vaardigheden staan onder Assistent; een oude link naar ?tab=vaardigheden komt daar ook uit.
-  if (tab === "vaardigheden") return "assistent";
-  return tab === "assistent" || tab === "mcp" || tab === "modellen" || tab === "crons" || tab === "meldingen" ? tab : "gebruikers";
-}
+export type { BeheerTab };
 
 /**
  * De tabbladen van Beheer. Het gekozen tabblad staat in de URL (`?tab=mcp`),
- * (of `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
+ * (of `?tab=gebruik`, `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
  */
 export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
   const [tab, setTab] = useState<BeheerTab>(initialTab);
@@ -40,6 +36,10 @@ export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
         <TabsTrigger value="gebruikers" className="gap-2 font-heading uppercase tracking-wide">
           <Users className="h-4 w-4" />
           Gebruikers
+        </TabsTrigger>
+        <TabsTrigger value="gebruik" className="gap-2 font-heading uppercase tracking-wide">
+          <BarChart3 className="h-4 w-4" />
+          Gebruik
         </TabsTrigger>
         <TabsTrigger value="assistent" className="gap-2 font-heading uppercase tracking-wide">
           <Bot className="h-4 w-4" />
@@ -64,6 +64,9 @@ export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
       </TabsList>
       <TabsContent value="gebruikers">
         <UserManagement />
+      </TabsContent>
+      <TabsContent value="gebruik">
+        <GebruikBeheer />
       </TabsContent>
       <TabsContent value="assistent">
         <AssistentBeheer />

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
+import { trackServer } from "@/lib/gebruik/server";
 import {
   PageSourceError,
   buildBundle,
@@ -176,6 +177,7 @@ export async function POST(req: NextRequest) {
 
     // Meteen nakijken wat Bunny nu teruggeeft, zodat de collega ziet of het live staat.
     const bundleStatus = await checkBundle(url, publishedAt);
+    trackServer(req, "pagina_gepubliceerd", { tool: "/dashboard/playable-loader" });
     return NextResponse.json({ published: record, loader: loaderFields(campaignId, url), bundleStatus });
   } catch (err) {
     if (err instanceof PageSourceError) return NextResponse.json({ error: err.message }, { status: 400 });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
 import { isFotoId, isGeldigeEventSlug, normaliseerCode, type CodeFoto } from "@/lib/fotomoment/code";
 import { koppel } from "@/lib/fotomoment/opslag";
+import { trackServer } from "@/lib/gebruik/server";
 import { fout, leesJson, ongeldig } from "../hulp";
 
 export const runtime = "nodejs";
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
   if (!body || !isGeldigeEventSlug(body.slug) || !code || !fotos) return ongeldig();
   try {
     const event = await koppel(body.slug, code, fotos, sessie.email);
+    if (fotos.length > 0) trackServer(req, "fotos_gekoppeld", { tool: "/dashboard/fotomoment" });
     return NextResponse.json({ koppeling: event.koppelingen[code] ?? null });
   } catch (err) {
     return fout(err, "Koppelen mislukt.");

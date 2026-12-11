@@ -9,6 +9,7 @@ import { StadiumMap, type AreaNumbers } from "@/components/stadium-map";
 import { isPsvHomeMatch } from "@/lib/aangrenzende-stoelen/events";
 import { maileonName } from "@/lib/aangrenzende-stoelen/maileon";
 import { defaultDmid } from "@/lib/maileon/contact-filters";
+import { track } from "@/lib/gebruik/client";
 import type { FreeGroups } from "@/lib/aangrenzende-stoelen/neighbors";
 import type { SeatMaps } from "@/lib/aangrenzende-stoelen/seat-map";
 
@@ -126,6 +127,7 @@ function fileNameFor(result: ListResult, prefix: string): string {
 }
 
 function downloadCsv(csv: string, fileName: string) {
+  track("export_gedownload");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
@@ -250,6 +252,7 @@ export function AangrenzendeStoelen() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(responseError(res, data));
       setPushed(data);
+      track("naar_maileon_gezet");
     } catch (caught) {
       setPushError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -270,6 +273,7 @@ export function AangrenzendeStoelen() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(responseError(res, data));
       setResult(data);
+      track("lijst_gemaakt");
     } catch (caught) {
       setMakeError(caught instanceof Error ? caught.message : String(caught));
     } finally {

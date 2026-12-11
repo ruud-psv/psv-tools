@@ -22,6 +22,7 @@ import {
   AlertCircle,
   ArrowLeft,
 } from "lucide-react";
+import { track } from "@/lib/gebruik/client";
 import { cn } from "@/lib/utils";
 import type { FANstoreData, ProductTrendData } from "@/app/api/fanstore-analytics/route";
 
@@ -164,6 +165,7 @@ export function FANstoreDashboard() {
   );
 
   function handleProductClick(rawName: string) {
+    track("product_bekeken");
     setSelectedProduct(rawName);
     fetchProductTrend(rawName);
   }
@@ -220,6 +222,7 @@ export function FANstoreDashboard() {
                 setCustomStart("");
                 setCustomEnd("");
                 fetchProductTrend(selectedProduct, p, "", "");
+                track("periode_gewijzigd");
               }}
               className={cn(
                 "px-3 py-1.5 rounded text-sm font-heading uppercase tracking-wide transition-colors",
@@ -256,6 +259,7 @@ export function FANstoreDashboard() {
                 if (customStart && customEnd) {
                   setPeriod("custom");
                   fetchProductTrend(selectedProduct, "custom", customStart, customEnd);
+                  track("periode_gewijzigd");
                 }
               }}
               disabled={!customStart || !customEnd}
@@ -394,7 +398,7 @@ export function FANstoreDashboard() {
         {(["7d", "30d", "90d"] as Exclude<Period, "custom">[]).map((p) => (
           <button
             key={p}
-            onClick={() => setPeriod(p)}
+            onClick={() => { setPeriod(p); track("periode_gewijzigd"); }}
             className={cn(
               "px-3 py-1.5 rounded text-sm font-heading uppercase tracking-wide transition-colors",
               period === p
@@ -432,6 +436,7 @@ export function FANstoreDashboard() {
               if (customStart && customEnd) {
                 setPeriod("custom");
                 fetchData("custom", customStart, customEnd);
+                track("periode_gewijzigd");
               }
             }}
             disabled={!customStart || !customEnd}

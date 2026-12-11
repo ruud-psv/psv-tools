@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/auth";
+import { trackServer } from "@/lib/gebruik/server";
 import { analyzeDmMailings, type DmInsightInput } from "@/lib/insights/dm";
 import { InsightAnalysisError, InsightConfigError } from "@/lib/insights/runner";
 
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await analyzeDmMailings(body);
+    trackServer(req, "analyse_gemaakt", { tool: "/dashboard/dm-performance" });
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof InsightConfigError) {

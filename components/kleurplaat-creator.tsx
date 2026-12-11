@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/gebruik/client";
 import {
   canvasNaarBlob,
   STANDAARD_LOGO,
@@ -652,6 +653,7 @@ export function KleurplaatCreator() {
           duur: status.duur,
         };
         setResultaat(klaar);
+        track("beeld_gegenereerd");
         setHistorie((vorige) => [klaar, ...vorige.filter((h) => h.id !== klaar.id)].slice(0, 8));
         setVoortgang(100);
         setStatusTekst("");
@@ -1191,6 +1193,7 @@ export function KleurplaatCreator() {
                   <a
                     href={downloadUrl(resultaat)}
                     download={bestandsnaam(naam.trim() || resultaat.omschrijving)}
+                    onClick={() => track("beeld_gedownload")}
                   >
                     <Download /> PNG
                   </a>

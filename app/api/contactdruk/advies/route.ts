@@ -7,6 +7,7 @@ import { adviesSleutel, bewaarAdvies, leesBewaardAdvies } from "@/lib/contactdru
 import { readContactdrukInstellingen } from "@/lib/contactdruk/instellingen-store";
 import { asanaFoutAntwoord, takenVanWeek, wedstrijdenVanWeek, werkwijzeVoorAdvies } from "@/lib/contactdruk/week";
 import { modelVoor } from "@/lib/modellen/store";
+import { trackServer } from "@/lib/gebruik/server";
 
 /**
  * Het advies voor één week: `POST { week: "JJJJ-MM-DD", opnieuw?: true }`.
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
     const advies = await vraagAdvies({ ...invoer, vandaag, model });
     const nieuw = { advies, gemaaktOp: new Date().toISOString(), model };
     await bewaarAdvies(sleutel, nieuw);
+    trackServer(req, "advies_gemaakt", { tool: "/dashboard/contactdruk" });
     return NextResponse.json({ maandag: gegevens.maandag, ...nieuw, bewaard: false }, { headers });
   } catch (err) {
     if (err instanceof AdviesFout) return NextResponse.json({ error: err.message }, { status: 502, headers });

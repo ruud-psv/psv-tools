@@ -14,6 +14,7 @@ import {
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { track } from "@/lib/gebruik/client";
 import type { Campaign, OverlapResult } from "@/lib/database/types";
 import {
   AXIS_PROPS,
@@ -95,6 +96,7 @@ export function OverviewTab({ campaigns }: Props) {
   );
 
   const downloadCsv = useCallback(() => {
+    track("export_gedownload");
     const header = [
       "Campagne",
       "Start",

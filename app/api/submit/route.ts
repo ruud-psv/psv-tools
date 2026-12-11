@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/auth";
+import { trackServer } from "@/lib/gebruik/server";
 
 const REQUIRED: Record<string, string[]> = {
   mail_nl: ["doelgroep", "exploitatie", "doel_van_de_mail", "cta_omschrijving"],
@@ -26,6 +27,21 @@ function validatePayload(payload: Record<string, string>): string | null {
     return "Tekst ontbreekt.";
   }
   return null;
+}
+
+const COPY_SOORTEN = ["mail_nl", "partner_copy", "engels", "social_copy"] as const;
+
+/** Meten (`docs/gebruik.md`): de copy-generator en de huisstijl-checker delen deze route. */
+function meet(req: NextRequest, payload: Record<string, unknown>) {
+  const vervolg = Array.isArray(payload.conversation);
+  if (payload.category === "huisstijl_check") {
+    trackServer(req, vervolg ? "vervolgvraag_gesteld" : "tekst_gecontroleerd", { tool: "/dashboard/huisstijl-checker" });
+  } else if (vervolg) {
+    trackServer(req, "vervolgvraag_gesteld", { tool: "/dashboard/copy-generator" });
+  } else {
+    const soort = COPY_SOORTEN.find((s) => s === payload.category) ?? "anders";
+    trackServer(req, "copy_gegenereerd", { tool: "/dashboard/copy-generator", eig: { soort } });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -74,6 +90,8 @@ export async function POST(req: NextRequest) {
         { status: response.status }
       );
     }
+
+    meet(req, payload);
 
     if (contentType.includes("application/json")) {
       return NextResponse.json(body);

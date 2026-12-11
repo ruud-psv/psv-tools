@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { track } from "@/lib/gebruik/client";
 import { formatDateTime, formatEventDate, number, share, Stat } from "@/components/ticketing-stadion-parts";
 import { parseAmsterdamDateTime, parseRelationNumbers } from "@/lib/aangrenzende-stoelen/effect-input";
 import type { EffectNeighbor, EffectRelation, EffectResult, Outcome } from "@/lib/aangrenzende-stoelen/effect";
@@ -100,6 +101,7 @@ function responseError(res: Response, data: { error?: string }): string {
 }
 
 function downloadCsv(csv: string, fileName: string) {
+  track("export_gedownload");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
