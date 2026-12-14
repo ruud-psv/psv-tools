@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/auth";
 import { trackServer } from "@/lib/gebruik/server";
+import { controleerHuisstijl, huisstijlInstructies } from "@/lib/huisstijl/checker";
+
+export const maxDuration = 120;
 
 const REQUIRED: Record<string, string[]> = {
   mail_nl: ["doelgroep", "exploitatie", "doel_van_de_mail", "cta_omschrijving"],
@@ -51,18 +54,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: authError }, { status: 401 });
   }
 
+  const payload = await req.json();
+  const validationError = validatePayload(payload);
+  if (validationError) {
+    return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  // Huisstijl Checker: de vaardigheid uit Beheer > Assistent, als die er is; anders n8n.
+  if (payload.category === "huisstijl_check") {
+    const instructies = await huisstijlInstructies();
+    if (instructies) {
+      try {
+        const antwoord = await controleerHuisstijl({
+          tekst: String(payload.tekst),
+          gesprek: payload.conversation,
+          instructies,
+        });
+        meet(req, payload);
+        return NextResponse.json(antwoord);
+      } catch (error) {
+        console.error("[huisstijl-checker]", error instanceof Error ? error.message : error);
+        return NextResponse.json(
+          { error: "De controle met Claude is mislukt.", details: error instanceof Error ? error.message : String(error) },
+          { status: 502 }
+        );
+      }
+    }
+  }
+
   const webhookUrl = process.env.N8N_WEBHOOK_URL;
   if (!webhookUrl) {
     return NextResponse.json(
       { error: "N8N_WEBHOOK_URL ontbreekt in de server env." },
       { status: 500 }
     );
-  }
-
-  const payload = await req.json();
-  const validationError = validatePayload(payload);
-  if (validationError) {
-    return NextResponse.json({ error: validationError }, { status: 400 });
   }
 
   const headers: Record<string, string> = {

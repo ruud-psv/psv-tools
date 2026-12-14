@@ -129,6 +129,16 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     json: true,
   },
   {
+    id: "huisstijl-checker",
+    naam: "Huisstijl Checker",
+    groep: "Bouwen",
+    beschrijving: "Controleert en corrigeert een tekst volgens de vaardigheid met koppeling Huisstijl Checker.",
+    href: "/dashboard/huisstijl-checker",
+    standaard: "claude-sonnet-5-5",
+    inspanning: "low",
+    json: true,
+  },
+  {
     id: "inzichten-dm",
     naam: "DM-analyse",
     groep: "AI-analyses",
@@ -243,6 +253,7 @@ export type PlekId =
   | "playable-loader"
   | "mail-feedback"
   | "mail-controle"
+  | "huisstijl-checker"
   | "inzichten-dm"
   | "inzichten-playable"
   | "inzichten-analytics"
