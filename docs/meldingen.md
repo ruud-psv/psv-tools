@@ -152,6 +152,14 @@ curl -X POST "https://tools.psv.nl/api/notify?dryRun=1" \
 - Alleen geregistreerd als `META_MCP_TOKEN` gezet is. Welk kanaal hem krijgt: een route voor
   `paid-ads.*` in Beheer > Meldingen. Zie `docs/ads-mcp-assistent.md`.
 
+## De Architectuur-bron
+
+- Topic `architectuur.koppeling.storing`, bron `architectuur` (`lib/notify/sources/architectuur.ts`, met tests).
+- Eén melding per storing van een koppeling, uit de nachtelijke controle (of **Nu controleren**
+  in Beheer > Architectuur). Een controle ouder dan 26 uur meldt niets.
+- Welk kanaal hem krijgt: een route voor `architectuur.*` in Beheer > Meldingen. Zie
+  `docs/architectuur.md`.
+
 ## Het bot-transport (nog niet gebouwd)
 
 Een eigen bot is nodig voor dingen die een Workflow niet kan, zoals een kaart later bijwerken,

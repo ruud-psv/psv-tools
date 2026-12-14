@@ -9,6 +9,8 @@
   en welke tools daarvan.
 - **Meldingen** (`?tab=meldingen`): naar welke Teams-kanalen meldingen gaan, welke
   meldingen waarheen, het log en een testbericht per kanaal. Zie `docs/meldingen.md`.
+- **Architectuur** (`?tab=architectuur`): opslag, koppelingen, AI-modellen, geplande taken en
+  sleutels, met controles en metingen. Zie `docs/architectuur.md`.
 
 Het oude adres `/dashboard/gebruikersbeheer` stuurt door naar Beheer.
 
@@ -403,7 +405,7 @@ Tabblad op `/dashboard/beheer?tab=crons` (`components/cron-beheer.tsx`, API
   - **Opnieuw beginnen** (alleen de verkoop) start een nieuwe doorloop (`?restart=1`). Kan
     alleen als er geen run bezig is: stop hem eerst.
 - **Overige crons** (wachtlijst, PSV Play, Active & Engaged Fans, Asana-automaat, Gebruik
-  optellen): alleen het schema. Gebruik optellen heeft een knop **Nu bijwerken** in
+  optellen, Architectuur meten): alleen het schema. Gebruik optellen heeft een knop **Nu bijwerken** in
   Beheer > Gebruik (`docs/gebruik.md`). Active & Engaged Fans heeft een knop **Nu bijwerken** op de eigen pagina
   (`docs/fans.md`).
 

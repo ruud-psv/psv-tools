@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Bell, Bot, Plug, Sprout, Timer, Users } from "lucide-react";
+import { BarChart3, Bell, Bot, Network, Plug, Sprout, Timer, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserManagement } from "@/components/user-management";
 import { McpBeheer } from "@/components/mcp-beheer";
@@ -11,13 +11,14 @@ import { CronBeheer } from "@/components/cron-beheer";
 import { AssistentBeheer } from "@/components/assistent-beheer";
 import { MeldingenBeheer } from "@/components/meldingen-beheer";
 import { GebruikBeheer } from "@/components/gebruik-beheer";
+import { ArchitectuurBeheer } from "@/components/architectuur-beheer";
 import { leesBeheerTab, type BeheerTab } from "@/lib/beheer/tabs";
 
 export type { BeheerTab };
 
 /**
  * De tabbladen van Beheer. Het gekozen tabblad staat in de URL (`?tab=mcp`),
- * (of `?tab=gebruik`, `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
+ * (of `?tab=gebruik`, `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`, `?tab=architectuur`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
  */
 export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
   const [tab, setTab] = useState<BeheerTab>(initialTab);
@@ -61,6 +62,10 @@ export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
           <Bell className="h-4 w-4" />
           Meldingen
         </TabsTrigger>
+        <TabsTrigger value="architectuur" className="gap-2 font-heading uppercase tracking-wide">
+          <Network className="h-4 w-4" />
+          Architectuur
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="gebruikers">
         <UserManagement />
@@ -82,6 +87,9 @@ export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
       </TabsContent>
       <TabsContent value="meldingen">
         <MeldingenBeheer />
+      </TabsContent>
+      <TabsContent value="architectuur">
+        <ArchitectuurBeheer />
       </TabsContent>
     </Tabs>
   );

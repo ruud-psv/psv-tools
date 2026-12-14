@@ -3,9 +3,9 @@
  * zodat de pagina (server) en de tabbladen (browser) dezelfde lijst gebruiken.
  */
 
-export type BeheerTab = "gebruikers" | "gebruik" | "assistent" | "mcp" | "modellen" | "crons" | "meldingen";
+export type BeheerTab = "gebruikers" | "gebruik" | "assistent" | "mcp" | "modellen" | "crons" | "meldingen" | "architectuur";
 
-const TABBLADEN: readonly BeheerTab[] = ["gebruikers", "gebruik", "assistent", "mcp", "modellen", "crons", "meldingen"];
+const TABBLADEN: readonly BeheerTab[] = ["gebruikers", "gebruik", "assistent", "mcp", "modellen", "crons", "meldingen", "architectuur"];
 
 export function leesBeheerTab(tab?: string): BeheerTab {
   // De vaardigheden staan onder Assistent; een oude link naar ?tab=vaardigheden komt daar ook uit.

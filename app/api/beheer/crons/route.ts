@@ -78,6 +78,13 @@ const OTHER_JOBS = [
     schedule: "Elk kwartier",
     description: "Telt de gemeten paginaweergaven en acties op tot uren en dagen voor Beheer > Gebruik, en ruimt 's nachts oude ruwe gegevens op.",
   },
+  {
+    id: "architectuur",
+    name: "Architectuur meten",
+    path: "/api/cron/architectuur",
+    schedule: "Elke nacht om 02:47 (UTC)",
+    description: "Meet de omvang van Vercel Blob per map en controleert elke koppeling voor Beheer > Architectuur. Een storing gaat als melding naar Teams.",
+  },
 ];
 
 async function jobs() {

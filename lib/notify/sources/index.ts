@@ -4,6 +4,8 @@ import { maakVoorbeeldToken } from "../../maileon/voorbeeld-link";
 import type { NotifyStore } from "../store";
 import type { NotificationSource } from "../types";
 import { leesLaatsteAnalyse } from "../../yves/opslag";
+import { blobArchitectuurStore } from "../../beheer/architectuur/store";
+import { architectuurSource } from "./architectuur";
 import { maileonSource, type MaileonBronState } from "./maileon";
 import { paidAdsSource } from "./paid-ads";
 
@@ -42,6 +44,12 @@ export function registeredSources(opties: { store: NotifyStore; basisUrl: string
   // De analyse van elke ochtend op /yves/paid-ads; alleen als de assistent daar is ingesteld.
   if (env.META_MCP_TOKEN?.trim()) {
     sources.push(paidAdsSource({ leesAnalyse: leesLaatsteAnalyse, basisUrl: opties.basisUrl }));
+  }
+
+  // Een koppeling die bij de nachtelijke controle van Beheer > Architectuur faalde.
+  if (env.BLOB_READ_WRITE_TOKEN?.trim()) {
+    const store = blobArchitectuurStore();
+    sources.push(architectuurSource({ leesControle: () => store.leesControle(), basisUrl: opties.basisUrl }));
   }
 
   return sources;
