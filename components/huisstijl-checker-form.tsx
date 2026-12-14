@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { track } from "@/lib/gebruik/client";
+import { foutVan } from "@/lib/fout-van";
 
 interface HuisstijlOutput {
   gecorrigeerde_tekst: string;
@@ -18,18 +19,6 @@ interface HuisstijlOutput {
 interface ConversationMessage {
   role: "assistant" | "user";
   content: string;
-}
-
-/** De reden van de server bij een fout, zodat je ziet wat er misging. */
-function foutVan(raw: unknown, basis: string): string {
-  if (raw && typeof raw === "object") {
-    const o = raw as { error?: unknown; details?: unknown };
-    const reden = [o.error, typeof o.details === "string" ? o.details : undefined]
-      .filter((x): x is string => typeof x === "string" && !!x.trim())
-      .join(" ");
-    if (reden) return `${basis} (${reden.slice(0, 300)})`;
-  }
-  return basis;
 }
 
 function parseResponse(raw: unknown): HuisstijlOutput | null {

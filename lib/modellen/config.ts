@@ -129,10 +129,21 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     json: true,
   },
   {
+    id: "mail-tekst",
+    naam: "Mail tekst generator",
+    groep: "Bouwen",
+    beschrijving: "Schrijft een mail uit de velden van de Mail tekst generator, volgens de vaardigheid met koppeling Mail tekst generator.",
+    href: "/dashboard/copy-generator",
+    standaard: "claude-sonnet-5-5",
+    inspanning: "medium",
+    json: true,
+  },
+  {
     id: "huisstijl-checker",
     naam: "Huisstijl Checker",
     groep: "Bouwen",
-    beschrijving: "Controleert en corrigeert een tekst volgens de vaardigheid met koppeling Huisstijl Checker.",
+    beschrijving:
+      "Controleert en corrigeert een tekst volgens de vaardigheid met koppeling Huisstijl Checker, in de Huisstijl Checker en na elke mail uit de Mail tekst generator.",
     href: "/dashboard/huisstijl-checker",
     standaard: "claude-sonnet-5-5",
     inspanning: "low",
@@ -254,6 +265,7 @@ export type PlekId =
   | "mail-feedback"
   | "mail-controle"
   | "huisstijl-checker"
+  | "mail-tekst"
   | "inzichten-dm"
   | "inzichten-playable"
   | "inzichten-analytics"
