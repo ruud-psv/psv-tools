@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import { MessageSquare, RotateCcw, Loader2, Send } from "lucide-react";
+import { foutVan } from "@/lib/fout-van";
 
 interface ConversationMessage {
   role: "assistant" | "user";
@@ -387,7 +388,7 @@ export function CopyGeneratorForm() {
         : await response.text();
 
       if (!response.ok) {
-        throw new Error("Het bijsturen is mislukt. Probeer het opnieuw.");
+        throw new Error(foutVan(raw, "Het bijsturen is mislukt. Probeer het opnieuw."));
       }
 
       const newOutput = parseOutput(raw);
@@ -450,7 +451,7 @@ export function CopyGeneratorForm() {
 
       if (!response.ok) {
         throw new Error(
-          "Het genereren van de tekst is mislukt. Controleer je invoer en probeer het opnieuw."
+          foutVan(raw, "Het genereren van de tekst is mislukt. Controleer je invoer en probeer het opnieuw.")
         );
       }
 

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorize } from "@/lib/auth";
 import { trackServer } from "@/lib/gebruik/server";
 import { controleerHuisstijl, huisstijlInstructies } from "@/lib/huisstijl/checker";
+import { mailTekstInstructies, schrijfMail } from "@/lib/mail-tekst/generator";
 
-export const maxDuration = 120;
+// Schrijven en nalopen zijn twee aanroepen van Claude na elkaar.
+export const maxDuration = 300;
 
 const REQUIRED: Record<string, string[]> = {
   mail_nl: ["doelgroep", "exploitatie", "doel_van_de_mail", "cta_omschrijving"],
@@ -76,6 +78,24 @@ export async function POST(req: NextRequest) {
         console.error("[huisstijl-checker]", error instanceof Error ? error.message : error);
         return NextResponse.json(
           { error: "De controle met Claude is mislukt.", details: error instanceof Error ? error.message : String(error) },
+          { status: 502 }
+        );
+      }
+    }
+  }
+
+  // Mail tekst generator: schrijven met de copywriter-vaardigheid, nalopen met het Rood-Witte Boekje; anders n8n.
+  if (payload.category === "mail_nl" || payload.category === "partner_copy") {
+    const { schrijven, nalopen } = await mailTekstInstructies();
+    if (schrijven) {
+      try {
+        const mail = await schrijfMail({ payload, schrijven, nalopen });
+        meet(req, payload);
+        return NextResponse.json(mail);
+      } catch (error) {
+        console.error("[mail-tekst]", error instanceof Error ? error.message : error);
+        return NextResponse.json(
+          { error: "Het schrijven met Claude is mislukt.", details: error instanceof Error ? error.message : String(error) },
           { status: 502 }
         );
       }

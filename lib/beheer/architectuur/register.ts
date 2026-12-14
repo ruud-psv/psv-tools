@@ -211,6 +211,7 @@ export const DIENSTEN: Dienst[] = [
     sleutels: [{ naam: "ANTHROPIC_API_KEY", verplicht: true }],
     tools: [
       "/dashboard/assistent",
+      "/dashboard/copy-generator",
       "/dashboard/huisstijl-checker",
       "/dashboard/kennisbank",
       "/dashboard/paid-ads",
@@ -465,7 +466,7 @@ export const DIENSTEN: Dienst[] = [
     id: "n8n",
     naam: "n8n",
     soort: "berichten",
-    waarvoor: "De Mail tekst generator en Huisstijl Checker zonder vaardigheid (uitgaand), en FANdesk-tickets elk uur (inkomend).",
+    waarvoor: "De Mail tekst generator en Huisstijl Checker zolang ze geen vaardigheid hebben (uitgaand), en FANdesk-tickets elk uur (inkomend).",
     waarom: "Workflows die buiten de code worden beheerd.",
     richting: "lezen en schrijven",
     sleutels: [
@@ -604,7 +605,7 @@ export const GEPLANDE_TAKEN: GeplandeTaak[] = [
 export const WEBHOOKS: Webhook[] = [
   { id: "fandesk-in", naam: "FANdesk-tickets", richting: "in", adres: "/api/fandesk", sleutel: "FANDESK_INGEST_SECRET", omschrijving: "n8n stuurt elk uur de nieuwe tickets.", tools: ["/dashboard/fandesk"] },
   { id: "notify-in", naam: "Meldingen van buiten", richting: "in", adres: "/api/notify", sleutel: "NOTIFY_INBOUND_SECRET", omschrijving: "n8n kan een melding afleveren.", tools: [] },
-  { id: "copy-uit", naam: "Mail tekst generator", richting: "uit", adres: "n8n-webhook", sleutel: "N8N_WEBHOOK_URL", omschrijving: "De vraag gaat naar een n8n-workflow.", tools: ["/dashboard/copy-generator", "/dashboard/huisstijl-checker"] },
+  { id: "copy-uit", naam: "Mail tekst generator", richting: "uit", adres: "n8n-webhook", sleutel: "N8N_WEBHOOK_URL", omschrijving: "Zonder gekoppelde vaardigheid gaat de vraag naar een n8n-workflow.", tools: ["/dashboard/copy-generator", "/dashboard/huisstijl-checker"] },
   { id: "teams-uit", naam: "Teams-kanalen", richting: "uit", adres: "Teams Workflows", sleutel: "TEAMS_WEBHOOK_*", omschrijving: "Meldingen naar de kanalen uit Beheer > Meldingen.", tools: [] },
 ];
 

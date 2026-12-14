@@ -55,8 +55,15 @@ export const KOPPELINGEN = [
     id: "huisstijl-checker",
     naam: "Huisstijl Checker",
     uitleg:
-      "De Huisstijl Checker controleert en corrigeert teksten volgens deze vaardigheid. Zonder vaardigheid gaat de tekst nog naar de n8n-workflow.",
+      "De Huisstijl Checker controleert en corrigeert teksten volgens deze vaardigheid. De Mail tekst generator laat er ook elke mail mee nalopen. Zonder vaardigheid gaat de Huisstijl Checker nog naar de n8n-workflow.",
     pagina: "/dashboard/huisstijl-checker",
+  },
+  {
+    id: "mail-tekst-generator",
+    naam: "Mail tekst generator",
+    uitleg:
+      "De Mail tekst generator schrijft mails volgens deze vaardigheid; daarna loopt de vaardigheid met koppeling Huisstijl Checker de tekst na. Zonder vaardigheid gaat de vraag nog naar de n8n-workflow.",
+    pagina: "/dashboard/copy-generator",
   },
 ] as const;
 
@@ -87,7 +94,7 @@ export interface Vaardigheid {
   bijgewerktDoor?: string;
 }
 
-export const VAARDIGHEID_LIMIETEN = { naam: 80, wanneer: 400, instructies: 20_000, aantal: 50 } as const;
+export const VAARDIGHEID_LIMIETEN = { naam: 80, wanneer: 400, instructies: 50_000, aantal: 50 } as const;
 
 export const VAARDIGHEID_TOOL_NAAM = "vaardigheid_lezen";
 
