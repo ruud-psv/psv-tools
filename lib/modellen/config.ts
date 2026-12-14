@@ -118,6 +118,17 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     json: true,
   },
   {
+    id: "mail-controle",
+    naam: "Controle van mails",
+    groep: "Bouwen",
+    beschrijving:
+      "Legt elk nieuw mail-concept uit een Asana-brief naast die brief en meldt in Asana wat ontbreekt of niet klopt.",
+    href: "/marnix/maileon-concept",
+    standaard: "claude-sonnet-5-5",
+    inspanning: "low",
+    json: true,
+  },
+  {
     id: "inzichten-dm",
     naam: "DM-analyse",
     groep: "AI-analyses",
@@ -231,6 +242,7 @@ export type PlekId =
   | "playable-vraag"
   | "playable-loader"
   | "mail-feedback"
+  | "mail-controle"
   | "inzichten-dm"
   | "inzichten-playable"
   | "inzichten-analytics"

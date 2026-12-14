@@ -1,3 +1,4 @@
+import { STANDAARD_CONCEPT_CONTROLE, STANDAARD_FEEDBACK_WERKWIJZE } from "@/lib/asana/mail-vaardigheden";
 import { STANDAARD_WERKWIJZE } from "@/lib/contactdruk/instellingen";
 import type { Vaardigheid } from "./vaardigheden";
 
@@ -7,12 +8,14 @@ import type { Vaardigheid } from "./vaardigheden";
  * aanpassen) wat hij doet. Elke staat één keer in de lijst: daarna is het een
  * gewone vaardigheid. Verwijder je hem, dan komt hij niet terug (de lijst
  * onthoudt welke er al zijn neergezet); de tool valt dan terug op zijn
- * standaard in de code.
+ * standaard in de code, of slaat de stap over (de controle van mailconcepten).
  *
  * Puur: de store voegt ze toe (`vaardigheden-store.ts`).
  */
 
 export const CONTACTDRUK_ADVIES_ID = "contactdruk-advies";
+export const MAIL_CONCEPT_ID = "mail-concept-maken";
+export const MAIL_FEEDBACK_ID = "mail-feedback-verwerken";
 
 export function standaardVaardigheden(oudeContactdrukWerkwijze?: string | null): Vaardigheid[] {
   return [
@@ -24,6 +27,26 @@ export function standaardVaardigheden(oudeContactdrukWerkwijze?: string | null):
       aan: true,
       assistent: "nee",
       koppeling: "asana-productiebord",
+      paginas: [],
+    },
+    {
+      id: MAIL_CONCEPT_ID,
+      naam: "Mail concept maken",
+      wanneer: "Een nieuw mailconcept uit een Asana-brief naast die brief leggen: wat ontbreekt, wat afwijkt en wat niet klopt.",
+      instructies: STANDAARD_CONCEPT_CONTROLE,
+      aan: true,
+      assistent: "nee",
+      koppeling: "mail-concept",
+      paginas: [],
+    },
+    {
+      id: MAIL_FEEDBACK_ID,
+      naam: "Mail feedback verwerken",
+      wanneer: 'Feedback uit de Asana-subtaak "Feedback geven" omzetten in wijzigingen in de tekst van een mailconcept.',
+      instructies: STANDAARD_FEEDBACK_WERKWIJZE,
+      aan: true,
+      assistent: "nee",
+      koppeling: "mail-feedback",
       paginas: [],
     },
   ];

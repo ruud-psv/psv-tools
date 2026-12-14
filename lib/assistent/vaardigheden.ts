@@ -37,6 +37,20 @@ export const KOPPELINGEN = [
     uitleg: "Het advies op Contactdruk (doelgroep per mail, overlap, verschuivingen) volgt deze vaardigheid.",
     pagina: "/dashboard/contactdruk",
   },
+  {
+    id: "mail-concept",
+    naam: "Mailconcepten uit Asana",
+    uitleg:
+      "De automaat van het Asana-testbord laat Claude elk nieuw concept in Maileon naast de brief leggen, volgens deze vaardigheid. Wat niet klopt, komt in de reactie in Asana. Zonder vaardigheid slaat de automaat die controle over.",
+    pagina: "/marnix/maileon-concept",
+  },
+  {
+    id: "mail-feedback",
+    naam: "Feedback op mailconcepten",
+    uitleg:
+      'De automaat van het Asana-testbord verwerkt feedback uit de subtaak "Feedback geven" volgens deze vaardigheid. Zonder vaardigheid geldt de standaard uit de code.',
+    pagina: "/marnix/maileon-concept",
+  },
 ] as const;
 
 export type KoppelingId = (typeof KOPPELINGEN)[number]["id"];
@@ -157,6 +171,17 @@ export function vaardighedenVoor(alle: Vaardigheid[], pages: readonly string[]):
 /** De vaardigheden die een tool met deze databron volgt: aan en gekoppeld, los van de assistent. */
 export function vaardighedenMetKoppeling(alle: Vaardigheid[], koppeling: KoppelingId): Vaardigheid[] {
   return alle.map(normaliseer).filter((v) => v.aan && v.koppeling === koppeling);
+}
+
+/**
+ * De instructies van de vaardigheden die een tool volgt, als één tekst: één
+ * vaardigheid zoals hij is, meer na elkaar met hun naam als kop. `null` als er
+ * geen zijn; de tool kiest dan zelf (een standaard, of de stap overslaan).
+ */
+export function instructiesVan(vaardigheden: Pick<Vaardigheid, "naam" | "instructies">[]): string | null {
+  if (vaardigheden.length === 0) return null;
+  if (vaardigheden.length === 1) return vaardigheden[0].instructies;
+  return vaardigheden.map((v) => `## ${v.naam}\n${v.instructies}`).join("\n\n");
 }
 
 /** Het stuk systeemprompt met de vaardigheden; `null` als er geen zijn. */

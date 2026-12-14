@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   idVan,
+  instructiesVan,
   leesVaardigheid,
   normaliseer,
   vaardighedenContext,
@@ -12,7 +13,7 @@ import {
   type Vaardigheid,
 } from "./vaardigheden";
 import { eigenTools, mcpGroepen } from "./catalogus";
-import { CONTACTDRUK_ADVIES_ID, STANDAARD_IDS, metStandaard, standaardVaardigheden } from "./standaard";
+import { CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, STANDAARD_IDS, metStandaard, standaardVaardigheden } from "./standaard";
 import type { McpServer } from "../mcp/config";
 
 const PAGINAS = ["/dashboard/paid-ads", "/dashboard/fandesk"];
@@ -100,6 +101,12 @@ test("vaardighedenMetKoppeling: aan en gekoppeld, los van de assistent en de pag
   assert.deepEqual(vaardighedenMetKoppeling(alle, "asana-productiebord").map((x) => x.id), ["a", "c"]);
 });
 
+test("instructiesVan: één vaardigheid zoals hij is, meer met hun naam als kop, geen: null", () => {
+  assert.equal(instructiesVan([]), null);
+  assert.equal(instructiesVan([v("a", { instructies: "Doe a." })]), "Doe a.");
+  assert.equal(instructiesVan([v("a", { naam: "A" }), v("b", { naam: "B" })]), "## A\nDoe a\n\n## B\nDoe b");
+});
+
 test("context: 'moet' staat er helemaal in, 'mag' alleen als regel, en de tool leest alleen 'mag'", async () => {
   const lijst = [v("vast", { naam: "Vaste toon", assistent: "moet", instructies: "Schrijf kort." }), v("los", { wanneer: "Bij copy" })];
   const context = vaardighedenContext(lijst)!;
@@ -113,18 +120,30 @@ test("context: 'moet' staat er helemaal in, 'mag' alleen als regel, en de tool l
   assert.equal(vaardighedenContext([v("x", { assistent: "nee" })]), null);
 });
 
-test("standaard: Contactdruk-advies één keer neergezet, gekoppeld en niet in de assistent", () => {
-  const [advies] = standaardVaardigheden();
+test("standaard: Contactdruk-advies en de twee mailvaardigheden één keer neergezet, gekoppeld en niet in de assistent", () => {
+  const [advies, concept, feedback] = standaardVaardigheden();
   assert.equal(advies.id, CONTACTDRUK_ADVIES_ID);
   assert.equal(advies.assistent, "nee");
   assert.equal(advies.koppeling, "asana-productiebord");
+  assert.deepEqual([concept.id, concept.naam, concept.koppeling], [MAIL_CONCEPT_ID, "Mail concept maken", "mail-concept"]);
+  assert.deepEqual([feedback.id, feedback.naam, feedback.koppeling], [MAIL_FEEDBACK_ID, "Mail feedback verwerken", "mail-feedback"]);
+  // Elke standaard komt door dezelfde controle als een vaardigheid uit Beheer, met hetzelfde id.
+  for (const s of standaardVaardigheden()) {
+    const gelezen = leesVaardigheid(s, [], PAGINAS);
+    assert.ok("vaardigheid" in gelezen, s.id);
+    assert.equal(gelezen.vaardigheid.id, s.id);
+  }
   assert.equal(standaardVaardigheden("  Eigen werkwijze ")[0].instructies, "Eigen werkwijze");
-  assert.deepEqual(metStandaard([v("z")], [], standaardVaardigheden()).map((x) => x.id), [CONTACTDRUK_ADVIES_ID, "z"]);
+  assert.deepEqual(metStandaard([v("z")], [], standaardVaardigheden()).map((x) => x.id), [CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, "z"]);
+  // Een lijst van vóór de mailvaardigheden: alleen die twee komen erbij.
+  assert.deepEqual(metStandaard([v("z")], [CONTACTDRUK_ADVIES_ID], standaardVaardigheden()).map((x) => x.id), [MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, "z"]);
   // Al eens neergezet (en daarna verwijderd): niet terug.
   assert.deepEqual(metStandaard([v("z")], STANDAARD_IDS, standaardVaardigheden()).map((x) => x.id), ["z"]);
   // Bestaat het id al, dan blijft de eigen versie.
   const eigen = v(CONTACTDRUK_ADVIES_ID, { instructies: "Eigen" });
-  assert.deepEqual(metStandaard([eigen], [], standaardVaardigheden()), [eigen]);
+  const metEigen = metStandaard([eigen], [], standaardVaardigheden());
+  assert.deepEqual(metEigen.map((x) => x.id), [CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID]);
+  assert.equal(metEigen[0], eigen);
 });
 
 test("context en tool: lijst in de prompt, instructies op aanvraag", async () => {

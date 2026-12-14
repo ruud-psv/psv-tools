@@ -7,7 +7,7 @@ import { briefNaarMail } from "./brief";
 import { REAL_MADRID } from "./brief.fixtures";
 import type { AsanaApi } from "./client";
 import { FeedbackFout, leesFeedback } from "./feedback";
-import { SYSTEEM, feedbackBericht, leesVoorstel, vraagFeedbackAanpassingen } from "./feedback-claude";
+import { feedbackBericht, feedbackSysteem, leesVoorstel, vraagFeedbackAanpassingen } from "./feedback-claude";
 import { kortCitaat, metOpmaak, naarLeesbaar, pasAanpassingenToe, type BronTekst } from "./feedback-tekst";
 import { aanpassingRegel, feedbackReactie } from "./reactie";
 import { LINK_AAN, LINK_TEKST, LINK_UIT, VET_AAN, VET_UIT } from "./rijke-tekst";
@@ -141,7 +141,6 @@ test("feedback-claude: het bericht heeft de tekst als HTML, eerdere en nieuwe fe
   assert.match(bericht, /<b>graag<\/b>/);
   assert.match(bericht, /EERDERE FEEDBACK[\s\S]*Eerder\.[\s\S]*NIEUWE FEEDBACK[\s\S]*<feedback van="Collega, 2026-11-21">\nOnderwerp mag korter\./);
   assert.doesNotMatch(feedbackBericht({ bron: BRON, nieuw: NIEUW, eerder: [] }), /EERDERE FEEDBACK/);
-  assert.doesNotMatch(SYSTEEM, /—/);
 });
 
 test("feedback-claude: antwoord lezen; onbekende velden en lege wijzigingen vallen weg", () => {
@@ -171,10 +170,17 @@ test("feedback-claude: past alles, dan één vraag met schema, effort en fallbac
       },
     },
   ]);
-  const voorstel = await vraagFeedbackAanpassingen({ client, bron: BRON, nieuw: NIEUW, eerder: [] });
+  const voorstel = await vraagFeedbackAanpassingen({ client, bron: BRON, nieuw: NIEUW, eerder: [], werkwijze: "Eigen werkwijze." });
   assert.equal(voorstel.aanpassingen.length, 1);
   assert.equal(verzoeken.length, 1);
-  const v = verzoeken[0] as { model: string; output_config: { effort?: string; format: { type: string } }; fallbacks?: string };
+  const v = verzoeken[0] as {
+    model: string;
+    system: { text: string }[];
+    output_config: { effort?: string; format: { type: string } };
+    fallbacks?: string;
+  };
+  // De werkwijze uit de vaardigheid, daarna het vaste deel.
+  assert.equal(v.system[0].text, feedbackSysteem("Eigen werkwijze."));
   assert.equal(v.model, "claude-opus-5-5");
   assert.equal(v.output_config.format.type, "json_schema");
   assert.equal(v.output_config.effort, "medium");
