@@ -7,8 +7,8 @@
    ============================================================ */
 
 var PSVK_KF = {
-  /* TODO: het adres van het Edge Script op Bunny, zonder / aan het eind. */
-  script: 'https://fotomoment-xxxxx.bunny.run',
+  /* Het adres van het Edge Script op Bunny, zonder / aan het eind. */
+  script: 'https://fotomoment-9k7dg.bunny.run',
   /* De sleutel van het event in PSV Tools (Fotomoment). */
   event: 'kerstfoto-2026',
   /* Begin van de bestandsnaam bij downloaden. */
