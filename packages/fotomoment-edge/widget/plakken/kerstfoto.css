@@ -798,13 +798,11 @@
 }
 /* Langere titel dan op de kerstpagina: iets kleiner, zodat "in de snowglobe" op een telefoon past */
 #psvk-app .psvk-kerst-hero { --psvk-size-hero: clamp(46px, 9.5vw, 112px); }
-#psvk-app .psvk-kf-partner {
-  display: inline-block;
-  margin-top: -6px;
-  padding: 12px 18px;
-  background: var(--psvk-white);
-}
-#psvk-app .psvk-kf-partner img { height: 44px; width: auto; }
+/* Header: PSV-logo en het logo van 50+ mobiel naast elkaar */
+#psvk-app .psvk-header-inner { gap: 20px; }
+#psvk-app .psvk-kf-scheiding { width: 1px; height: 40px; background: rgba(255, 255, 255, 0.5); }
+#psvk-app .psvk-kf-partner { display: block; padding: 8px 12px; background: var(--psvk-white); }
+#psvk-app .psvk-kf-partner img { height: 30px; width: auto; }
 /* Iets meer lucht onderin, want er staat geen cijferbalk */
 #psvk-app .psvk-kerst-hero .psvk-hero-inner { padding-bottom: 110px; }
 #psvk-app .psvk-kerst-hero::before {
@@ -948,6 +946,10 @@
 }
 
 @media (max-width: 520px) {
+  #psvk-app .psvk-header-inner { gap: 14px; }
+  #psvk-app .psvk-kf-scheiding { height: 30px; }
+  #psvk-app .psvk-kf-partner { padding: 6px 9px; }
+  #psvk-app .psvk-kf-partner img { height: 22px; }
   #psvk-app .psvk-kf-kaart { padding: 24px 18px; }
   #psvk-app .psvk-kf-input { max-width: none; font-size: 26px; }
   #psvk-app .psvk-kf-onder .psvk-btn { width: 100%; justify-content: center; }
