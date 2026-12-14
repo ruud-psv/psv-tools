@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, Check, Download, ExternalLink, Loader2, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAILEON_ACCOUNTS, type MaileonAccountId } from "@/lib/maileon/accounts";
+import { STANDAARD_MAP, mapNaam } from "@/lib/maileon/template-map";
 
 /**
  * Template-ontwikkelaar: een template voor de nieuwe editor van Maileon maken
  * uit de laatste mails van een reeks (zoals "PSV Business - Nieuwsbrief"), en
- * dat in de mediatheek van het juiste account zetten of als zip downloaden.
+ * dat onder Saved Templates van het juiste account zetten of als zip downloaden.
  * Server: `app/api/marnix/maileon-template-ontwikkelaar`, logica:
  * `lib/maileon/template-ontwikkelaar.ts`.
  */
@@ -21,7 +22,6 @@ import { MAILEON_ACCOUNTS, type MaileonAccountId } from "@/lib/maileon/accounts"
 const MIN_MAILS = 2;
 const MAX_MAILS = 10;
 const STANDAARD_AANTAL = 6;
-const STANDAARD_MAP = "Saved Templates";
 const API = "/api/marnix/maileon-template-ontwikkelaar";
 
 const SELECT_KLASSEN =
@@ -76,12 +76,38 @@ export function TemplateOntwikkelaar() {
   const [basisId, setBasisId] = useState<number | null>(null);
   const [naam, setNaam] = useState("");
   const [map, setMap] = useState(STANDAARD_MAP);
+  // De mappen onder Saved Templates van het account; null zolang ze laden.
+  const [mappen, setMappen] = useState<string[] | null>(null);
+  const [mappenFout, setMappenFout] = useState<string | null>(null);
   const [zoeken, setZoeken] = useState(false);
   const [bezig, setBezig] = useState<"maileon" | "zip" | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [uitkomst, setUitkomst] = useState<Uitkomst | null>(null);
 
   const accountNaam = MAILEON_ACCOUNTS.find((a) => a.id === account)?.naam ?? account;
+
+  useEffect(() => {
+    let weg = false;
+    setMappen(null);
+    setMappenFout(null);
+    setMap(STANDAARD_MAP);
+    fetch(`${API}?${new URLSearchParams({ account, mappen: "1" })}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await foutUit(res));
+        return (await res.json()) as { mappen: string[] };
+      })
+      .then((data) => {
+        if (!weg) setMappen(data.mappen);
+      })
+      .catch((err: unknown) => {
+        if (weg) return;
+        setMappen([STANDAARD_MAP]);
+        setMappenFout(`De mappen konden niet worden geladen (${err instanceof Error ? err.message : "onbekende fout"}); Default Folder kan altijd.`);
+      });
+    return () => {
+      weg = true;
+    };
+  }, [account]);
 
   async function zoekMails() {
     setZoeken(true);
@@ -118,7 +144,7 @@ export function TemplateOntwikkelaar() {
     ids.length < MIN_MAILS && `Kies minstens ${MIN_MAILS} mails om naast elkaar te zetten.`,
     !basisId && "Kies de mail voor de opbouw.",
     naam.trim().length < 3 && "Geef het template een naam.",
-    !map.trim() && "Kies een map in de mediatheek.",
+    !map.trim() && "Kies een map onder Saved Templates.",
   ].filter((p): p is string => !!p);
 
   async function maak(actie: "maileon" | "zip") {
@@ -278,8 +304,15 @@ export function TemplateOntwikkelaar() {
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="to-map">Map in de mediatheek</Label>
-                <Input id="to-map" value={map} onChange={(e) => setMap(e.target.value)} placeholder={STANDAARD_MAP} />
+                <Label htmlFor="to-map">Map onder Saved Templates</Label>
+                <select id="to-map" className={SELECT_KLASSEN} value={map} onChange={(e) => setMap(e.target.value)} disabled={!mappen}>
+                  {(mappen ?? [STANDAARD_MAP]).map((m) => (
+                    <option key={m} value={m}>
+                      {mapNaam(m)}
+                    </option>
+                  ))}
+                </select>
+                {mappenFout && <p className="text-xs text-muted-foreground">{mappenFout}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="to-naam">Naam van het template</Label>
@@ -322,7 +355,7 @@ export function TemplateOntwikkelaar() {
             <p>
               <span className="font-bold">{uitkomst.soort === "maileon" ? "Template staat in Maileon." : "Zip gedownload."}</span>{" "}
               {uitkomst.soort === "maileon"
-                ? `In ${uitkomst.account}, mediatheek: ${uitkomst.pad}.`
+                ? `In ${uitkomst.account}: Saved Templates > ${uitkomst.pad.split("/").map(mapNaam).join(" > ")}.`
                 : `${uitkomst.pad}: importeer hem in de nieuwe editor van ${uitkomst.account} en sla hem daar op als template.`}
             </p>
             {uitkomst.telling && (

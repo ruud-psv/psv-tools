@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import type { Mailing } from "./rapport";
+import { mapNaam, templateMappen, zoekMap } from "./template-map";
 import {
   STANDAARD_MAP,
   VOORBEELD,
@@ -239,12 +240,19 @@ test("invoer: mails, opbouw, naam en map", () => {
     naam: "TEMPLATE - PSV Business - Business-update",
     map: STANDAARD_MAP,
   });
+  assert.equal(STANDAARD_MAP, "default folder");
   assert.deepEqual(controleerOntwikkelInvoer({ mailingIds: [3, 2], basisId: 2, naam: "Abc", map: " /Business / Templates/ " }), {
     mailingIds: [3, 2],
     basisId: 2,
     naam: "Abc",
     map: "Business/Templates",
   });
+  // "Saved Templates" is het onderdeel in Maileon, geen map (Maileon: "invalid template folder path").
+  const mapVan = (map: string) => (controleerOntwikkelInvoer({ mailingIds: [1, 2], naam: "Abc", map }) as { map: string }).map;
+  assert.equal(mapVan("Saved Templates"), "default folder");
+  assert.equal(mapVan("Saved Templates/Templates - Mail Builder"), "Templates - Mail Builder");
+  assert.equal(mapVan("Libraries/Saved Templates/2026-2027"), "2026-2027");
+  assert.equal(mapVan("Default Folder"), "default folder");
   const fout = (body: unknown) => (controleerOntwikkelInvoer(body) as { fout?: string }).fout;
   assert.match(fout({ mailingIds: [1], naam: "Abc" })!, /minstens 2/);
   assert.match(fout({ mailingIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], naam: "Abc" })!, /hooguit 10/);
@@ -253,8 +261,8 @@ test("invoer: mails, opbouw, naam en map", () => {
   assert.match(fout({ mailingIds: [1, 2], naam: "Ab" })!, /minstens 3/);
   assert.match(fout({ mailingIds: [1, 2], naam: "A/B" })!, /schuine streep/);
   assert.match(fout({ mailingIds: [1, 2], naam: "Abc", map: "a/b/c/d" })!, /3 mappen/);
-  assert.match(fout({ mailingIds: [1, 2], naam: "Abc", map: " / " })!, /Kies een map/);
-  assert.equal(templatePad({ map: "Saved Templates", naam: "TEMPLATE - X" }), "Saved Templates/TEMPLATE - X");
+  assert.equal(mapVan(" / "), "default folder");
+  assert.equal(templatePad({ map: "default folder", naam: "TEMPLATE - X" }), "default folder/TEMPLATE - X");
 });
 
 /* ---------- In Maileon ---------- */
@@ -357,4 +365,24 @@ test("client: verstuurt, plant en kiest geen doelgroep", () => {
   for (const verboden of [/sendnow/, /\/schedule\b/, /targetgroupid/, /checks\/testsendout/]) {
     assert.ok(!verboden.test(code), String(verboden));
   }
+});
+
+/* ---------- Mappen onder Saved Templates ---------- */
+
+test("mappen: de mappen van de templates, Default Folder altijd vooraan", () => {
+  const mappen = templateMappen([
+    { map: "Templates - Mail Builder" },
+    { map: "default folder" },
+    { map: "Archive" },
+    { map: "templates - mail builder" },
+    { map: "2026-2027" },
+  ]);
+  assert.deepEqual(mappen, ["default folder", "2026-2027", "Archive", "Templates - Mail Builder"]);
+  assert.deepEqual(templateMappen([]), ["default folder"]);
+  assert.equal(mapNaam("default folder"), "Default Folder");
+  assert.equal(mapNaam("Archive"), "Archive");
+  assert.equal(zoekMap(mappen, "saved templates/TEMPLATES - MAIL BUILDER"), "Templates - Mail Builder");
+  assert.equal(zoekMap(mappen, "Default Folder"), "default folder");
+  assert.equal(zoekMap(mappen, "Saved Templates"), "default folder");
+  assert.equal(zoekMap(mappen, "Bestaat niet"), undefined);
 });

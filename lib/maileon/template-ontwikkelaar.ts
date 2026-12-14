@@ -1,6 +1,7 @@
 import { leesStatus, maileonBytes, maileonMelding, maileonVraag } from "./concept";
 import type { MaileonGet } from "./dm-performance";
 import { MAILEON_HOST, MAILEON_MIME, MaileonFout, leesMailings, type Mailing } from "./rapport";
+import { normaliseerMap } from "./template-map";
 import { maileonTemplatesApi } from "./templates";
 
 /**
@@ -31,8 +32,7 @@ import { maileonTemplatesApi } from "./templates";
 export const MIN_MAILS = 2;
 export const MAX_MAILS = 10;
 export const STANDAARD_AANTAL = 6;
-/** De map in de mediatheek van Maileon waar het template komt. */
-export const STANDAARD_MAP = "Saved Templates";
+export { STANDAARD_MAP } from "./template-map";
 export const MAX_NAAM_TEMPLATE = 100;
 /** Maileon: hooguit drie mappen diep, dan de naam. */
 export const MAX_MAPDIEPTE = 3;
@@ -375,7 +375,7 @@ export interface OntwikkelInvoer {
   map: string;
 }
 
-/** Het pad in de mediatheek: map en naam, zonder schuine strepen aan de randen. */
+/** Het pad onder Saved Templates: map en naam, zoals `default folder/Naam`. */
 export function templatePad(invoer: Pick<OntwikkelInvoer, "map" | "naam">): string {
   return `${invoer.map}/${invoer.naam}`;
 }
@@ -399,13 +399,13 @@ export function controleerOntwikkelInvoer(body: unknown): OntwikkelInvoer | { fo
   if (naam.length > MAX_NAAM_TEMPLATE) return { fout: `De naam mag hooguit ${MAX_NAAM_TEMPLATE} tekens zijn.` };
   if (naam.includes("/") || STUURTEKENS.test(naam)) return { fout: "Een schuine streep of tab kan niet in de naam van een template." };
 
-  const ruweMap = typeof b.map === "string" ? b.map : STANDAARD_MAP;
-  const mappen = ruweMap.split("/").map((m) => m.replace(/\s+/g, " ").trim()).filter(Boolean);
-  if (mappen.length === 0) return { fout: "Kies een map in de mediatheek, bijvoorbeeld Saved Templates." };
+  // Een map binnen Saved Templates; "Saved Templates/" ervoor en Default Folder gaan goed (`template-map.ts`).
+  const map = normaliseerMap(typeof b.map === "string" ? b.map : "");
+  const mappen = map.split("/");
   if (mappen.length > MAX_MAPDIEPTE) return { fout: `Maileon kan hooguit ${MAX_MAPDIEPTE} mappen diep.` };
   if (mappen.some((m) => STUURTEKENS.test(m) || m.length > MAX_NAAM_TEMPLATE)) return { fout: "Deze map kan PSV Tools niet gebruiken." };
 
-  return { mailingIds, basisId, naam, map: mappen.join("/") };
+  return { mailingIds, basisId, naam, map };
 }
 
 /* ---------- In Maileon zetten ---------- */

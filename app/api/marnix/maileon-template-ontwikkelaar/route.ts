@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { accountNaam, isAccountId, sleutelNaam, sleutelVoor, type MaileonAccountId } from "@/lib/maileon/accounts";
-import { ConceptFout, maileonConceptApi } from "@/lib/maileon/concept";
+import { ConceptFout, maileonConceptApi, maileonVraag } from "@/lib/maileon/concept";
 import { nieuwVoorbeeldId, saveVoorbeeld } from "@/lib/maileon/concept-opslag";
 import { voorbeeldPad } from "@/lib/maileon/concept-zetten";
 import { maileonGet, metLimiet } from "@/lib/maileon/dm-performance";
 import { MaileonFout } from "@/lib/maileon/rapport";
 import { leesZip, maakZip, type ZipInhoud } from "@/lib/maileon/template-concept";
+import { mapNaam, templateMappen, zoekMap } from "@/lib/maileon/template-map";
 import {
   MAX_MAILS,
   STANDAARD_AANTAL,
@@ -19,6 +20,7 @@ import {
   zetTemplateInMaileon,
   zoekReeks,
 } from "@/lib/maileon/template-ontwikkelaar";
+import { maileonTemplatesApi } from "@/lib/maileon/templates";
 import { alleenAdmins } from "@/lib/marnix/toegang";
 
 /**
@@ -26,12 +28,14 @@ import { alleenAdmins } from "@/lib/marnix/toegang";
  * het gekozen Maileon-account (`MAILEON_API_KEY_*`).
  *
  * GET `?account=&zoek=&aantal=`: de laatste verstuurde mails van het account
- * waarvan de naam de zoekterm bevat.
+ * waarvan de naam de zoekterm bevat. GET `?account=&mappen=1`: de mappen onder
+ * Saved Templates van het account (`lib/maileon/template-map.ts`).
  *
  * POST `{ account, mailingIds, basisId, naam, map, actie }`: de mails naast
  * elkaar zetten en er een template van maken (`lib/maileon/template-ontwikkelaar.ts`).
- * `actie: "maileon"` zet het template in de mediatheek van dat account, in
- * `map/naam`; `actie: "zip"` geeft de zip om zelf te importeren. Versturen,
+ * `actie: "maileon"` zet het template onder Saved Templates van dat account,
+ * in `map/naam` (de map moet er al staan); `actie: "zip"` geeft de zip om zelf
+ * te importeren. Versturen,
  * inplannen en de doelgroep blijven in Maileon; zie `docs/maileon-concept.md`.
  */
 
@@ -56,10 +60,16 @@ function maileonFout(err: unknown): NextResponse {
   if (err instanceof MaileonFout) {
     console.error(`[marnix/maileon-template-ontwikkelaar] Maileon ${err.status}: ${err.message}`);
     const rechten = err.status === 401 || err.status === 403 ? " Mag de sleutel van dit account dit wel (lezen, schrijven en verwijderen)?" : "";
-    return NextResponse.json({ error: `Maileon gaf een fout (${err.status}): ${err.message}.${rechten}` }, { status: 502 });
+    const map = /folder path/i.test(err.message) ? " Kies een map die onder Saved Templates staat, zoals Default Folder." : "";
+    return NextResponse.json({ error: `Maileon gaf een fout (${err.status}): ${err.message}.${rechten}${map}` }, { status: 502 });
   }
   console.error("[marnix/maileon-template-ontwikkelaar] Maileon niet bereikbaar:", err instanceof Error ? err.message : err);
   return NextResponse.json({ error: "Maileon is niet bereikbaar. Probeer het zo nog eens." }, { status: 502 });
+}
+
+/** De mappen onder Saved Templates waar templates van de nieuwe editor in staan, plus Default Folder. */
+async function mappenVan(apiKey: string): Promise<string[]> {
+  return templateMappen(await maileonTemplatesApi(maileonVraag({ apiKey })).lijst("cms2"));
 }
 
 export async function GET(req: NextRequest) {
@@ -69,6 +79,15 @@ export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
   const cfg = sleutel(params.get("account"));
   if (cfg instanceof NextResponse) return cfg;
+
+  if (params.get("mappen")) {
+    try {
+      return NextResponse.json({ mappen: await mappenVan(cfg.apiKey) });
+    } catch (err) {
+      return maileonFout(err);
+    }
+  }
+
   const zoek = (params.get("zoek") ?? "").trim();
   if (zoek.length < 3) return NextResponse.json({ error: "Zoek op minstens 3 tekens van de naam." }, { status: 400 });
   const aantal = Math.min(MAX_MAILS, Math.max(1, Number(params.get("aantal")) || STANDAARD_AANTAL));
@@ -98,6 +117,24 @@ export async function POST(req: NextRequest) {
   if (cfg instanceof NextResponse) return cfg;
 
   const api = maileonOntwikkelApi({ apiKey: cfg.apiKey });
+
+  // De map moet onder Saved Templates staan; een map die er niet is, weigert Maileon
+  // ("invalid template folder path"). Lukt de lijst niet, dan beslist Maileon zelf.
+  if (actie === "maileon") {
+    const mappen = await mappenVan(cfg.apiKey).catch(() => null);
+    if (mappen) {
+      const map = zoekMap(mappen, invoer.map);
+      if (!map) {
+        return NextResponse.json(
+          {
+            error: `De map ${mapNaam(invoer.map)} staat niet onder Saved Templates van ${accountNaam(cfg.account)}. Kies een van deze mappen: ${mappen.map(mapNaam).join(", ")}.`,
+          },
+          { status: 400 }
+        );
+      }
+      invoer.map = map;
+    }
+  }
 
   // De inhoud van elke mail, met markup. Een mail uit de oude editor heeft die niet: die slaan we over.
   const overgeslagen: { id: number; reden: string }[] = [];

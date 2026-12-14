@@ -526,8 +526,16 @@ dat account (`MAILEON_API_KEY_*`, zie `lib/maileon/accounts.ts`).
    `beforeSchedulingTime=true`).
 2. Vink de mails aan die meedoen en kies de mail voor de **opbouw**
    (standaard de nieuwste).
-3. Kies de map in de mediatheek (standaard **Saved Templates**) en de naam,
-   en klik **In … zetten** of **Download als zip**.
+3. Kies de map onder **Saved Templates** (standaard **Default Folder**) en
+   de naam, en klik **In … zetten** of **Download als zip**.
+
+"Saved Templates" (Libraries > Saved Templates in Maileon) is het onderdeel
+zelf, geen map: een template staat altijd in een map daarbinnen, zoals
+Default Folder, 2026-2027 of Templates - Mail Builder. De keuzelijst toont de
+mappen waar templates van de nieuwe editor in staan (`GET /media/templates`),
+plus Default Folder; die heet in de API altijd `default folder`. Een map die
+er niet is, weigert Maileon ("invalid template folder path"), dus de server
+controleert de map vóór het opslaan (`lib/maileon/template-map.ts`).
 
 Hoe het template ontstaat (`lib/maileon/template-ontwikkelaar.ts`):
 
@@ -549,7 +557,8 @@ Hoe het template ontstaat (`lib/maileon/template-ontwikkelaar.ts`):
 - **In Maileon**: een hulpconcept in de nieuwe editor (`POST /mailings` met
   `editorVersion=2`), de zip erop (`PUT /mailings/{id}/cms2/contents`), het
   voorbeeld ophalen voor de voorbeeldlink, en het concept opslaan als template
-  (`POST /mailings/{id}/cms2/contents?templatePath=map/naam&removeTemplateLanguageMarkup=false`;
+  (`POST /mailings/{id}/cms2/contents?templatePath=map/naam&removeTemplateLanguageMarkup=false`,
+  bijvoorbeeld `default folder/TEMPLATE - PSV Business - Business-update`;
   bestaat de naam al, dan zet Maileon er zelf een nummer achter). Daarna haalt
   PSV Tools het hulpconcept weer weg (`DELETE /mailings/{id}`), alleen als het
   nog een concept is. Lukt dat niet, dan staat het nummer in de uitkomst.
@@ -736,7 +745,7 @@ bij de eerste keer op het volgende:
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
 | Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
 | Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
-| Template maken uit eerdere mails | `lib/maileon/template-ontwikkelaar.ts` (met tests), `app/api/marnix/maileon-template-ontwikkelaar/route.ts`, `components/marnix/template-ontwikkelaar.tsx` |
+| Template maken uit eerdere mails | `lib/maileon/template-ontwikkelaar.ts` (met tests), `lib/maileon/template-map.ts`, `app/api/marnix/maileon-template-ontwikkelaar/route.ts`, `components/marnix/template-ontwikkelaar.tsx` |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |
 | Feedback: lezen, wijzigingen op de brief, Claude | `lib/asana/feedback.ts`, `lib/asana/feedback-tekst.ts`, `lib/asana/feedback-claude.ts` (met tests in `lib/asana/feedback.test.ts`) |
 | Controle door Claude | `lib/asana/controle-claude.ts` (met tests in `lib/asana/controle.test.ts`) |
