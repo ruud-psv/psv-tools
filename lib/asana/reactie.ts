@@ -15,6 +15,11 @@ export function conceptReactie(opties: {
   punten: Punt[];
   /** Het template in Maileon waarop het concept staat, als het er een is. */
   template?: string;
+  /**
+   * Wat Claude zag toen hij de mail naast de brief legde (`controle-claude.ts`):
+   * de punten (leeg: niets gezien), of "mislukt". Zonder: niet nagelopen.
+   */
+  controle?: string[] | "mislukt";
 }): string {
   const lijst = (punten: Punt[]) => `<ul>${punten.map((p) => `<li>${escapeAsana(p.tekst)}</li>`).join("")}</ul>`;
   const nodig = opties.punten.filter((p) => p.soort === "nodig");
@@ -33,8 +38,16 @@ export function conceptReactie(opties: {
   if (verbeterd.length) {
     delen.push(`${nodig.length || letOp.length ? "" : "\n"}<strong>Verbeterd in de mail</strong> (de brief in Asana is niet aangepast)${lijst(verbeterd)}`);
   }
+  if (opties.controle !== undefined) delen.push(`\n${controleHtml(opties.controle)}`);
   delen.push("Daarna in Maileon: doelgroep (met de preference-regel), testmail en inplannen. PSV Tools verstuurt niets.");
   return `<body>${delen.join("\n")}</body>`;
+}
+
+function controleHtml(controle: string[] | "mislukt"): string {
+  const kop = "<strong>Nagelopen door Claude</strong>";
+  if (controle === "mislukt") return `${kop}: dat lukte deze keer niet. Kijk de mail zelf na tegen de brief.`;
+  if (!controle.length) return `${kop}: Claude legde de mail naast de brief en zag niets wat afwijkt.`;
+  return `${kop} (Claude legde de mail naast de brief; kijk deze punten na)<ul>${controle.map((p) => `<li>${escapeAsana(p)}</li>`).join("")}</ul>`;
 }
 
 function puntenHtml(punten: Punt[]): string {

@@ -4,7 +4,7 @@ import type { KalenderTaak } from "@/lib/asana/kalender";
 import { plusDagen, weekdag } from "@/lib/asana/kalender";
 import { effortVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
-import type { Vaardigheid } from "@/lib/assistent/vaardigheden";
+import { instructiesVan, type Vaardigheid } from "@/lib/assistent/vaardigheden";
 import { STANDAARD_WERKWIJZE, type Doelgroep } from "./instellingen";
 import type { Wedstrijd } from "./wedstrijden";
 
@@ -67,9 +67,7 @@ Gebruik alleen de ID's van de taken die je krijgt.`;
  * erboven. Geen enkele: de standaard uit de code.
  */
 export function werkwijzeUit(vaardigheden: Pick<Vaardigheid, "naam" | "instructies">[]): string {
-  if (vaardigheden.length === 0) return STANDAARD_WERKWIJZE;
-  if (vaardigheden.length === 1) return vaardigheden[0].instructies;
-  return vaardigheden.map((v) => `## ${v.naam}\n${v.instructies}`).join("\n\n");
+  return instructiesVan(vaardigheden) ?? STANDAARD_WERKWIJZE;
 }
 
 function systeemPrompt(v: { werkwijze: string; doelgroepen: Doelgroep[] }): string {

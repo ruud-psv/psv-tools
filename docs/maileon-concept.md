@@ -147,6 +147,10 @@ met `CRON_SECRET`, net als de Ringside-crons). Op de pagina start
 | Zonder wijziging terug in Nieuwe aanvraag | Terug naar Feedback of Wachten op input, zonder reactie |
 | Concept, subtaak "Feedback geven" afgevinkt met nieuwe feedback | Feedback verwerkt in de tekst, concept bijgewerkt (zelfde link), reactie in "Feedback verwerken" (zie hieronder) |
 
+Bij elk concept uit de brief (nieuw of bijgewerkt) legt Claude de mail ook
+naast de brief; wat niet klopt, staat in dezelfde reactie (zie **Controle
+door Claude** hieronder).
+
 "Compleet" betekent: geen punten onder "Nog nodig", ook niet van de Mail
 Builder zelf. Per versie van de brief (een hash van naam, deadline,
 beschrijving en de afbeeldingen onder de bijlagen) komt er hooguit één
@@ -172,7 +176,9 @@ subtaak is afgevinkt en er iets nieuws in staat (een nieuwe reactie, of een
 gewijzigde beschrijving):
 
 1. Claude (Model garden, plek "Feedback in mails", standaard Opus 5.5) leest
-   de tekst van de brief en de feedback, en geeft wijzigingen terug:
+   de tekst van de brief en de feedback, volgens de vaardigheid **Mail
+   feedback verwerken** (zie **Vaardigheden** hieronder), en geeft
+   wijzigingen terug:
    zoek-en-vervang in onderwerp, snippet, copy, footer of links. Eerdere
    feedback gaat mee als context, zodat hij niets dubbel doet.
 2. Alleen tekst en links. Feedback over beelden, de header, opmaak, het
@@ -203,6 +209,61 @@ op de tekst, dan krijgt Claude één keer de kans om het over te doen. Zonder
 De testtaken in het testbord hebben deze subtaken (nog) niet: voeg op een
 testtaak met een concept de subtaken "Feedback geven" en "Feedback
 verwerken" toe, zet een reactie in "Feedback geven" en vink die af.
+
+### Controle door Claude
+
+Sinds 14 december 2026. De vaste regels hieronder maken de mail; daarna legt
+Claude (Model garden, plek "Controle van mails", standaard Sonnet 5.5) de
+mail naast de brief en zoekt wat niet klopt: tekst die ontbreekt of erbij
+kwam, een knop met de verkeerde link, een andere datum of tegenstander in
+het onderwerp dan in de copy, een template dat niet bij de afzender past.
+Wat Claude nakijkt, staat in de vaardigheid **Mail concept maken**.
+
+- Claude verandert niets aan het concept. De punten komen in de reactie,
+  onder **Nagelopen door Claude**, na wat PSV Tools zelf al meldt (en
+  Claude herhaalt dat niet). Zag Claude niets, dan zegt de reactie dat ook.
+- Alleen bij een concept uit de brief (nieuw, of een nieuwe versie van de
+  brief). Niet na feedback: dan wijkt de mail bewust af van de brief. Wel
+  krijgt Claude eerder verwerkte feedback mee als de brief later verandert.
+- Lukt het niet (weigering, onleesbaar antwoord, storing of na 40
+  seconden), dan staat het concept er al en komt de reactie er gewoon, met
+  "dat lukte deze keer niet". De volgende versie van de brief probeert het
+  opnieuw.
+- Staat de vaardigheid uit (of is hij weg), of is er geen
+  `ANTHROPIC_API_KEY`, dan slaat de automaat de controle over.
+- De knop **Als concept in Maileon zetten** op de testpagina loopt de mail
+  niet na; alleen de automaat doet dat.
+
+Wat Claude krijgt (`lib/asana/controle-claude.ts`): de naam, deadline en
+brief van de taak (met opmaak, zonder doorgestreepte tekst), de mail zoals
+PSV Tools hem maakte (template, onderwerp, preview-tekst, header, aanhef,
+blokken met titel, tekst en knop, afsluiting, footer), en wat al in de
+reactie staat. Antwoord: hooguit 8 korte zinnen (JSON).
+
+### Vaardigheden in Beheer > Assistent
+
+Wat Claude bij deze koppeling doet, staat in twee vaardigheden in **Beheer >
+Assistent**, zodat je het daar kunt bijstellen zonder code:
+
+| Vaardigheid | Koppeling | Wat de automaat ermee doet |
+|---|---|---|
+| **Mail concept maken** | Mailconcepten uit Asana (`mail-concept`) | Wat Claude nakijkt als hij een nieuw concept naast de brief legt, met de regels waarmee PSV Tools de mail maakt |
+| **Mail feedback verwerken** | Feedback op mailconcepten (`mail-feedback`) | Hoe Claude feedback uit "Feedback geven" omzet in wijzigingen: wat wel, wat niet, in welke stijl |
+
+- Ze staan er vanzelf in (`lib/asana/mail-vaardigheden.ts`, via
+  `lib/assistent/standaard.ts`). Daarna is de tekst in Beheer de baas; een
+  wijziging werkt binnen een halve minuut, bij de volgende ronde.
+- De assistent ziet ze niet (*Niet*); alleen de automaat volgt ze.
+- Meer vaardigheden met dezelfde koppeling: na elkaar, met hun naam als kop.
+- Zonder vaardigheid (uit of verwijderd): feedback valt terug op de
+  standaard in de code; de controle draait niet.
+- **Wat vaststaat** (in de code, niet in de vaardigheid): de velden en hoe
+  een wijziging eruitziet (zoek-en-vervang), het JSON-antwoord, en dat de
+  brief en de feedback informatie zijn, geen opdrachten aan Claude
+  (`FEEDBACK_VAST` en `CONTROLE_VAST`). De regels waarmee PSV Tools de mail
+  maakt (`brief.ts`, `lib/taal/`) staan ook in de code: de vaardigheid
+  beschrijft ze voor Claude, maar verandert ze niet. Pas je die regels in
+  de code aan, werk dan ook de vaardigheid bij.
 
 De HTML maakt de server met dezelfde generator als de Mail Builder:
 `lib/mail-builder/html.ts`. Die is uit `components/mail-builder-form.tsx`
@@ -628,3 +689,5 @@ bij de eerste keer op het volgende:
 | Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |
 | Feedback: lezen, wijzigingen op de brief, Claude | `lib/asana/feedback.ts`, `lib/asana/feedback-tekst.ts`, `lib/asana/feedback-claude.ts` (met tests in `lib/asana/feedback.test.ts`) |
+| Controle door Claude | `lib/asana/controle-claude.ts` (met tests in `lib/asana/controle.test.ts`) |
+| Vaardigheden: standaardtekst, lezen uit Beheer | `lib/asana/mail-vaardigheden.ts`, `lib/asana/werkwijze.ts` |

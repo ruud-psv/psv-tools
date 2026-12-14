@@ -22,6 +22,11 @@ import { bijlagenEnSubtaken, briefHash, briefOpties, briefVoorTaak } from "./taa
  *   alleen als de brief veranderd is. Dan opnieuw: een concept (of een
  *   bijgewerkt concept, met dezelfde voorbeeldlink), of de punten.
  *
+ * - Elk nieuw of bijgewerkt concept uit de brief legt Claude naast die brief
+ *   (`controle-claude.ts`, als de vaardigheid "Mail concept maken" aan staat);
+ *   wat niet klopt, staat in dezelfde reactie. Na feedback niet: dan wijkt
+ *   de mail bewust af van de brief.
+ *
  * - Feedback: is de subtaak "Feedback geven" afgevinkt en staat er nieuwe
  *   feedback in (een reactie, of een nieuwe beschrijving), dan zet Claude die
  *   om in wijzigingen in de tekst (`feedback.ts`). De mail wordt opnieuw
@@ -55,12 +60,28 @@ export interface AutomaatDeps {
   opslag?: BeeldOpslag | null;
   /** Feedback omzetten in wijzigingen in de tekst (Claude). Zonder: de automaat kijkt niet naar feedback. */
   feedback?: FeedbackVerwerker;
+  /** Een nieuw concept naast de brief leggen (Claude). Zonder: geen controle. */
+  controle?: ConceptControle;
   /** Zoveel taken verwerkt één ronde hooguit. */
   max?: number;
   /** Zoveel feedback verwerkt één ronde hooguit (elk een vraag aan Claude); telt mee in `max`. */
   maxFeedback?: number;
   nu?: () => string;
 }
+
+/**
+ * Claude legt een nieuw concept naast de brief (`controle-claude.ts`). Geeft
+ * de punten voor de reactie (leeg: niets gezien), of `null` als er niet is
+ * nagelopen (geen vaardigheid "Mail concept maken").
+ */
+export type ConceptControle = (args: {
+  taak: AsanaTaak;
+  opzet: MailOpzet;
+  onderwerp: string;
+  template?: string;
+  punten: Punt[];
+  aanpassingen: readonly Aanpassing[];
+}) => Promise<string[] | null>;
 
 export type Actie = "concept" | "wachten" | "fout" | "storing" | "teruggezet" | "feedback";
 
@@ -254,7 +275,16 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
       }
 
       for (const tekst of concept.letOp ?? []) punten.push({ soort: "let-op", tekst });
-      await asana.plaatsReactie(taak.gid, conceptReactie({ ...concept, punten: concept.template ? zonderFooterbeeld(punten) : punten }));
+      const gemeld = concept.template ? zonderFooterbeeld(punten) : punten;
+      const controle = await controleer(deps, {
+        taak,
+        opzet: versie.klaar.opzet,
+        onderwerp: versie.klaar.invoer.onderwerp,
+        ...(concept.template && { template: concept.template }),
+        punten: gemeld,
+        aanpassingen: eerder?.aanpassingen ?? [],
+      });
+      await asana.plaatsReactie(taak.gid, conceptReactie({ ...concept, punten: gemeld, ...(controle && { controle }) }));
       await verplaats(feedback);
       // Feedback die niet meer op de brief past, staat in de reactie; daarna laat de automaat hem los.
       await bewaar({
@@ -272,6 +302,21 @@ export async function draaiRonde(deps: AutomaatDeps): Promise<RondeVerslag> {
   }
 
   return verslag;
+}
+
+/**
+ * De controle door Claude. Het concept staat dan al in Maileon, dus een fout
+ * of storing houdt de reactie niet tegen: die zegt dan dat het nalopen niet
+ * lukte.
+ */
+async function controleer(deps: AutomaatDeps, args: Parameters<ConceptControle>[0]): Promise<string[] | "mislukt" | null> {
+  if (!deps.controle) return null;
+  try {
+    return await deps.controle(args);
+  } catch (err) {
+    console.error(`[asana/automaat] controle van taak ${args.taak.gid}: ${err instanceof Error ? err.message : err}`);
+    return "mislukt";
+  }
 }
 
 /**

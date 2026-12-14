@@ -5,7 +5,9 @@ import { verifySession } from "@/lib/auth";
 import { publiekeBasis as publiekeUrl } from "@/lib/public-url";
 import { draaiRonde } from "@/lib/asana/automaat";
 import { blobTaakStatus } from "@/lib/asana/automaat-opslag";
+import { controleerConcept } from "@/lib/asana/controle-claude";
 import { vraagFeedbackAanpassingen } from "@/lib/asana/feedback-claude";
+import { controleInstructies, feedbackWerkwijze } from "@/lib/asana/werkwijze";
 import { AsanaConfigError, asanaApi, asanaConfig, type AsanaApi } from "@/lib/asana/client";
 import { mailUitOpzet } from "@/lib/asana/mail";
 import { maileonBytes, maileonConceptApi, maileonVraag, type MaileonConceptApi } from "@/lib/maileon/concept";
@@ -23,7 +25,7 @@ import { maileonTemplatesApi, type MaileonTemplatesApi } from "@/lib/maileon/tem
  */
 
 export const dynamic = "force-dynamic";
-// Feedback verwerken vraagt Claude om wijzigingen; dat kost per taak tot een minuut.
+// Feedback verwerken vraagt Claude om wijzigingen; dat kost per taak tot een minuut. De controle van een concept tot 40 seconden.
 export const maxDuration = 300;
 
 /** De cron met het gedeelde geheim, of een ingelogde admin. */
@@ -67,8 +69,15 @@ export async function GET(req: NextRequest) {
       asana,
       status: blobTaakStatus,
       opslag: bunny ? bunnyOpslag(bunny) : null,
-      // Zonder sleutel voor Claude blijft feedback liggen; de rest werkt gewoon.
-      ...(process.env.ANTHROPIC_API_KEY && { feedback: vraagFeedbackAanpassingen }),
+      // Zonder sleutel voor Claude blijft feedback liggen en is er geen controle; de rest werkt gewoon.
+      // Beide volgen hun vaardigheid in Beheer > Assistent (`lib/asana/werkwijze.ts`).
+      ...(process.env.ANTHROPIC_API_KEY && {
+        feedback: async (args) => vraagFeedbackAanpassingen({ ...args, werkwijze: await feedbackWerkwijze() }),
+        controle: async (args) => {
+          const instructies = await controleInstructies();
+          return instructies ? controleerConcept({ ...args, instructies }) : null;
+        },
+      }),
       maakMail: (opzet) => {
         const mail = mailUitOpzet(opzet);
         return { html: mail.html, problemen: mail.problemen };

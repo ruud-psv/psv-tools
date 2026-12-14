@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { ConceptFout, type SchoneInvoer } from "@/lib/maileon/concept";
 import { MaileonFout } from "@/lib/maileon/rapport";
 
-import { draaiRonde, type AutomaatDeps } from "./automaat";
+import { draaiRonde, type AutomaatDeps, type ConceptControle } from "./automaat";
 import type { TaakStatus } from "./automaat-opslag";
 import { KNVB_VITESSE, REAL_MADRID } from "./brief.fixtures";
 import { TESTPROJECT, type AsanaApi, type AsanaBijlage, type AsanaReactie, type AsanaSubtaak, type AsanaTaak } from "./client";
@@ -298,6 +298,64 @@ test("automaat: op een template uit Maileon: de naam en wat het template niet ko
   const html = t.reacties.at(-1)!.html;
   assert.match(html, /Template in Maileon: <code>TEMPLATE - Kaartverkoop<\/code>/);
   assert.match(html, /Let op[\s\S]*Het template heeft geen knop\./);
+});
+
+/* ---------- Controle door Claude ---------- */
+
+test("automaat: Claude legt het concept naast de brief; zonder vaardigheid geen kopje, een fout houdt de reactie niet tegen", async () => {
+  const t = opzet([{ taak: taak("1", { ...REAL_MADRID, notes: ZONDER_TUSSENVOEGSEL }), sectie: "s-nieuw" }]);
+  const controles: Parameters<ConceptControle>[0][] = [];
+  t.deps.controle = async (args) => {
+    controles.push(args);
+    return ["De knop gaat naar een andere wedstrijd."];
+  };
+  await draaiRonde(t.deps);
+  assert.equal(controles.length, 1);
+  assert.equal(controles[0].taak.gid, "1");
+  assert.equal(controles[0].onderwerp, "🎟️ Belangrijke ticketinformatie Real Madrid - PSV");
+  assert.equal(controles[0].opzet.dmid, "DMID26-22619");
+  assert.deepEqual(controles[0].aanpassingen, []);
+  assert.match(t.reacties[0].html, /Concept in Maileon gezet[\s\S]*Nagelopen door Claude[\s\S]*<li>De knop gaat naar een andere wedstrijd\.<\/li>/);
+
+  // Geen vaardigheid "Mail concept maken": niet nagelopen, dus geen kopje.
+  t.deps.controle = async () => null;
+  t.wijzigBrief("1", ZONDER_TUSSENVOEGSEL.replace("vanuit PSV-medewerkers", "vanuit PSV medewerkers"));
+  await draaiRonde(t.deps);
+  assert.equal(t.reacties.length, 2);
+  assert.doesNotMatch(t.reacties[1].html, /Nagelopen door Claude/);
+
+  // Een fout of storing bij Claude: het concept staat er al, dus de reactie komt er gewoon.
+  t.deps.controle = async () => {
+    throw new Error("time-out");
+  };
+  t.wijzigBrief("1", ZONDER_TUSSENVOEGSEL.replace("Lees deze informatie goed door", "Lees deze informatie rustig door"));
+  const verslag = await draaiRonde(t.deps);
+  assert.deepEqual(verslag.verwerkt.map((v) => v.actie), ["concept"]);
+  assert.match(t.reacties[2].html, /Concept in Maileon bijgewerkt[\s\S]*Nagelopen door Claude<\/strong>: dat lukte deze keer niet/);
+  assert.equal(t.opgeslagen.get("1")?.status, "concept");
+});
+
+test("automaat: geen controle bij een brief die nog niet klaar is, en niet na feedback", async () => {
+  const t = opzet([{ taak: taak("1", REAL_MADRID), sectie: "s-nieuw" }]);
+  let aantal = 0;
+  t.deps.controle = async () => {
+    aantal++;
+    return [];
+  };
+  await draaiRonde(t.deps);
+  assert.equal(t.sectieVan("1"), "s-wachten");
+  assert.equal(aantal, 0);
+
+  const { t: metFeedback } = await metConcept(KORTER);
+  metFeedback.deps.controle = async () => {
+    aantal++;
+    return [];
+  };
+  metFeedback.reageer("fg", { gid: "r1", tekst: "Onderwerp mag korter." });
+  metFeedback.vinkAf("1", "fg");
+  assert.deepEqual((await draaiRonde(metFeedback.deps)).verwerkt.map((v) => v.actie), ["feedback"]);
+  assert.equal(aantal, 0);
+  assert.doesNotMatch(metFeedback.reacties.at(-1)!.html, /Nagelopen door Claude/);
 });
 
 /* ---------- Feedback ---------- */
