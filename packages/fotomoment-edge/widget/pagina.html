@@ -1,5 +1,5 @@
 <!-- ============================================================
-     PSV KERSTFOTO 2026 — eigen foto bekijken met de code van je kaartje.
+     PSV KERSTFOTO 2026 (snowglobe) — eigen foto bekijken met de code van je kaartje.
      Gebouwd op PSV Campaign Kit v1.0. Pagina-eigen prefix: psvk-kf-.
 
      De instellingen (adres van het script, event) staan bovenaan het JS-blok.
@@ -30,10 +30,14 @@
   <section class="psvk-hero psvk-red psvk-kerst-hero">
     <div class="psvk-hero-inner">
       <h1 class="psvk-hero-title">
-        <span style="display:block">Jouw</span>
-        <span class="psvk-mark">kerstfoto</span>
+        <span style="display:block">Jouw <span style="white-space:nowrap">PSV-foto</span></span>
+        <span class="psvk-mark">in de snowglobe</span>
       </h1>
-      <p class="psvk-hero-lead">Op 20 december ging je met Jerdy en de Kerstman op de foto. Vul de code van je kaartje in en bekijk je foto.</p>
+      <p class="psvk-hero-lead">Op 20 december ging jij op de foto in de PSV Snowglobe, mede mogelijk gemaakt door 50+ mobiel. Vul de unieke code van je persoonlijke kaartje in en bekijk je foto.</p>
+      <!-- Partnerlogo op een wit vlak: blijft zichtbaar, welke kleur het logo ook heeft. -->
+      <div class="psvk-kf-partner">
+        <img src="https://club.psv.nl/files/4075/uploads/ba34ba87-0ad9-4325-8610-a4991013cb13.png" alt="50+ mobiel">
+      </div>
     </div>
   </section>
 
@@ -75,7 +79,7 @@
       <!-- Stap 2: de foto('s) -->
       <div id="psvk-kf-resultaat" hidden>
         <header class="psvk-head">
-          <h2 class="psvk-title" id="psvk-kf-titel" tabindex="-1">Jouw kerstfoto</h2>
+          <h2 class="psvk-title" id="psvk-kf-titel" tabindex="-1">Jouw foto</h2>
           <p class="psvk-meta" id="psvk-kf-meta"></p>
         </header>
 
@@ -84,7 +88,7 @@
         <!-- Promotie: een aparte opt-in, nooit vooraf aangevinkt. TODO legal: definitieve tekst -->
         <div class="psvk-kf-kaart psvk-kf-promo">
           <h3 class="psvk-subtitle">Mag PSV je foto delen?</h3>
-          <p class="psvk-kf-tekst">Misschien willen we een paar kerstfoto&apos;s laten zien, bijvoorbeeld op social media van PSV. Dat doen we alleen als je dat hieronder aanvinkt. Je kunt het altijd weer uitzetten.</p>
+          <p class="psvk-kf-tekst">Misschien willen we een paar foto&apos;s uit de snowglobe laten zien, bijvoorbeeld op social media van PSV. Dat doen we alleen als je dat hieronder aanvinkt. Je kunt het altijd weer uitzetten.</p>
           <label class="psvk-kf-check">
             <input type="checkbox" id="psvk-kf-promotie">
             <span>PSV mag deze foto gebruiken op social media, de website en in andere uitingen van PSV. Ik bevestig dat iedereen op de foto, en bij kinderen jonger dan 16 hun ouder, hiermee instemt.</span>
@@ -113,21 +117,20 @@
   <section class="psvk-section psvk-dark" id="psvk-kf-vragen">
     <div class="psvk-wrap psvk-wrap-narrow">
       <header class="psvk-head">
-        <h2 class="psvk-title">Vragen</h2>
+        <h2 class="psvk-title">Veelgestelde vragen</h2>
       </header>
       <div class="psvk-accordion psvk-kf-accordion">
         <div class="psvk-accordion-item">
           <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Wie kan mijn foto zien?<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
-          <div class="psvk-accordion-body" hidden>Alleen wie de code van jouw kaartje heeft. Er is geen openbaar album, en de codes zijn willekeurig: je kunt de foto van iemand anders niet raden. Deel je code dus alleen met wie je foto mag zien.</div>
+          <div class="psvk-accordion-body" hidden>Alleen wie de code van jouw kaartje heeft. Er is geen openbaar album en de codes zijn willekeurig, dus je kunt de foto van iemand anders niet raden. Deel je code alleen met wie je foto mag zien.</div>
         </div>
         <div class="psvk-accordion-item">
           <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Hoe lang staat mijn foto online?<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
-          <!-- TODO: bewaartermijn van gebruikte foto's aanvullen; 31 januari = einddatum in PSV Tools -->
-          <div class="psvk-accordion-body" hidden>Download je foto, dan heb je hem altijd. Foto&apos;s waarvan de code nooit is gebruikt, verwijderen we na 31 januari 2027.</div>
+          <div class="psvk-accordion-body" hidden>Je kunt je foto downloaden tot en met 31 december 2026. Download hem dus op tijd, dan heb je hem voor altijd. Na 31 december 2026 verwijderen we alle foto&apos;s.</div>
         </div>
         <div class="psvk-accordion-item">
           <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Ik ben mijn kaartje kwijt<span class="psvk-accordion-icon" aria-hidden="true"></span></button>
-          <div class="psvk-accordion-body" hidden>Zonder code kunnen we je foto helaas niet vinden. Zo blijft je foto privé: we kunnen niet zien welke foto bij wie hoort.</div>
+          <div class="psvk-accordion-body" hidden>Zonder code kunnen we je foto helaas niet vinden. Zo blijft je foto privé: wij kunnen niet zien welke foto bij wie hoort.</div>
         </div>
         <div class="psvk-accordion-item">
           <button type="button" class="psvk-accordion-head" data-psvk-accordion aria-expanded="false">Kan ik mijn toestemming later intrekken?<span class="psvk-accordion-icon" aria-hidden="true"></span></button>

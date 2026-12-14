@@ -557,7 +557,7 @@ var PSVK_KF = {
           var url = URL.createObjectURL(blob);
           urls.push(url);
           var img = document.createElement('img');
-          img.alt = totaal > 1 ? 'Jouw kerstfoto ' + nummer : 'Jouw kerstfoto';
+          img.alt = totaal > 1 ? 'Jouw foto in de PSV Snowglobe, ' + nummer : 'Jouw foto in de PSV Snowglobe';
           img.src = url;
           img.decoding = 'async';
           beeld.replaceChild(img, laden);
@@ -592,7 +592,7 @@ var PSVK_KF = {
       form.hidden = true;
       resultaat.hidden = false;
       wegVak.hidden = true;
-      titel.textContent = data.fotos.length > 1 ? 'Jouw kerstfoto\u2019s' : 'Jouw kerstfoto';
+      titel.textContent = data.fotos.length > 1 ? 'Jouw foto\u2019s' : 'Jouw foto';
       meta.textContent = 'Code ' + data.code;
       promotie.checked = data.promotie === true;
       promotieStatus.textContent = '';

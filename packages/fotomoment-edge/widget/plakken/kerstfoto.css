@@ -796,6 +796,15 @@
   --psvk-bg-red: url('https://psveindhoven.b-cdn.net/kerst26/psv-kerst-header.jpg');
   background-position: center 30%;
 }
+/* Langere titel dan op de kerstpagina: iets kleiner, zodat "in de snowglobe" op een telefoon past */
+#psvk-app .psvk-kerst-hero { --psvk-size-hero: clamp(46px, 9.5vw, 112px); }
+#psvk-app .psvk-kf-partner {
+  display: inline-block;
+  margin-top: -6px;
+  padding: 12px 18px;
+  background: var(--psvk-white);
+}
+#psvk-app .psvk-kf-partner img { height: 44px; width: auto; }
 /* Iets meer lucht onderin, want er staat geen cijferbalk */
 #psvk-app .psvk-kerst-hero .psvk-hero-inner { padding-bottom: 110px; }
 #psvk-app .psvk-kerst-hero::before {
