@@ -74,10 +74,10 @@ function dienstStatus(d: Dienst, t: Toestand): { tekst: string; kleur: Kleur; ui
   return { tekst: d.controle ? "Nog niet gecontroleerd" : "Ingesteld", kleur: "outline" };
 }
 
-function StatusBadge({ d, t }: { d: Dienst; t: Toestand }) {
+function StatusBadge({ d, t, className }: { d: Dienst; t: Toestand; className?: string }) {
   const s = dienstStatus(d, t);
   return (
-    <Badge variant={s.kleur} title={s.uitleg}>
+    <Badge variant={s.kleur} title={s.uitleg} className={className}>
       {s.tekst}
     </Badge>
   );
@@ -111,10 +111,10 @@ function ToolLinks({ hrefs }: { hrefs: string[] }) {
 
 function Blok({ titel, regel, d, t, nadruk }: { titel: string; regel: string; d?: Dienst; t: Toestand; nadruk?: boolean }) {
   return (
-    <div className={`space-y-1 border p-4 ${nadruk ? "border-psv-black bg-psv-black text-psv-white" : "border-border bg-background"}`}>
+    <div className={`flex-1 space-y-1 border p-4 ${nadruk ? "border-psv-black bg-psv-black text-psv-white" : "border-border bg-background"}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-heading text-base uppercase tracking-wide">{titel}</span>
-        {d && <StatusBadge d={d} t={t} />}
+        {d && <StatusBadge d={d} t={t} className={nadruk ? "border-psv-white bg-psv-white text-psv-black" : undefined} />}
       </div>
       <p className={`text-sm ${nadruk ? "text-psv-white/80" : "text-muted-foreground"}`}>{regel}</p>
     </div>
@@ -126,7 +126,7 @@ function SamenBlok({ titel, regel, ids, t }: { titel: string; regel: string; ids
   const storing = diensten.filter((d) => dienstStatus(d, t).kleur === "destructive").length;
   const ontbreekt = diensten.filter((d) => !t.ingesteld[d.id]).length;
   return (
-    <div className="space-y-1 border border-border bg-background p-4">
+    <div className="flex-1 space-y-1 border border-border bg-background p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-heading text-base uppercase tracking-wide">{titel}</span>
         {storing > 0 ? (
@@ -142,9 +142,19 @@ function SamenBlok({ titel, regel, ids, t }: { titel: string; regel: string; ids
   );
 }
 
+/** Een kolom van het landschap: de kaarten rekken mee, zodat alle kolommen even hoog zijn. */
+function Kolom({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Label>{label}</Label>
+      <div className="flex flex-1 flex-col gap-3">{children}</div>
+    </div>
+  );
+}
+
 function Pijl() {
   return (
-    <div className="hidden items-center justify-center text-muted-foreground lg:flex" aria-hidden>
+    <div className="hidden items-center justify-center pt-7 text-muted-foreground lg:flex" aria-hidden>
       <ArrowRight className="h-5 w-5" />
     </div>
   );
@@ -184,15 +194,13 @@ function Overzicht({ t }: { t: Toestand }) {
       <Card className="p-5 sm:p-6">
         <Kop>Het hele landschap</Kop>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
-          <div className="space-y-3">
-            <Label>Wie stuurt aan</Label>
+          <Kolom label="Wie stuurt aan">
             <Blok titel="Collega's" regel="Login via Microsoft Entra" d={d("entra")} t={t} />
             <Blok titel="GitHub" regel="Repo psv-tools; elke push is een deploy" d={d("github")} t={t} />
             <Blok titel="GitHub Actions" regel="Ticket-snapshot en TLD-scan" t={t} />
-          </div>
+          </Kolom>
           <Pijl />
-          <div className="space-y-3">
-            <Label>Platform</Label>
+          <Kolom label="Platform">
             <Blok
               titel="Vercel"
               regel={`Next.js op tools.psv.nl (${t.omgeving}). Pagina's, API-routes, ${GEPLANDE_TAKEN.filter((x) => x.waar === "vercel").length} crons, preview per branch.`}
@@ -200,22 +208,20 @@ function Overzicht({ t }: { t: Toestand }) {
               t={t}
               nadruk
             />
-          </div>
+          </Kolom>
           <Pijl />
-          <div className="space-y-3">
-            <Label>Opslag en AI</Label>
+          <Kolom label="Opslag en AI">
             <Blok titel="Vercel Blob" regel="Alle data van de tools, privé" d={d("blob")} t={t} />
             <Blok titel="Bunny" regel="CDN, opslag en edge scripts" d={d("bunny")} t={t} />
             <Blok titel="Claude" regel={`${MODEL_PLEKKEN.length} plekken in de app`} d={d("anthropic")} t={t} />
             <Blok titel="Replicate" regel="Beeld en spraak" d={d("replicate")} t={t} />
-          </div>
+          </Kolom>
           <Pijl />
-          <div className="space-y-3">
-            <Label>Buitenwereld</Label>
+          <Kolom label="Buitenwereld">
             <SamenBlok titel="Databronnen" regel={`${bronnen.length} API's: Ringside, Maileon, Playable, Meta …`} ids={bronnen} t={t} />
             <SamenBlok titel="n8n en Teams" regel="Webhooks in en uit" ids={["n8n", "teams"]} t={t} />
             <Blok titel="Playable en fans" regel="club.psv.nl laadt code van Bunny" d={d("playable")} t={t} />
-          </div>
+          </Kolom>
         </div>
       </Card>
     </div>
