@@ -88,6 +88,8 @@ export function ModelGarden() {
   const [fout, setFout] = useState<string | null>(null);
   const [bezig, setBezig] = useState<string | null>(null);
   const [rijFout, setRijFout] = useState<{ plek: string; tekst: string } | null>(null);
+  /** De plek uit de link (`#plek-<id>`), bijvoorbeeld vanuit Gebruik > Modelgebruik. */
+  const [uitgelicht, setUitgelicht] = useState<string | null>(null);
 
   async function laad() {
     setLoading(true);
@@ -104,6 +106,18 @@ export function ModelGarden() {
   useEffect(() => {
     laad();
   }, []);
+
+  // Pas na het laden bestaan de plekken; dan naar de plek uit de link scrollen.
+  const geladen = data !== null;
+  useEffect(() => {
+    if (!geladen) return;
+    const id = window.location.hash.slice(1);
+    if (!id.startsWith("plek-")) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setUitgelicht(id.slice("plek-".length));
+  }, [geladen]);
 
   async function kies(p: ModelPlek, model: string | null) {
     setBezig(p.id);
@@ -183,7 +197,13 @@ export function ModelGarden() {
               const nietMeer = data.modellen.length > 0 && !beschikbaar.has(actief.model);
               const waarschuwingen = opmerkingen(p, actief.model, actief.kenmerken);
               return (
-                <div key={p.id} className="grid grid-cols-1 gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_minmax(0,340px)]">
+                <div
+                  key={p.id}
+                  id={`plek-${p.id}`}
+                  className={`grid grid-cols-1 gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[1fr_minmax(0,340px)] ${
+                    uitgelicht === p.id ? "-mx-3 rounded-md bg-muted px-3 first:pt-4 last:pb-4" : ""
+                  }`}
+                >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-heading text-base uppercase tracking-wide">{p.naam}</span>

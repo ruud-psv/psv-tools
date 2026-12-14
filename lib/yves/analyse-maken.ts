@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { effortVoor, fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { meetModelgebruik, type ModelMeter } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
@@ -92,12 +93,24 @@ const OMZETTEN = `Zet de analyse van de gebruiker om naar JSON volgens het schem
 - dagen_online: het aantal dagen dat de advertentieset online staat, als geheel getal.
 - adviezen: één item per advies, met het onderwerp dat er het best bij past.`;
 
-export async function maakAnalyse(opties: {
+export interface AnalyseOpties {
   focus: string;
   door: string;
   signal?: AbortSignal;
   melden?: (v: AnalyseVoortgang) => void;
-}): Promise<Analyse> {
+}
+
+export async function maakAnalyse(opties: AnalyseOpties): Promise<Analyse> {
+  // Analyseren en omzetten samen als één prompt in Beheer > Gebruik > Modelgebruik.
+  const meter = meetModelgebruik("ads-mcp-analyse");
+  try {
+    return await analyseMetMeter(opties, meter);
+  } finally {
+    meter.klaar();
+  }
+}
+
+async function analyseMetMeter(opties: AnalyseOpties, meter: ModelMeter): Promise<Analyse> {
   const { focus, signal } = opties;
   const melden = opties.melden ?? (() => {});
   const token = metaMcpToken();
@@ -163,6 +176,7 @@ export async function maakAnalyse(opties: {
       melden({ t: "resultaat", id: blok.tool_use_id, fout: blok.is_error, ...(melding ? { melding } : {}) });
     });
     const message = await stream.finalMessage();
+    meter.tel(message);
     if ((message.stop_reason as string) === "refusal") throw new Error("Claude weigerde de analyse.");
     // De analyse is de tekst na de laatste aanroep; tekst ervoor is aanloop.
     const laatsteTool = message.content.map((b) => b.type).lastIndexOf("mcp_tool_result");
@@ -194,6 +208,7 @@ export async function maakAnalyse(opties: {
       { signal }
     )
     .finalMessage();
+  meter.tel(json);
   if (json.stop_reason === "max_tokens") throw new Error("de analyse werd te lang");
   const ruw = JSON.parse(json.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
 

@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { alleenAdmins } from "@/lib/marnix/toegang";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { meetModelgebruik } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { maakVoorstel } from "@/lib/yves/analyse";
@@ -173,6 +174,8 @@ export async function POST(req: NextRequest) {
       // Aanmaken en aanpassen gaat in het logboek, met wat Meta teruggaf.
       const wijzigingen = new Map<string, { tool: string; input: unknown }>();
       const logboek: LogRegel[] = [];
+      // Alle rondes van deze vraag samen als één prompt in Beheer > Gebruik > Modelgebruik.
+      const meter = meetModelgebruik("ads-mcp-test");
 
       /** Een voorstel van het model: controleren, bewaren, als kaart naar de pagina. Wijzigt niets bij Meta. */
       const stelVoor = async (aanroep: Anthropic.Beta.BetaToolUseBlock): Promise<Anthropic.Beta.BetaToolResultBlockParam> => {
@@ -272,6 +275,7 @@ export async function POST(req: NextRequest) {
             }
           });
           const message = await stream.finalMessage();
+          meter.tel(message);
 
           if ((message.stop_reason as string) === "refusal") {
             if (!antwoord.trim()) {
@@ -311,6 +315,7 @@ export async function POST(req: NextRequest) {
           });
         }
       } finally {
+        meter.klaar();
         // Ook bij een fout of een afgebroken gesprek: wat Meta deed, komt in het logboek.
         if (logboek.length) {
           await schrijfLogboek(logboek).catch((err) =>

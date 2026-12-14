@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BarChart3, Bell, Bot, Network, Plug, Sprout, Timer, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,12 +18,18 @@ export type { BeheerTab };
 
 /**
  * De tabbladen van Beheer. Het gekozen tabblad staat in de URL (`?tab=mcp`),
- * (of `?tab=gebruik`, `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`, `?tab=architectuur`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
+ * (of `?tab=gebruik` met `&weergave=modellen` voor het modelgebruik, `?tab=assistent`, `?tab=modellen`, `?tab=crons`, `?tab=meldingen`, `?tab=architectuur`), zodat je naar een tabblad kunt linken en verversen je op dezelfde plek laat.
  */
 export function BeheerTabs({ initialTab }: { initialTab: BeheerTab }) {
   const [tab, setTab] = useState<BeheerTab>(initialTab);
   const router = useRouter();
   const pathname = usePathname();
+
+  // Een link naar een ander tabblad (zoals van Modelgebruik naar de Model garden) laadt de
+  // pagina niet opnieuw; volg dan het tabblad uit de URL.
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   function kies(value: string) {
     const next = leesBeheerTab(value);

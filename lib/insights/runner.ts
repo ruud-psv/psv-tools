@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { effortVoor, plek, tekstUit, type PlekId } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 
 export class InsightConfigError extends Error {}
 export class InsightAnalysisError extends Error {
@@ -73,6 +74,7 @@ export async function runInsightAnalysis<T>(args: {
       format: { type: "json_schema", schema: args.schema },
     },
   });
+  telModelgebruik(args.plek, message);
 
   if ((message.stop_reason as string) === "refusal") {
     throw new InsightAnalysisError("Het model weigerde deze analyse.");

@@ -4,6 +4,7 @@ import type { KalenderTaak } from "@/lib/asana/kalender";
 import { plusDagen, weekdag } from "@/lib/asana/kalender";
 import { effortVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 import { instructiesVan, type Vaardigheid } from "@/lib/assistent/vaardigheden";
 import { STANDAARD_WERKWIJZE, type Doelgroep } from "./instellingen";
 import type { Wedstrijd } from "./wedstrijden";
@@ -227,6 +228,7 @@ export async function vraagAdvies(args: AdviesInvoer & { client?: Anthropic; mod
       },
     })
     .finalMessage();
+  telModelgebruik("contactdruk-advies", message);
 
   if (message.stop_reason === "refusal") throw new AdviesFout("Claude kon geen advies geven voor deze week.");
   if (message.stop_reason === "max_tokens") throw new AdviesFout("Het advies werd te lang. Probeer het opnieuw.");

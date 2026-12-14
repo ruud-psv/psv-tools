@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api-admin";
 import { BEWAAR_RUW_DAGEN, STANDAARD_TERUG, werkBij } from "@/lib/gebruik/bijwerken";
 import { blobGebruikStore } from "@/lib/gebruik/store";
+import { modelStore, werkModelgebruikBij } from "@/lib/modellen/gebruik-opslag";
 import { heeftGeheim } from "@/lib/notify/auth";
 
 /**
- * Telt de gemeten events op tot uren en dagen voor Beheer > Gebruik, en ruimt
- * 's nachts op. Elk kwartier via Vercel Cron. Zie `docs/gebruik.md`.
+ * Telt de gemeten events en het modelgebruik op tot uren en dagen voor Beheer >
+ * Gebruik, en ruimt 's nachts op. Elk kwartier via Vercel Cron. Zie
+ * `docs/gebruik.md`.
  *
  * Toegang: `Authorization: Bearer <CRON_SECRET>` (of `x-cron-secret`), of een
  * admin met een sessie (de knop **Nu bijwerken** in Beheer).
@@ -29,16 +31,22 @@ async function run(req: NextRequest) {
   const terug = Number.isInteger(terugParam) && terugParam > 0 ? Math.min(terugParam, BEWAAR_RUW_DAGEN) : STANDAARD_TERUG;
   const opruimen = req.nextUrl.searchParams.get("opruimen") === "1" ? true : undefined;
 
-  try {
-    const verslag = await werkBij(blobGebruikStore(), { terug, opruimen });
-    if (verslag.uren.length > 0 || verslag.opgeruimd) {
-      console.info("[gebruik/cron]", JSON.stringify(verslag));
-    }
-    return NextResponse.json(verslag, { headers: { "Cache-Control": "no-store" } });
-  } catch (err) {
-    console.error("[gebruik/cron] bijwerken mislukt:", err);
+  // Los van elkaar: loopt het ene vast, dan wordt het andere toch bijgewerkt.
+  const [gebruik, model] = await Promise.allSettled([
+    werkBij(blobGebruikStore(), { terug, opruimen }),
+    werkModelgebruikBij(modelStore(), { terug, opruimen }),
+  ]);
+  if (gebruik.status === "rejected") console.error("[gebruik/cron] bijwerken mislukt:", gebruik.reason);
+  if (model.status === "rejected") console.error("[gebruik/cron] modelgebruik bijwerken mislukt:", model.reason);
+  if (gebruik.status === "rejected" || model.status === "rejected") {
     return NextResponse.json({ error: "Bijwerken is mislukt. Zie de logs." }, { status: 500 });
   }
+
+  const verslag = { ...gebruik.value, model: model.value };
+  if (verslag.uren.length > 0 || verslag.opgeruimd || model.value.uren.length > 0 || model.value.opgeruimd) {
+    console.info("[gebruik/cron]", JSON.stringify(verslag));
+  }
+  return NextResponse.json(verslag, { headers: { "Cache-Control": "no-store" } });
 }
 
 export const GET = run;

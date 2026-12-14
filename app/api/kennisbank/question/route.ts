@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 import { buildKennisbankContext } from "@/lib/kennisbank";
 import { requireEmail } from "@/lib/api-session";
 import {
@@ -89,6 +90,7 @@ export async function POST(req: NextRequest) {
           }
         }
         const final = await stream.finalMessage();
+        telModelgebruik("kennisbank", final);
         if (final.stop_reason === "refusal" && !antwoord.trim()) {
           antwoord = WEIGERING;
           controller.enqueue(encoder.encode(WEIGERING));

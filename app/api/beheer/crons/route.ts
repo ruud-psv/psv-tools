@@ -76,7 +76,7 @@ const OTHER_JOBS = [
     name: "Gebruik optellen",
     path: "/api/cron/gebruik",
     schedule: "Elk kwartier",
-    description: "Telt de gemeten paginaweergaven en acties op tot uren en dagen voor Beheer > Gebruik, en ruimt 's nachts oude ruwe gegevens op.",
+    description: "Telt de gemeten paginaweergaven en acties, en het modelgebruik (prompts en tokens), op tot uren en dagen voor Beheer > Gebruik, en ruimt 's nachts oude ruwe gegevens op.",
   },
   {
     id: "architectuur",

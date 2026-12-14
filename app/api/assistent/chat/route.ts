@@ -20,6 +20,7 @@ import { isGesprekId, nieuwGesprekId, parseBerichten, titelVan, type GesprekStap
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { meetModelgebruik } from "@/lib/modellen/meten";
 
 /**
  * De assistent van PSV Tools: één chat over de databronnen heen.
@@ -240,6 +241,8 @@ export async function POST(req: NextRequest) {
       let antwoord = "";
       const bronnen: string[] = [];
       const stappen: GesprekStap[] = [];
+      // Alle rondes van deze vraag samen als één prompt in Beheer > Gebruik > Modelgebruik.
+      const meter = meetModelgebruik("assistent");
 
       try {
         for (let ronde = 0; ; ronde++) {
@@ -271,6 +274,7 @@ export async function POST(req: NextRequest) {
             stuur({ t: "tekst", d: delta });
           });
           const message = await stream.finalMessage();
+          meter.tel(message);
 
           if ((message.stop_reason as string) === "refusal") {
             if (!antwoord.trim()) {
@@ -316,6 +320,7 @@ export async function POST(req: NextRequest) {
         controller.close();
         return;
       } finally {
+        meter.klaar();
         // Verbindingen met MCP-servers leven niet langer dan de vraag.
         await mcp.sessie.close();
       }

@@ -6,6 +6,7 @@ import { METHODE_TEKST } from "@/lib/paid-ads/methode";
 import type { PaidAdsResponse } from "@/lib/paid-ads/types";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 
 /**
  * Vragen stellen over het Paid Ads dashboard, voor wie er niet dagelijks in
@@ -125,6 +126,7 @@ export async function POST(req: NextRequest) {
           stuur({ t: "tekst", d: delta });
         });
         const message = await stream.finalMessage();
+        telModelgebruik("paid-ads", message);
         if ((message.stop_reason as string) === "refusal" && !antwoord.trim()) {
           stuur({ t: "tekst", d: WEIGERING });
         } else if (!antwoord.trim()) {

@@ -4,7 +4,9 @@
 
 - **Gebruikers**: per collega welke pagina's zichtbaar zijn.
 - **Gebruik** (`?tab=gebruik`): hoe de tools worden gebruikt, in totalen per tool en per
-  periode, en de schakelaar om meten aan of uit te zetten. Zie `docs/gebruik.md`.
+  periode, en de schakelaar om meten aan of uit te zetten. Onder **Modelgebruik**
+  (`?tab=gebruik&weergave=modellen`) per tool de prompts, tokens en modellen van Claude, met een
+  link naar de Model garden. Zie `docs/gebruik.md`.
 - **MCP Servers** (`?tab=mcp`): welke MCP-servers de assistent mag gebruiken,
   en welke tools daarvan.
 - **Meldingen** (`?tab=meldingen`): naar welke Teams-kanalen meldingen gaan, welke

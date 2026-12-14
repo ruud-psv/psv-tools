@@ -11,6 +11,10 @@ import type { DagTotaal, GebruikEvent, GebruikersRegister, RuwBatch, Totaal } fr
  * uit hoeveel ruwe bestanden het is opgeteld; komt er een bestand bij (ook een
  * late batch), dan wordt dat uur opnieuw opgeteld uit alle bestanden van dat
  * uur. Een dag is de som van zijn uren.
+ *
+ * Het optellen per uur en dag (`telOpPerUurEnDag`) en het opruimen van ruwe
+ * bestanden, uren en dagen zijn los te gebruiken: het modelgebruik
+ * (`lib/modellen/gebruik-opslag.ts`) telt zo op in zijn eigen map.
  */
 
 /** Ruwe events en uurtotalen bewaren we zo lang. */
@@ -20,12 +24,20 @@ export const BEWAAR_DAGEN = 761;
 /** Zoveel dagen terug kijkt een gewone run of er iets op te tellen is. */
 export const STANDAARD_TERUG = 2;
 
-export interface UurBestand {
+export interface UurBestand<T = Totaal> {
   dag: string;
   uur: string;
   /** Uit zoveel ruwe bestanden is dit uur opgeteld. */
   bronnen: number;
-  totaal: Totaal;
+  totaal: T;
+}
+
+/** Wat een soort meting zelf doet bij het optellen; de rest (uren, dagen, opnieuw optellen) is gedeeld. */
+export interface Optelling<T extends object> {
+  /** Telt de ruwe bestanden van één uur op (onleesbare bestanden zijn `null`). */
+  telUur(bestanden: (unknown | null)[]): T;
+  /** Telt de uren van een dag op tot één totaal. */
+  voegSamen(totalen: T[]): T;
 }
 
 export interface BijwerkStatus {
@@ -54,12 +66,6 @@ function uurSleutel(pathname: string): string | null {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-async function telUurOp(store: GebruikStore, dag: string, uur: string, paden: string[]): Promise<UurBestand> {
-  const batches = await leesVeel<RuwBatch>(store, paden);
-  const events: GebruikEvent[] = batches.flatMap((b) => (Array.isArray(b?.events) ? b.events : []));
-  return { dag, uur, bronnen: paden.length, totaal: telOp(events) };
-}
-
 /** `uur/<dag>/<uur>-<bronnen>.json` → uur en aantal bronnen. */
 function leesUurNaam(pathname: string): { dag: string; uur: string; bronnen: number } | null {
   const m = /^uur\/(\d{4}-\d{2}-\d{2})\/(\d{2})-(\d+)\.json$/.exec(pathname);
@@ -79,63 +85,23 @@ function uurBestandenPerUur(pathnames: string[]): Map<string, { pathname: string
   return uit;
 }
 
-async function bouwDag(store: GebruikStore, dag: string): Promise<DagTotaal> {
+async function bouwDag<T extends object>(store: GebruikStore, optelling: Optelling<T>, dag: string): Promise<T & { dag: string }> {
   const perUur = uurBestandenPerUur((await store.lijst(`uur/${dag}/`)).map((b) => b.pathname));
-  const bestanden = await leesVeel<UurBestand>(store, [...perUur.values()].map((u) => u.pathname));
-  const totaal = voegAllesSamen(bestanden.filter((b): b is UurBestand => b !== null).map((b) => b.totaal));
+  const bestanden = await leesVeel<UurBestand<T>>(store, [...perUur.values()].map((u) => u.pathname));
+  const totaal = optelling.voegSamen(bestanden.filter((b): b is UurBestand<T> => b !== null).map((b) => b.totaal));
   return { dag, ...totaal };
 }
 
-/** Werkt het register bij met een dag. Opnieuw draaien geeft hetzelfde. */
-export function werkRegisterBij(register: GebruikersRegister, dag: DagTotaal): GebruikersRegister {
-  const uit: GebruikersRegister = { ...register };
-  for (const g of dag.gebruikers) {
-    const oud = uit[g];
-    uit[g] = oud
-      ? { eerste: oud.eerste < dag.dag ? oud.eerste : dag.dag, laatst: oud.laatst > dag.dag ? oud.laatst : dag.dag, tools: { ...oud.tools } }
-      : { eerste: dag.dag, laatst: dag.dag, tools: {} };
-  }
-  for (const [tool, t] of Object.entries(dag.tools)) {
-    for (const g of t.gebruikers) {
-      const h = uit[g];
-      if (!h) continue;
-      if (!h.tools[tool] || dag.dag < h.tools[tool]) h.tools[tool] = dag.dag;
-    }
-  }
-  return uit;
-}
-
-async function ruimOp(store: GebruikStore, vandaag: string): Promise<NonNullable<Verslag["opgeruimd"]>> {
-  // Ruwe events en uren: de dagen net over de grens (een paar extra, voor een gemiste nacht).
-  let ruw = 0;
-  for (let n = BEWAAR_RUW_DAGEN; n < BEWAAR_RUW_DAGEN + 10; n++) {
-    const dag = dagPlus(vandaag, -n);
-    const weg = [...(await store.lijst(`ruw/${dag}/`)), ...(await store.lijst(`uur/${dag}/`))].map((b) => b.pathname);
-    await store.verwijder(weg);
-    ruw += weg.length;
-  }
-
-  const grens = dagPlus(vandaag, -BEWAAR_DAGEN);
-  const oudeDagen = (await store.lijst("dag/"))
-    .map((b) => b.pathname)
-    .filter((p) => (/^dag\/(\d{4}-\d{2}-\d{2})\.json$/.exec(p)?.[1] ?? "9999") < grens);
-  await store.verwijder(oudeDagen);
-
-  const register = (await store.lees<GebruikersRegister>("gebruikers.json")) ?? {};
-  const blijft = Object.fromEntries(Object.entries(register).filter(([, h]) => h.laatst >= grens));
-  const gebruikers = Object.keys(register).length - Object.keys(blijft).length;
-  if (gebruikers > 0) await store.schrijf("gebruikers.json", blijft);
-
-  return { ruw, dagen: oudeDagen.length, gebruikers };
-}
-
-export async function werkBij(
+/**
+ * Telt de ruwe bestanden van `dagen` op tot uren (`uur/<dag>/<uur>-<bronnen>.json`)
+ * en bouwt de dagen met een gewijzigd uur opnieuw op (`dag/<dag>.json`). Geeft de
+ * opnieuw opgetelde uren en de nieuwe dagtotalen terug.
+ */
+export async function telOpPerUurEnDag<T extends object>(
   store: GebruikStore,
-  { nu = new Date(), terug = STANDAARD_TERUG, opruimen }: { nu?: Date; terug?: number; opruimen?: boolean } = {}
-): Promise<Verslag> {
-  const { dag: vandaag, uur: ditUur } = dagEnUur(nu);
-  const dagen = Array.from({ length: terug + 1 }, (_, i) => dagPlus(vandaag, -terug + i));
-
+  optelling: Optelling<T>,
+  dagen: string[]
+): Promise<{ uren: { dag: string; uur: string }[]; dagen: (T & { dag: string })[] }> {
   // Welke uren hebben ruwe bestanden, en hoeveel?
   const perUur = new Map<string, string[]>();
   for (const dag of dagen) {
@@ -157,30 +123,107 @@ export async function werkBij(
     if (bestaand.get(sleutel)?.bronnen !== paden.length) teDoen.push({ dag, uur, paden: [...paden].sort() });
   }
   for (const { dag, uur, paden } of teDoen) {
-    await store.schrijf(`uur/${dag}/${uur}-${paden.length}.json`, await telUurOp(store, dag, uur, paden));
+    const uurBestand: UurBestand<T> = { dag, uur, bronnen: paden.length, totaal: optelling.telUur(await leesVeel<unknown>(store, paden)) };
+    await store.schrijf(`uur/${dag}/${uur}-${paden.length}.json`, uurBestand);
     const oud = uurBestanden.filter((p) => p.startsWith(`uur/${dag}/${uur}-`) && p !== `uur/${dag}/${uur}-${paden.length}.json`);
     await store.verwijder(oud);
   }
 
-  // De dagen met een gewijzigd uur opnieuw opbouwen, en het register bijwerken.
-  const gewijzigd = [...new Set(teDoen.map((t) => t.dag))].sort();
-  if (gewijzigd.length > 0) {
-    let register = (await store.lees<GebruikersRegister>("gebruikers.json")) ?? {};
-    for (const dag of gewijzigd) {
-      const totaal = await bouwDag(store, dag);
-      await store.schrijf(`dag/${dag}.json`, totaal);
-      register = werkRegisterBij(register, totaal);
+  // De dagen met een gewijzigd uur opnieuw opbouwen.
+  const gewijzigd: (T & { dag: string })[] = [];
+  for (const dag of [...new Set(teDoen.map((t) => t.dag))].sort()) {
+    const totaal = await bouwDag(store, optelling, dag);
+    await store.schrijf(`dag/${dag}.json`, totaal);
+    gewijzigd.push(totaal);
+  }
+  return { uren: teDoen.map(({ dag, uur }) => ({ dag, uur })), dagen: gewijzigd };
+}
+
+/** De optelling van de gebruiksevents. */
+const GEBRUIK: Optelling<Totaal> = {
+  telUur(bestanden) {
+    const events: GebruikEvent[] = bestanden.flatMap((b) => {
+      const batch = b as RuwBatch | null;
+      return Array.isArray(batch?.events) ? batch.events : [];
+    });
+    return telOp(events);
+  },
+  voegSamen: voegAllesSamen,
+};
+
+/** Werkt het register bij met een dag. Opnieuw draaien geeft hetzelfde. */
+export function werkRegisterBij(register: GebruikersRegister, dag: DagTotaal): GebruikersRegister {
+  const uit: GebruikersRegister = { ...register };
+  for (const g of dag.gebruikers) {
+    const oud = uit[g];
+    uit[g] = oud
+      ? { eerste: oud.eerste < dag.dag ? oud.eerste : dag.dag, laatst: oud.laatst > dag.dag ? oud.laatst : dag.dag, tools: { ...oud.tools } }
+      : { eerste: dag.dag, laatst: dag.dag, tools: {} };
+  }
+  for (const [tool, t] of Object.entries(dag.tools)) {
+    for (const g of t.gebruikers) {
+      const h = uit[g];
+      if (!h) continue;
+      if (!h.tools[tool] || dag.dag < h.tools[tool]) h.tools[tool] = dag.dag;
     }
+  }
+  return uit;
+}
+
+/** Ruimt ruwe bestanden en uren op van net over de 30 dagen, en dagen van meer dan 25 maanden. */
+export async function ruimOudeBestandenOp(store: GebruikStore, vandaag: string): Promise<{ ruw: number; dagen: number }> {
+  // Ruwe events en uren: de dagen net over de grens (een paar extra, voor een gemiste nacht).
+  let ruw = 0;
+  for (let n = BEWAAR_RUW_DAGEN; n < BEWAAR_RUW_DAGEN + 10; n++) {
+    const dag = dagPlus(vandaag, -n);
+    const weg = [...(await store.lijst(`ruw/${dag}/`)), ...(await store.lijst(`uur/${dag}/`))].map((b) => b.pathname);
+    await store.verwijder(weg);
+    ruw += weg.length;
+  }
+
+  const grens = dagPlus(vandaag, -BEWAAR_DAGEN);
+  const oudeDagen = (await store.lijst("dag/"))
+    .map((b) => b.pathname)
+    .filter((p) => (/^dag\/(\d{4}-\d{2}-\d{2})\.json$/.exec(p)?.[1] ?? "9999") < grens);
+  await store.verwijder(oudeDagen);
+  return { ruw, dagen: oudeDagen.length };
+}
+
+async function ruimOp(store: GebruikStore, vandaag: string): Promise<NonNullable<Verslag["opgeruimd"]>> {
+  const { ruw, dagen } = await ruimOudeBestandenOp(store, vandaag);
+
+  const grens = dagPlus(vandaag, -BEWAAR_DAGEN);
+  const register = (await store.lees<GebruikersRegister>("gebruikers.json")) ?? {};
+  const blijft = Object.fromEntries(Object.entries(register).filter(([, h]) => h.laatst >= grens));
+  const gebruikers = Object.keys(register).length - Object.keys(blijft).length;
+  if (gebruikers > 0) await store.schrijf("gebruikers.json", blijft);
+
+  return { ruw, dagen, gebruikers };
+}
+
+export async function werkBij(
+  store: GebruikStore,
+  { nu = new Date(), terug = STANDAARD_TERUG, opruimen }: { nu?: Date; terug?: number; opruimen?: boolean } = {}
+): Promise<Verslag> {
+  const { dag: vandaag, uur: ditUur } = dagEnUur(nu);
+  const dagen = Array.from({ length: terug + 1 }, (_, i) => dagPlus(vandaag, -terug + i));
+
+  // Uren en dagen optellen, en het register bijwerken met de dagen die veranderden.
+  const opgeteld = await telOpPerUurEnDag(store, GEBRUIK, dagen);
+  if (opgeteld.dagen.length > 0) {
+    let register = (await store.lees<GebruikersRegister>("gebruikers.json")) ?? {};
+    for (const totaal of opgeteld.dagen) register = werkRegisterBij(register, totaal);
     await store.schrijf("gebruikers.json", register);
   }
+  const gewijzigd = opgeteld.dagen.map((d) => d.dag);
 
   // Opruimen: één keer per nacht (de runs tussen 04.00 en 05.00 uur), of op verzoek.
   const opgeruimd = (opruimen ?? ditUur === "04") ? await ruimOp(store, vandaag) : null;
 
-  const status: BijwerkStatus = { bijgewerktOp: nu.toISOString(), uren: teDoen.length, dagen: gewijzigd };
+  const status: BijwerkStatus = { bijgewerktOp: nu.toISOString(), uren: opgeteld.uren.length, dagen: gewijzigd };
   await store.schrijf("status.json", status);
 
-  return { uren: teDoen.map((t) => `${t.dag} ${t.uur}:00`), dagen: gewijzigd, opgeruimd };
+  return { uren: opgeteld.uren.map((t) => `${t.dag} ${t.uur}:00`), dagen: gewijzigd, opgeruimd };
 }
 
 /** Een lege dag, voor dagen zonder data. */

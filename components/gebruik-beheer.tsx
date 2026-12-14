@@ -1,20 +1,28 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Download, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronRight, Cpu, Download, LayoutGrid, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import tokens from "@psv/branding/tokens/tokens.json";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ModelgebruikBeheer } from "@/components/modelgebruik-beheer";
 import type { BijwerkStatus } from "@/lib/gebruik/bijwerken";
 import type { Periode, Rapport, ToolRij } from "@/lib/gebruik/rapport";
 import type { GebruikInstellingen } from "@/lib/gebruik/types";
 import { SortHeader, sortRows, useTableSort, type SortAccessors } from "@/lib/table-sort";
 
 /**
- * Beheer > Gebruik: hoe PSV Tools wordt gebruikt, per tool. Alleen totalen,
- * nooit per persoon. Met de schakelaar om meten aan te zetten (standaard uit).
+ * Beheer > Gebruik, met twee onderdelen:
+ *
+ * - **Tools**: hoe PSV Tools wordt gebruikt, per tool. Alleen totalen, nooit
+ *   per persoon. Met de schakelaar om meten aan te zetten (standaard uit).
+ * - **Modelgebruik** (`?tab=gebruik&weergave=modellen`): per tool de prompts,
+ *   tokens en modellen van Claude (`components/modelgebruik-beheer.tsx`).
+ *
  * Zie `docs/gebruik.md` en `app/api/beheer/gebruik`.
  */
 
@@ -257,7 +265,43 @@ function Lijst({ titel, leeg, regels }: { titel: string; leeg: string; regels: {
   );
 }
 
+type Weergave = "tools" | "modellen";
+
 export function GebruikBeheer() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [weergave, setWeergave] = useState<Weergave>(searchParams.get("weergave") === "modellen" ? "modellen" : "tools");
+
+  function kies(value: string) {
+    const nieuw: Weergave = value === "modellen" ? "modellen" : "tools";
+    setWeergave(nieuw);
+    router.replace(`${pathname}?tab=gebruik${nieuw === "modellen" ? "&weergave=modellen" : ""}`, { scroll: false });
+  }
+
+  return (
+    <Tabs value={weergave} onValueChange={kies}>
+      <TabsList className="mb-2">
+        <TabsTrigger value="tools" className="gap-2 font-heading uppercase tracking-wide">
+          <LayoutGrid className="h-4 w-4" />
+          Tools
+        </TabsTrigger>
+        <TabsTrigger value="modellen" className="gap-2 font-heading uppercase tracking-wide">
+          <Cpu className="h-4 w-4" />
+          Modelgebruik
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="tools">
+        <ToolGebruik />
+      </TabsContent>
+      <TabsContent value="modellen">
+        <ModelgebruikBeheer />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function ToolGebruik() {
   const [periode, setPeriode] = useState<Periode>(30);
   const [data, setData] = useState<Data | null>(null);
   const [fout, setFout] = useState<string | null>(null);

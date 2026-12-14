@@ -10,9 +10,23 @@ import type { BijwerkStatus } from "./bijwerken";
  * tot hun `uploadedAt` verandert.
  */
 
-const cache = new Map<string, { uploadedAt: number; totaal: DagTotaal }>();
+export type DagCache<T> = Map<string, { uploadedAt: number; totaal: T }>;
+
+const cache: DagCache<DagTotaal> = new Map();
 
 export async function leesDagen(store: GebruikStore, vandaag: string): Promise<{ dagen: Map<string, DagTotaal>; metenSinds: string | null }> {
+  return leesDagBestanden(store, vandaag, cache);
+}
+
+/**
+ * De dagbestanden (`dag/<dag>.json`) van de laatste `VENSTER_DAGEN` dagen, met
+ * een eigen cache per soort meting (gebruik, modelgebruik).
+ */
+export async function leesDagBestanden<T>(
+  store: GebruikStore,
+  vandaag: string,
+  cache: DagCache<T>
+): Promise<{ dagen: Map<string, T>; metenSinds: string | null }> {
   const lijst = (await store.lijst("dag/"))
     .map((b) => ({ dag: /^dag\/(\d{4}-\d{2}-\d{2})\.json$/.exec(b.pathname)?.[1], pathname: b.pathname, uploadedAt: b.uploadedAt.getTime() }))
     .filter((b): b is { dag: string; pathname: string; uploadedAt: number } => Boolean(b.dag));
@@ -20,7 +34,7 @@ export async function leesDagen(store: GebruikStore, vandaag: string): Promise<{
 
   const vanaf = dagPlus(vandaag, -(VENSTER_DAGEN - 1));
   const nodig = lijst.filter((b) => b.dag >= vanaf && b.dag <= vandaag);
-  const dagen = new Map<string, DagTotaal>();
+  const dagen = new Map<string, T>();
   const teLezen = nodig.filter((b) => {
     const c = cache.get(b.dag);
     if (c && c.uploadedAt === b.uploadedAt) {
@@ -31,7 +45,7 @@ export async function leesDagen(store: GebruikStore, vandaag: string): Promise<{
   });
   for (let i = 0; i < teLezen.length; i += 15) {
     const deel = teLezen.slice(i, i + 15);
-    const gelezen = await Promise.all(deel.map((b) => store.lees<DagTotaal>(b.pathname).catch(() => null)));
+    const gelezen = await Promise.all(deel.map((b) => store.lees<T>(b.pathname).catch(() => null)));
     gelezen.forEach((totaal, j) => {
       if (!totaal) return;
       dagen.set(deel[j].dag, totaal);

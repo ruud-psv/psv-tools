@@ -7,6 +7,7 @@ import { matchContext, overviewContext } from "@/lib/ticketing-stadion/context";
 import { EVENT_ID, loadStadionMatch, loadStadionOverview, pickSalesSeries } from "@/lib/ticketing-stadion/load";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 
 /**
  * De chat van Ticketing Stadion: vragen over de data die op de pagina staat.
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest) {
   try {
     const client = new Anthropic();
     const response = await client.beta.messages.create(params);
+    telModelgebruik("ticketing-stadion", response);
     if ((response.stop_reason as string) === "refusal") {
       return NextResponse.json({ answer: "Op deze vraag kan ik geen antwoord geven. Probeer het anders te formuleren." });
     }

@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { outputConfigVoor, plek, tekstUit } from "@/lib/modellen/config";
+import { telModelgebruik } from "@/lib/modellen/meten";
 import { modelVoor } from "@/lib/modellen/store";
 
 /**
@@ -59,6 +60,7 @@ export async function maakTitel(
     },
     { signal }
   );
+  telModelgebruik("assistent-titel", antwoord);
   const tekst = tekstUit(antwoord.content);
   return schoneTitel(tekst);
 }

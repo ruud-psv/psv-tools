@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { effortVoor, fallbackVoor, plek, tekstUit } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 
 import { TEMPLATES, type MailOpzet, type Punt } from "./brief";
 import type { AsanaTaak } from "./client";
@@ -171,6 +172,7 @@ export async function controleerConcept(args: ControleArgs & { instructies: stri
     },
   };
   const message = await client.beta.messages.create(params);
+  telModelgebruik("mail-controle", message);
   if ((message.stop_reason as string) === "refusal") throw new Error("Claude wilde deze mail niet nalopen.");
   if (message.stop_reason === "max_tokens") throw new Error("Het antwoord van Claude werd te lang.");
   const punten = leesControle(tekstUit(message.content));

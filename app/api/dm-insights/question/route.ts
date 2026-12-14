@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { GEWEIGERD, outputConfigVoor, plek, tekstUit } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { telModelgebruik } from "@/lib/modellen/meten";
 import { buildAnalysisContext } from "@/lib/dm-analysis";
 import type { DmContext, MailingSummary, Totals } from "@/lib/dm-analysis";
 import { authorize } from "@/lib/auth";
@@ -73,6 +74,7 @@ export async function POST(req: NextRequest) {
       system: systemPrompt,
       messages: body.messages.map((m) => ({ role: m.role, content: m.content })),
     });
+    telModelgebruik("dm-vraag", message);
 
     const tekst = tekstUit(message.content).trim();
     const answer = tekst || ((message.stop_reason as string) === "refusal" ? GEWEIGERD : "");

@@ -5,6 +5,7 @@ import { PageSourceError, preparePage, zonderKit, type PageSource } from "./bund
 import { selectieTekst, type Selectie } from "./selectie";
 import { effortVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { meetModelgebruik } from "@/lib/modellen/meten";
 
 export { zonderKit };
 
@@ -199,62 +200,69 @@ export async function vraagAanpassing(args: {
 
   const gebruik = { input: 0, output: 0, cacheRead: 0 };
 
-  for (let poging = 1; poging <= MAX_POGINGEN; poging++) {
-    const message = await client.messages
-      .stream({
-        model: actief.model,
-        max_tokens: MAX_TOKENS,
-        system: [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } }],
-        messages,
-        output_config: {
-          ...effortVoor(actief, plek("playable-loader")),
-          format: { type: "json_schema", schema: ANTWOORD_SCHEMA as unknown as Record<string, unknown> },
-        },
-      })
-      .finalMessage();
+  // Alle pogingen samen als één prompt in Beheer > Gebruik > Modelgebruik.
+  const meter = meetModelgebruik("playable-loader");
+  try {
+    for (let poging = 1; poging <= MAX_POGINGEN; poging++) {
+      const message = await client.messages
+        .stream({
+          model: actief.model,
+          max_tokens: MAX_TOKENS,
+          system: [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } }],
+          messages,
+          output_config: {
+            ...effortVoor(actief, plek("playable-loader")),
+            format: { type: "json_schema", schema: ANTWOORD_SCHEMA as unknown as Record<string, unknown> },
+          },
+        })
+        .finalMessage();
+      meter.tel(message);
 
-    gebruik.input += message.usage.input_tokens;
-    gebruik.output += message.usage.output_tokens;
-    gebruik.cacheRead += message.usage.cache_read_input_tokens ?? 0;
+      gebruik.input += message.usage.input_tokens;
+      gebruik.output += message.usage.output_tokens;
+      gebruik.cacheRead += message.usage.cache_read_input_tokens ?? 0;
 
-    if (message.stop_reason === "refusal") {
-      throw new AssistentError("Claude wil deze vraag niet uitvoeren. Formuleer hem anders of vraag het digital team.");
-    }
-    if (message.stop_reason === "max_tokens") {
-      throw new AssistentError("Het antwoord werd te lang. Vraag om een kleinere wijziging per keer.");
-    }
-
-    const tekst = message.content.map((b) => (b.type === "text" ? b.text : "")).join("");
-    const gelezen = leesAntwoord(tekst);
-    if (!gelezen) throw new AssistentError("Claude gaf een antwoord dat PSV Tools niet kon lezen. Probeer het opnieuw.");
-
-    if (gelezen.wijzigingen.length === 0) {
-      return { antwoord: gelezen.antwoord, bron: null, wijzigingen: [], model: actief.model, gebruik };
-    }
-
-    const resultaat = pasToe(bron, gelezen.wijzigingen);
-    let fouten = resultaat.fouten;
-    if (fouten.length === 0) {
-      try {
-        preparePage(resultaat.bron);
-      } catch (err) {
-        if (!(err instanceof PageSourceError)) throw err;
-        fouten = [err.message];
+      if (message.stop_reason === "refusal") {
+        throw new AssistentError("Claude wil deze vraag niet uitvoeren. Formuleer hem anders of vraag het digital team.");
       }
-    }
-    if (fouten.length === 0) {
-      return { antwoord: gelezen.antwoord, bron: resultaat.bron, wijzigingen: gelezen.wijzigingen, model: actief.model, gebruik };
-    }
+      if (message.stop_reason === "max_tokens") {
+        throw new AssistentError("Het antwoord werd te lang. Vraag om een kleinere wijziging per keer.");
+      }
 
-    // Het antwoord letterlijk terug, met de denkblokken erin: het gesprek
-    // groeit alleen aan, dan blijven die geldig.
-    messages.push({ role: "assistant", content: message.content });
-    messages.push({
-      role: "user",
-      content:
-        `Je wijzigingen zijn niet uitgevoerd; de code is ongewijzigd (zie hierboven):\n- ${fouten.join("\n- ")}\n\n` +
-        "Geef alle wijzigingen opnieuw, met zoekteksten die letterlijk en precies één keer in de huidige code staan.",
-    });
+      const tekst = message.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+      const gelezen = leesAntwoord(tekst);
+      if (!gelezen) throw new AssistentError("Claude gaf een antwoord dat PSV Tools niet kon lezen. Probeer het opnieuw.");
+
+      if (gelezen.wijzigingen.length === 0) {
+        return { antwoord: gelezen.antwoord, bron: null, wijzigingen: [], model: actief.model, gebruik };
+      }
+
+      const resultaat = pasToe(bron, gelezen.wijzigingen);
+      let fouten = resultaat.fouten;
+      if (fouten.length === 0) {
+        try {
+          preparePage(resultaat.bron);
+        } catch (err) {
+          if (!(err instanceof PageSourceError)) throw err;
+          fouten = [err.message];
+        }
+      }
+      if (fouten.length === 0) {
+        return { antwoord: gelezen.antwoord, bron: resultaat.bron, wijzigingen: gelezen.wijzigingen, model: actief.model, gebruik };
+      }
+
+      // Het antwoord letterlijk terug, met de denkblokken erin: het gesprek
+      // groeit alleen aan, dan blijven die geldig.
+      messages.push({ role: "assistant", content: message.content });
+      messages.push({
+        role: "user",
+        content:
+          `Je wijzigingen zijn niet uitgevoerd; de code is ongewijzigd (zie hierboven):\n- ${fouten.join("\n- ")}\n\n` +
+          "Geef alle wijzigingen opnieuw, met zoekteksten die letterlijk en precies één keer in de huidige code staan.",
+      });
+    }
+  } finally {
+    meter.klaar();
   }
 
   throw new AssistentError(

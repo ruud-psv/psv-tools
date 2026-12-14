@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { effortVoor, fallbackVoor, plek, tekstUit } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
+import { meetModelgebruik } from "@/lib/modellen/meten";
 
 import { FeedbackFout, type FeedbackItem, type FeedbackVoorstel } from "./feedback";
 import { STANDAARD_FEEDBACK_WERKWIJZE } from "./mail-vaardigheden";
@@ -144,38 +145,45 @@ export async function vraagFeedbackAanpassingen(args: {
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: feedbackBericht(args) }];
 
   let laatste: { voorstel: FeedbackVoorstel; mislukt: Mislukt[] } | null = null;
-  for (let poging = 1; poging <= MAX_POGINGEN; poging++) {
-    // `fallbacks` staat nog niet in de types van deze SDK-versie; de API kent hem wel.
-    const params: Anthropic.Beta.MessageCreateParamsNonStreaming & { fallbacks?: "default" } = {
-      model: actief.model,
-      max_tokens: MAX_TOKENS,
-      ...fallbackVoor(actief),
-      system: [{ type: "text", text: systeem, cache_control: { type: "ephemeral" } }],
-      messages,
-      output_config: {
-        ...effortVoor(actief, plek("mail-feedback")),
-        format: { type: "json_schema", schema: ANTWOORD_SCHEMA as unknown as Record<string, unknown> },
-      },
-    };
-    const message = await client.beta.messages.create(params);
+  // Alle pogingen samen als één prompt in Beheer > Gebruik > Modelgebruik.
+  const meter = meetModelgebruik("mail-feedback");
+  try {
+    for (let poging = 1; poging <= MAX_POGINGEN; poging++) {
+      // `fallbacks` staat nog niet in de types van deze SDK-versie; de API kent hem wel.
+      const params: Anthropic.Beta.MessageCreateParamsNonStreaming & { fallbacks?: "default" } = {
+        model: actief.model,
+        max_tokens: MAX_TOKENS,
+        ...fallbackVoor(actief),
+        system: [{ type: "text", text: systeem, cache_control: { type: "ephemeral" } }],
+        messages,
+        output_config: {
+          ...effortVoor(actief, plek("mail-feedback")),
+          format: { type: "json_schema", schema: ANTWOORD_SCHEMA as unknown as Record<string, unknown> },
+        },
+      };
+      const message = await client.beta.messages.create(params);
+      meter.tel(message);
 
-    if ((message.stop_reason as string) === "refusal") throw new FeedbackFout("Claude wilde deze feedback niet verwerken.");
-    if (message.stop_reason === "max_tokens") throw new FeedbackFout("Het antwoord van Claude werd te lang.");
-    const voorstel = leesVoorstel(tekstUit(message.content));
-    if (!voorstel) throw new FeedbackFout("Claude gaf een antwoord dat PSV Tools niet kon lezen.");
+      if ((message.stop_reason as string) === "refusal") throw new FeedbackFout("Claude wilde deze feedback niet verwerken.");
+      if (message.stop_reason === "max_tokens") throw new FeedbackFout("Het antwoord van Claude werd te lang.");
+      const voorstel = leesVoorstel(tekstUit(message.content));
+      if (!voorstel) throw new FeedbackFout("Claude gaf een antwoord dat PSV Tools niet kon lezen.");
 
-    const { mislukt } = pasAanpassingenToe(args.bron, voorstel.aanpassingen);
-    laatste = { voorstel, mislukt };
-    if (!mislukt.length) return voorstel;
+      const { mislukt } = pasAanpassingenToe(args.bron, voorstel.aanpassingen);
+      laatste = { voorstel, mislukt };
+      if (!mislukt.length) return voorstel;
 
-    // Het antwoord letterlijk terug (met eventuele denkblokken): het gesprek groeit alleen aan.
-    messages.push({ role: "assistant", content: message.content as Anthropic.Beta.BetaContentBlockParam[] });
-    messages.push({
-      role: "user",
-      content:
-        `Deze wijzigingen pasten niet op de tekst; er is nog niets uitgevoerd:\n${mislukt.map(misluktRegel).join("\n")}\n\n` +
-        "Geef alle wijzigingen opnieuw, ook die wel pasten, met zoekteksten die letterlijk en precies één keer in het veld staan (in de tekst na de eerdere wijzigingen).",
-    });
+      // Het antwoord letterlijk terug (met eventuele denkblokken): het gesprek groeit alleen aan.
+      messages.push({ role: "assistant", content: message.content as Anthropic.Beta.BetaContentBlockParam[] });
+      messages.push({
+        role: "user",
+        content:
+          `Deze wijzigingen pasten niet op de tekst; er is nog niets uitgevoerd:\n${mislukt.map(misluktRegel).join("\n")}\n\n` +
+          "Geef alle wijzigingen opnieuw, ook die wel pasten, met zoekteksten die letterlijk en precies één keer in het veld staan (in de tekst na de eerdere wijzigingen).",
+      });
+    }
+  } finally {
+    meter.klaar();
   }
 
   // Na de laatste poging: wat past gaat door, de rest is voor een collega.

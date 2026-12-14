@@ -12,6 +12,10 @@ alternatieven er waren: `docs/gebruik-plan.md`.
 > **Meten staat standaard uit.** Er wordt niets vastgelegd voordat een admin het aanzet in
 > Beheer > Gebruik.
 
+Daarnaast telt PSV Tools het **modelgebruik**: per plek uit de Model garden de prompts, de tokens
+en welk model antwoordde. Dat staat onder **Beheer > Gebruik > Modelgebruik** en telt altijd,
+want er zit geen collega in. Zie [Modelgebruik](#modelgebruik).
+
 ## Wat er wordt gemeten
 
 | Wat | Waar | Hoe |
@@ -28,7 +32,8 @@ Zoekparameters en `#` tellen niet mee, en id's in een pad worden `:id`
 items de cijfers niet versnipperen (`lib/gebruik/pad.ts`).
 
 Wat er **niet** wordt bewaard: e-mailadressen, namen, IP-adressen, prompts, gegenereerde
-teksten, zoektermen of andere vrije tekst.
+teksten, zoektermen of andere vrije tekst. Dat geldt ook voor het modelgebruik: daar wordt een
+prompt alleen geteld, met de plek, het model en de tokens.
 
 ## Een nieuwe tool meten
 
@@ -180,6 +185,79 @@ De cron staat ook in Beheer > Crons ("Gebruik optellen").
 
 Het tabblad leest hooguit 180 dagen aan dagbestanden.
 
+## Modelgebruik
+
+Onder **Beheer > Gebruik > Modelgebruik** (`/dashboard/beheer?tab=gebruik&weergave=modellen`)
+staat per tool hoeveel prompts er naar Claude gingen, hoeveel tokens dat kostte en welk model
+antwoordde. Een ander model kiezen doe je in de **Model garden** (`?tab=modellen`); elke plek
+linkt daarheen (`#plek-<id>`), en de Model garden scrollt dan naar die plek.
+
+- **Een prompt** is één vraag of opdracht aan een plek. Die kan uit meer API-aanroepen bestaan:
+  de tool-rondes van de assistent, een nieuwe poging van de Playable loader of Feedback in
+  mails, of analyseren en omzetten bij de Meta Ads-analyse. De tokens van alle aanroepen tellen
+  bij die ene prompt.
+- **Tokens in** is alles wat het model las, ook uit de cache; **uit cache** staat er apart bij.
+  **Tokens uit** is wat het model schreef, met het denkwerk.
+- **Het model** is het model dat antwoordde (`model` in het antwoord van de API). Draaide een
+  plek in de periode op twee modellen (een wissel in de Model garden of een fallback na een
+  weigering), dan staan ze er allebei.
+- **Kosten** zijn indicatief: `MODEL_PRIJZEN` uit `lib/modellen/config.ts`, met cache lezen
+  tegen 10% en cache schrijven tegen 125% van de invoerprijs. Een model zonder bekende prijs telt
+  niet mee; dan staat er een `+`. De rekening zelf staat in de Anthropic Console.
+- **Per tool**: de plekken horen bij de tool van hun pagina (`href`), zoals de vraag en de
+  analyse bij DM Performance. Een plek zonder eigen tool (Controle van mails, de testpagina's,
+  Ticket-analyse) staat er met zijn eigen naam. Openklappen toont per plek de modellen, het
+  model van nu volgens de Model garden en de link. Plekken zonder prompts staan er ook, met het
+  model van nu.
+- **Per model**: prompts, aanroepen, tokens, kosten en het aandeel in alle tokens.
+
+**Waarom altijd aan.** Er wordt geen collega bewaard: geen e-mailadres, geen code, geen tekst van
+de vraag of het antwoord. Alleen de plek, het model en de aantallen tokens. Daarom staat het
+los van de schakelaar bij Tools, en tellen admins en crons (zoals Controle van mails) ook mee:
+die kosten net zo goed tokens.
+
+### Meten in een plek
+
+Elke plek die Claude aanroept, meet na het antwoord:
+
+```ts
+import { telModelgebruik } from "@/lib/modellen/meten";
+
+const message = await client.messages.create({ ... });
+telModelgebruik("dm-vraag", message);
+```
+
+Meer aanroepen voor één prompt tel je samen:
+
+```ts
+const meter = meetModelgebruik("assistent");
+try {
+  for (...) meter.tel(await stream.finalMessage());
+} finally {
+  meter.klaar();
+}
+```
+
+Het wegschrijven begint meteen en loopt door na het antwoord (`after()`); het wacht nergens op
+en gooit nooit een fout. Zonder Blob (lokaal, in de tests) gebeurt er niets.
+`lib/modellen/gebruik.test.ts` faalt als een bestand Claude aanroept met een model uit de Model
+garden (`modelVoor()`) zonder te meten.
+
+| Bestand | Wat |
+|---|---|
+| `lib/modellen/meten.ts` | `telModelgebruik()` en `meetModelgebruik()` voor de plekken |
+| `lib/modellen/gebruik.ts` | Vastleggen per prompt, optellen, kosten en het rapport (puur) |
+| `lib/modellen/gebruik-opslag.ts` | Opslag, de cron en het rapport lezen |
+| `app/api/beheer/gebruik/modellen/route.ts` | Het rapport voor Beheer (alleen admins) |
+| `components/modelgebruik-beheer.tsx` | Het subtabblad |
+
+De opslag staat onder `model/` in de map van het gebruik (`gebruik/model/` in productie,
+`gebruik-test/model/` in previews en lokaal), met dezelfde opbouw en bewaartermijnen: `ruw/`
+(één bestand per prompt) en `uur/` 30 dagen, `dag/` 25 maanden, en `status.json`. De cron
+`/api/cron/gebruik` telt het elk kwartier op, met dezelfde code als het gebruik
+(`telOpPerUurEnDag` in `lib/gebruik/bijwerken.ts`); **Nu bijwerken** in het subtabblad doet
+hetzelfde.
+
 ## Privacy
 
 - **Geen overzicht per persoon.** Beheer toont alleen totalen per tool en per periode. Er is
@@ -216,4 +294,5 @@ de OR of de privacy officer niet nodig (besluit Ruud). Daarom:
 `lib/gebruik/*.test.ts` draait mee met `npm test`, zonder Blob (geheugenopslag):
 het meetplan (`events.test.ts`), paden (`pad.test.ts`), vastleggen met aan/uit en admins
 (`vastleggen.test.ts`), optellen en opnieuw optellen (`bijwerken.test.ts`) en het rapport
-(`rapport.test.ts`).
+(`rapport.test.ts`). Het modelgebruik staat in `lib/modellen/gebruik.test.ts`: vastleggen,
+optellen, opruimen, kosten, het rapport per tool, en dat elke plek meet.

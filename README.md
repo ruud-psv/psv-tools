@@ -52,6 +52,10 @@ Alles staat in [`docs/gebruik.md`](docs/gebruik.md); kort:
   `lib/gebruik/events.ts` en verstuur ze met `trackServer()` (API-route) of `track()`
   (browser). `lib/gebruik/events.test.ts` faalt als dat ontbreekt.
 - **Privacy**: geen namen of e-mailadressen, alleen een code per collega en alleen totalen.
+- **Modelgebruik** (Beheer > Gebruik > Modelgebruik): per tool de prompts, tokens en modellen
+  van Claude. Een nieuwe plek die Claude aanroept, meet met `telModelgebruik()` of
+  `meetModelgebruik()` uit `lib/modellen/meten.ts`; `lib/modellen/gebruik.test.ts` faalt als dat
+  ontbreekt.
 - **Env vars**: optioneel `GEBRUIK_SECRET` (anders afgeleid van `SESSION_SECRET`), en de
   bestaande `CRON_SECRET` en `BLOB_READ_WRITE_TOKEN`.
 
