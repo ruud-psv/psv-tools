@@ -20,6 +20,18 @@ interface ConversationMessage {
   content: string;
 }
 
+/** De reden van de server bij een fout, zodat je ziet wat er misging. */
+function foutVan(raw: unknown, basis: string): string {
+  if (raw && typeof raw === "object") {
+    const o = raw as { error?: unknown; details?: unknown };
+    const reden = [o.error, typeof o.details === "string" ? o.details : undefined]
+      .filter((x): x is string => typeof x === "string" && !!x.trim())
+      .join(" ");
+    if (reden) return `${basis} (${reden.slice(0, 300)})`;
+  }
+  return basis;
+}
+
 function parseResponse(raw: unknown): HuisstijlOutput | null {
   if (!raw) return null;
 
@@ -148,7 +160,7 @@ export function HuisstijlCheckerForm() {
         : await response.text();
 
       if (!response.ok) {
-        throw new Error("Het controleren van de tekst is mislukt. Probeer het opnieuw.");
+        throw new Error(foutVan(raw, "Het controleren van de tekst is mislukt. Probeer het opnieuw."));
       }
 
       stopProgress();
@@ -193,7 +205,7 @@ export function HuisstijlCheckerForm() {
         ? await response.json()
         : await response.text();
 
-      if (!response.ok) throw new Error("Het bijsturen is mislukt. Probeer het opnieuw.");
+      if (!response.ok) throw new Error(foutVan(raw, "Het bijsturen is mislukt. Probeer het opnieuw."));
 
       const parsed = parseResponse(raw);
       if (!parsed) throw new Error("Onverwacht antwoord ontvangen van de agent.");
