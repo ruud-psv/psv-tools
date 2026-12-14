@@ -51,6 +51,13 @@ export const KOPPELINGEN = [
       'De automaat van het Asana-testbord verwerkt feedback uit de subtaak "Feedback geven" volgens deze vaardigheid. Zonder vaardigheid geldt de standaard uit de code.',
     pagina: "/marnix/maileon-concept",
   },
+  {
+    id: "huisstijl-checker",
+    naam: "Huisstijl Checker",
+    uitleg:
+      "De Huisstijl Checker controleert en corrigeert teksten volgens deze vaardigheid. Zonder vaardigheid gaat de tekst nog naar de n8n-workflow.",
+    pagina: "/dashboard/huisstijl-checker",
+  },
 ] as const;
 
 export type KoppelingId = (typeof KOPPELINGEN)[number]["id"];

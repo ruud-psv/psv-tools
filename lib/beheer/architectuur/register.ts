@@ -211,6 +211,7 @@ export const DIENSTEN: Dienst[] = [
     sleutels: [{ naam: "ANTHROPIC_API_KEY", verplicht: true }],
     tools: [
       "/dashboard/assistent",
+      "/dashboard/huisstijl-checker",
       "/dashboard/kennisbank",
       "/dashboard/paid-ads",
       "/dashboard/ticketing-stadion",
@@ -464,7 +465,7 @@ export const DIENSTEN: Dienst[] = [
     id: "n8n",
     naam: "n8n",
     soort: "berichten",
-    waarvoor: "De Mail tekst generator en Huisstijl Checker (uitgaand), en FANdesk-tickets elk uur (inkomend).",
+    waarvoor: "De Mail tekst generator en Huisstijl Checker zonder vaardigheid (uitgaand), en FANdesk-tickets elk uur (inkomend).",
     waarom: "Workflows die buiten de code worden beheerd.",
     richting: "lezen en schrijven",
     sleutels: [
