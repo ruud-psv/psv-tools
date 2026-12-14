@@ -10,6 +10,7 @@ import { leesZip, maakZip, type ZipInhoud } from "@/lib/maileon/template-concept
 import { mapNaam, templateMappen, zoekMap } from "@/lib/maileon/template-map";
 import {
   MAX_MAILS,
+  MaileonStapFout,
   STANDAARD_AANTAL,
   TemplateOntwikkelFout,
   controleerOntwikkelInvoer,
@@ -58,10 +59,13 @@ function sleutel(account: unknown): { account: MaileonAccountId; apiKey: string 
 
 function maileonFout(err: unknown): NextResponse {
   if (err instanceof MaileonFout) {
-    console.error(`[marnix/maileon-template-ontwikkelaar] Maileon ${err.status}: ${err.message}`);
+    const stap = err instanceof MaileonStapFout ? err.stap : null;
+    console.error(`[marnix/maileon-template-ontwikkelaar] Maileon ${err.status}${stap ? ` bij ${stap}` : ""}: ${err.message}`);
+    const waar = stap ? ` bij ${stap}` : "";
     const rechten = err.status === 401 || err.status === 403 ? " Mag de sleutel van dit account dit wel (lezen, schrijven en verwijderen)?" : "";
     const map = /folder path/i.test(err.message) ? " Kies een map die onder Saved Templates staat, zoals Default Folder." : "";
-    return NextResponse.json({ error: `Maileon gaf een fout (${err.status}): ${err.message}.${rechten}${map}` }, { status: 502 });
+    const zip = stap === "opslaan als template" && err.status >= 500 ? " Het hulpconcept is weer weg. Lukt het opnieuw niet, download dan de zip en importeer die in Maileon." : "";
+    return NextResponse.json({ error: `Maileon gaf een fout${waar} (${err.status}): ${err.message}.${rechten}${map}${zip}` }, { status: 502 });
   }
   console.error("[marnix/maileon-template-ontwikkelaar] Maileon niet bereikbaar:", err instanceof Error ? err.message : err);
   return NextResponse.json({ error: "Maileon is niet bereikbaar. Probeer het zo nog eens." }, { status: 502 });
@@ -154,7 +158,7 @@ export async function POST(req: NextRequest) {
       overgeslagen.push({ id, reden });
     }
   });
-  if (inhoud.size === 0) return maileonFout(eersteFout);
+  if (inhoud.size === 0) return maileonFout(eersteFout instanceof MaileonFout ? new MaileonStapFout("mails ophalen", eersteFout) : eersteFout);
   const basis = inhoud.get(invoer.basisId);
   if (!basis) {
     return NextResponse.json({ error: `Van mailing ${invoer.basisId} (voor de opbouw) kon PSV Tools de inhoud niet ophalen. Kies een andere mail voor de opbouw.`, overgeslagen }, { status: 422 });
@@ -200,11 +204,15 @@ export async function POST(req: NextRequest) {
   try {
     const uitkomst = await zetTemplateInMaileon(api, zip, pad, async (mailingId) => {
       // Het voorbeeld van Maileon zelf, met een algemeen contact; zonder voorbeeld geen link.
-      const html = await concept.leesVoorbeeld(mailingId);
-      if (!html) return;
-      const voorbeeldId = nieuwVoorbeeldId();
-      await saveVoorbeeld({ id: voorbeeldId, html, bron: "maileon", mailingId, bijgewerkt });
-      voorbeeldUrl = voorbeeldPad(voorbeeldId);
+      try {
+        const html = await concept.leesVoorbeeld(mailingId);
+        if (!html) return;
+        const voorbeeldId = nieuwVoorbeeldId();
+        await saveVoorbeeld({ id: voorbeeldId, html, bron: "maileon", mailingId, bijgewerkt });
+        voorbeeldUrl = voorbeeldPad(voorbeeldId);
+      } catch (err) {
+        console.warn(`[marnix/maileon-template-ontwikkelaar] geen voorbeeld voor ${mailingId}:`, err instanceof Error ? err.message : err);
+      }
     });
     console.info(
       `[marnix/maileon-template-ontwikkelaar] template "${uitkomst.pad}" in ${cfg.account} uit ${[...inhoud.keys()].join(", ")}` +

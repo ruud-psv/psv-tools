@@ -199,7 +199,7 @@ export function TemplateOntwikkelaar() {
         <p className="text-sm text-muted-foreground">
           Zet de laatste mails van een reeks naast elkaar, zoals de maandelijkse PSV Business Update. Wat in de meeste mails
           hetzelfde is, blijft staan: logo, aanhef, kopjes, ondertekening, sponsorbalk en footer. Wat elke keer anders is, wordt
-          voorbeeldtekst: [Titel], [Tekst] en [Knoptekst]. De opbouw komt van één mail, standaard de nieuwste. Het template werkt in
+          voorbeeldtekst zoals in de andere templates: Titel hier, Lorem ipsum en CALL TO ACTION. De opbouw komt van één mail, standaard de nieuwste. Het template werkt in
           de nieuwe editor van Maileon, met blokken die je kunt verslepen.
         </p>
 

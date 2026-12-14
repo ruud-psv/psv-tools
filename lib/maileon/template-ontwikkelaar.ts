@@ -17,8 +17,10 @@ import { maileonTemplatesApi } from "./templates";
  *    beeld (logo, sponsorbalk), een knoptekst ("LEES MEER") of een link
  *    (`vergelijk`).
  * 3. **Template**: de opbouw van één mail (standaard de nieuwste) met de vaste
- *    delen zoals ze zijn, en op de plek van de rest voorbeeldtekst:
- *    "[Titel]", "[Tekst]" en "[Knoptekst]". Beelden blijven als voorbeeld
+ *    delen zoals ze zijn, en op de plek van de rest voorbeeldtekst zoals in de
+ *    andere PSV-templates: "Titel hier", "Lorem ipsum…" en "CALL TO ACTION".
+ *    Geen blokhaken: Maileon leest `[…]` als eigen code (`[[ONLINE-VERSION]]`,
+ *    `[[% contact …]]`) en gaf op "[Titel]" een interne fout. Beelden blijven als voorbeeld
  *    staan, zonder alt-tekst en link als die per mail verschillen
  *    (`maakTemplate`).
  *
@@ -37,10 +39,11 @@ export const MAX_NAAM_TEMPLATE = 100;
 /** Maileon: hooguit drie mappen diep, dan de naam. */
 export const MAX_MAPDIEPTE = 3;
 
+/** Zoals in de andere PSV-templates ("Titel hier", "CALL TO ACTION"); zonder blokhaken. */
 export const VOORBEELD = {
-  titel: "[Titel]",
-  tekst: "[Tekst]",
-  knop: "[Knoptekst]",
+  titel: "Titel hier",
+  tekst: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+  knop: "CALL TO ACTION",
 } as const;
 
 /* ---------- Zoeken ---------- */
@@ -289,7 +292,7 @@ function templateTekst(html: string, vast: Vast): string {
       delen[i] = vervangTekst(zonderLinks, VOORBEELD.tekst);
       vorigeTekst = true;
     } else {
-      // Nog een alinea met tekst die per mail verschilt: één keer "[Tekst]" is genoeg.
+      // Nog een alinea met tekst die per mail verschilt: één keer voorbeeldtekst is genoeg.
       delen[i] = vervangTekst(zonderLinks, "");
       for (let j = i - 1; j > 0; j -= 2) {
         if (!IS_BR.test(delen[j])) break;
@@ -410,6 +413,28 @@ export function controleerOntwikkelInvoer(body: unknown): OntwikkelInvoer | { fo
 
 /* ---------- In Maileon zetten ---------- */
 
+/** De stappen naar Maileon, om in een foutmelding te zeggen waar het misging. */
+export type Stap = "mails ophalen" | "hulpconcept aanmaken" | "inhoud zetten" | "opslaan als template";
+
+/** Een fout van Maileon, met de stap waarin hij kwam. */
+export class MaileonStapFout extends MaileonFout {
+  readonly stap: Stap;
+  constructor(stap: Stap, oorzaak: MaileonFout) {
+    super(oorzaak.message, oorzaak.status);
+    this.stap = stap;
+  }
+}
+
+/** Voert `werk` uit; een fout van Maileon krijgt de stap erbij. */
+export async function inStap<T>(stap: Stap, werk: () => Promise<T>): Promise<T> {
+  try {
+    return await werk();
+  } catch (err) {
+    if (err instanceof MaileonFout && !(err instanceof MaileonStapFout)) throw new MaileonStapFout(stap, err);
+    throw err;
+  }
+}
+
 export interface OntwikkelApi {
   /** De inhoud van een mailing (nieuwe editor) als zip, met markup. */
   leesInhoud(id: number): Promise<Uint8Array>;
@@ -454,12 +479,12 @@ export async function zetTemplateInMaileon(
   nu = new Date()
 ): Promise<InMaileon> {
   const hulpNaam = `PSV Tools - hulp voor template - ${nu.toISOString().slice(0, 19).replace("T", " ")}`;
-  const id = await api.maakAan(hulpNaam, "Hulpconcept voor een template");
+  const id = await inStap("hulpconcept aanmaken", () => api.maakAan(hulpNaam, "Hulpconcept voor een template"));
   let bewaard: string;
   try {
-    await api.zetInhoud(id, zip);
+    await inStap("inhoud zetten", () => api.zetInhoud(id, zip));
     if (voorbeeld) await voorbeeld(id).catch(() => undefined);
-    bewaard = await api.bewaarAlsTemplate(id, pad);
+    bewaard = await inStap("opslaan als template", () => api.bewaarAlsTemplate(id, pad));
   } catch (err) {
     await ruimOp(api, id);
     throw err;

@@ -549,10 +549,13 @@ Hoe het template ontstaat (`lib/maileon/template-ontwikkelaar.ts`):
   aanhef met voornaam, "PSV 1", "Groet,", "Frans Janssen", logo, sponsorbalk,
   "LEES MEER", footer.
 - **Template**: de blokken van de mail voor de opbouw, met de stijl zoals hij
-  is. Vaste delen blijven; een regel die verschilt wordt `[Titel]` (vet, of
-  een korte tekst alleen in een blok) of `[Tekst]` (meer alinea's achter
-  elkaar worden één `[Tekst]`, links in die tekst gaan weg). Een knoptekst die
-  verschilt wordt `[Knoptekst]`, zonder link. Een beeld dat verschilt blijft
+  is. Vaste delen blijven; een regel die verschilt wordt "Titel hier" (vet,
+  of een korte tekst alleen in een blok) of "Lorem ipsum dolor sit amet, …"
+  (meer alinea's achter elkaar worden één keer Lorem ipsum, links in die tekst
+  gaan weg). Een knoptekst die verschilt wordt "CALL TO ACTION", zonder link.
+  Dat zijn de voorbeeldteksten van de andere PSV-templates. Geen blokhaken:
+  Maileon leest `[…]` als eigen code, en met "[Titel]" gaf het opslaan als
+  template een interne fout (500). Een beeld dat verschilt blijft
   als voorbeeld staan, zonder alt-tekst en link.
 - **In Maileon**: een hulpconcept in de nieuwe editor (`POST /mailings` met
   `editorVersion=2`), de zip erop (`PUT /mailings/{id}/cms2/contents`), het
@@ -561,7 +564,9 @@ Hoe het template ontstaat (`lib/maileon/template-ontwikkelaar.ts`):
   bijvoorbeeld `default folder/TEMPLATE - PSV Business - Business-update`;
   bestaat de naam al, dan zet Maileon er zelf een nummer achter). Daarna haalt
   PSV Tools het hulpconcept weer weg (`DELETE /mailings/{id}`), alleen als het
-  nog een concept is. Lukt dat niet, dan staat het nummer in de uitkomst.
+  nog een concept is. Lukt dat niet, dan staat het nummer in de uitkomst. Een
+  fout van Maileon noemt de stap (mails ophalen, hulpconcept aanmaken, inhoud
+  zetten, opslaan als template), op de pagina en in de logs.
 - **Zip**: dezelfde inhoud om zelf te importeren (`index.html` met markup en
   `resources/`). Maileon: een zip met markup kun je in een ander account
   importeren en de blokken blijven versleepbaar. Boven 4 MB alleen via

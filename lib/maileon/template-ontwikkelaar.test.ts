@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 
 import type { Mailing } from "./rapport";
 import { mapNaam, templateMappen, zoekMap } from "./template-map";
+import { MaileonFout } from "./rapport";
 import {
+  MaileonStapFout,
   STANDAARD_MAP,
   VOORBEELD,
   TemplateOntwikkelFout,
@@ -224,7 +226,16 @@ test("template: werkt op een echt template van de nieuwe editor", () => {
   // Aanhef en footer blijven.
   assert.ok(tekstenVan(html).some((t) => /contact 'FIRSTNAME'/.test(t)));
   assert.ok(tekstenVan(html).some((t) => /Je ontvangt deze e-mail omdat/.test(zichtbaar(t))));
-  assert.ok(!tekstenVan(html).some((t) => /Lorem ipsum/i.test(t)));
+  assert.ok(!tekstenVan(html).some((t) => /heel andere tekst/i.test(t)));
+  assert.ok(tekstenVan(html).some((t) => t.includes(VOORBEELD.tekst)));
+});
+
+test("template: voorbeeldtekst zonder blokhaken (Maileon leest [...] als eigen code)", () => {
+  for (const v of Object.values(VOORBEELD)) assert.ok(!/[[\]]/.test(v), v);
+  const { html } = maakTemplate(MAILS[0], vergelijk(MAILS));
+  // Alleen de codes van Maileon zelf, met dubbele blokhaken.
+  for (const t of tekstenVan(html)) assert.ok(!/(^|[^[])\[[^[\]]*\](?!\])/.test(t.replace(/\[\[[\s\S]*?\]\]/g, "")), t);
+  for (const b of inhoud(html).filter((b) => b.soort === "button")) assert.ok(!/[[\]]/.test(String(b.content.label)));
 });
 
 test("template: zonder blokken van de nieuwe editor een duidelijke fout", () => {
@@ -316,6 +327,28 @@ test("in Maileon: lukt opslaan niet, dan gaat het hulpconcept toch weg en komt d
   });
   await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "X/Y"), /map bestaat niet/);
   assert.equal(log.at(-1), "verwijder 501");
+});
+
+test("in Maileon: een fout van Maileon zegt bij welke stap", async () => {
+  const { api, log } = nepApi({
+    bewaren: () => {
+      throw new MaileonFout("internal error", 500);
+    },
+  });
+  await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "default folder/X"), (err: unknown) => {
+    assert.ok(err instanceof MaileonStapFout);
+    assert.equal(err.stap, "opslaan als template");
+    assert.equal(err.status, 500);
+    assert.equal(err.message, "internal error");
+    return true;
+  });
+  assert.equal(log.at(-1), "verwijder 501");
+
+  const kapot = nepApi();
+  kapot.api.zetInhoud = async () => {
+    throw new MaileonFout("bad zip", 400);
+  };
+  await assert.rejects(zetTemplateInMaileon(kapot.api, new Uint8Array([1]), "default folder/X"), (err: unknown) => err instanceof MaileonStapFout && err.stap === "inhoud zetten");
 });
 
 test("in Maileon: lukt weghalen niet, dan staat het hulpconcept in de uitkomst", async () => {
