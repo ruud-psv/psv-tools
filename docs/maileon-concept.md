@@ -513,6 +513,55 @@ tekstblok kan PSV Tools niet vullen; dat geeft een reactie met de fout.
   `index.html` geeft. Zo niet, dan ziet PSV Tools bij elke nieuwe versie een
   "aangepast in Maileon" en vraagt het om een nieuw concept.
 
+## Template maken uit eerdere mails
+
+Onderaan de pagina: een template voor de nieuwe editor maken uit de laatste
+mails van een reeks, zoals de maandelijkse **PSV Business - Nieuwsbrief** in
+PSV Operational. Werkt voor elk account; de server gebruikt de sleutel van
+dat account (`MAILEON_API_KEY_*`, zie `lib/maileon/accounts.ts`).
+
+1. Kies het account en een stuk van de naam, en klik **Mails zoeken**. Je
+   krijgt de laatste verstuurde campagnes (2 tot 10) met die tekst in de naam,
+   nieuwste eerst (`GET /mailings/filter/scheduletime` met
+   `beforeSchedulingTime=true`).
+2. Vink de mails aan die meedoen en kies de mail voor de **opbouw**
+   (standaard de nieuwste).
+3. Kies de map in de mediatheek (standaard **Saved Templates**) en de naam,
+   en klik **In … zetten** of **Download als zip**.
+
+Hoe het template ontstaat (`lib/maileon/template-ontwikkelaar.ts`):
+
+- Van elke mail de inhoud met markup:
+  `GET /mailings/{id}/cms2/contents?removeTemplateLanguageMarkup=false`. Een
+  mail uit de oude editor heeft die niet; die slaat PSV Tools over (en meldt
+  dat).
+- **Naast elkaar**: de tekst van elk tekstblok in regels (gesplitst op `<br>`
+  en het einde van een alinea). Een regel, beeld, knoptekst of link die in
+  minstens de helft van de mails staat (en in minstens twee), is **vast**:
+  aanhef met voornaam, "PSV 1", "Groet,", "Frans Janssen", logo, sponsorbalk,
+  "LEES MEER", footer.
+- **Template**: de blokken van de mail voor de opbouw, met de stijl zoals hij
+  is. Vaste delen blijven; een regel die verschilt wordt `[Titel]` (vet, of
+  een korte tekst alleen in een blok) of `[Tekst]` (meer alinea's achter
+  elkaar worden één `[Tekst]`, links in die tekst gaan weg). Een knoptekst die
+  verschilt wordt `[Knoptekst]`, zonder link. Een beeld dat verschilt blijft
+  als voorbeeld staan, zonder alt-tekst en link.
+- **In Maileon**: een hulpconcept in de nieuwe editor (`POST /mailings` met
+  `editorVersion=2`), de zip erop (`PUT /mailings/{id}/cms2/contents`), het
+  voorbeeld ophalen voor de voorbeeldlink, en het concept opslaan als template
+  (`POST /mailings/{id}/cms2/contents?templatePath=map/naam&removeTemplateLanguageMarkup=false`;
+  bestaat de naam al, dan zet Maileon er zelf een nummer achter). Daarna haalt
+  PSV Tools het hulpconcept weer weg (`DELETE /mailings/{id}`), alleen als het
+  nog een concept is. Lukt dat niet, dan staat het nummer in de uitkomst.
+- **Zip**: dezelfde inhoud om zelf te importeren (`index.html` met markup en
+  `resources/`). Maileon: een zip met markup kun je in een ander account
+  importeren en de blokken blijven versleepbaar. Boven 4 MB alleen via
+  Maileon (Vercel geeft niet meer terug).
+
+Er wordt niets verstuurd of ingepland, en bestaande mailings blijven zoals ze
+zijn; een test bewaakt dat. De sleutel van het account moet mogen lezen,
+schrijven en verwijderen; zo niet, dan zegt de pagina dat.
+
 ## Open punten
 
 Bijgewerkt 9 december 2026. Volgende stap: livegang op **PRODUCTIE | Digital
@@ -687,6 +736,7 @@ bij de eerste keer op het volgende:
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
 | Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
 | Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
+| Template maken uit eerdere mails | `lib/maileon/template-ontwikkelaar.ts` (met tests), `app/api/marnix/maileon-template-ontwikkelaar/route.ts`, `components/marnix/template-ontwikkelaar.tsx` |
 | Automaat: regels, status per taak, route | `lib/asana/automaat.ts` (met tests), `lib/asana/automaat-opslag.ts`, `app/api/marnix/asana/automaat/route.ts` |
 | Feedback: lezen, wijzigingen op de brief, Claude | `lib/asana/feedback.ts`, `lib/asana/feedback-tekst.ts`, `lib/asana/feedback-claude.ts` (met tests in `lib/asana/feedback.test.ts`) |
 | Controle door Claude | `lib/asana/controle-claude.ts` (met tests in `lib/asana/controle.test.ts`) |
