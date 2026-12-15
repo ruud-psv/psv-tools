@@ -278,13 +278,21 @@ test("invoer: mails, opbouw, naam en map", () => {
 
 /* ---------- In Maileon ---------- */
 
-function nepApi(opties: { bewaren?: () => string; status?: string; verwijderFout?: boolean } = {}) {
+function nepApi(opties: { bewaren?: () => string; status?: string; verwijderFout?: boolean; kopieFout?: boolean; kopieId?: number } = {}) {
   const log: string[] = [];
   const api: OntwikkelApi = {
     leesInhoud: async () => new Uint8Array(),
     maakAan: async (naam) => {
       log.push(`maakAan ${naam}`);
       return 501;
+    },
+    kopieer: async (id) => {
+      log.push(`kopieer ${id}`);
+      if (opties.kopieFout) throw new MaileonFout("forbidden", 403);
+      return opties.kopieId ?? 501;
+    },
+    hernoem: async (id, naam) => {
+      log.push(`hernoem ${id} ${naam}`);
     },
     zetInhoud: async (id, zip) => {
       log.push(`zetInhoud ${id} ${zip.length}`);
@@ -306,17 +314,31 @@ function nepApi(opties: { bewaren?: () => string; status?: string; verwijderFout
 test("in Maileon: hulpconcept, voorbeeld, template opslaan en het hulpconcept weg", async () => {
   const { api, log } = nepApi({ bewaren: () => "Saved Templates/TEMPLATE - X_2" });
   const voorbeelden: number[] = [];
-  const uit = await zetTemplateInMaileon(api, new Uint8Array([1, 2, 3]), "Saved Templates/TEMPLATE - X", async (id) => {
+  const uit = await zetTemplateInMaileon(api, new Uint8Array([1, 2, 3]), "default folder/TEMPLATE - X", 8208, async (id) => {
     voorbeelden.push(id);
   }, new Date("2026-12-14T10:00:00Z"));
   assert.deepEqual(uit, { pad: "Saved Templates/TEMPLATE - X_2" });
   assert.deepEqual(voorbeelden, [501]);
+  // Een kopie van de mail voor de opbouw, niet een kale nieuwe mailing.
   assert.deepEqual(log, [
-    "maakAan PSV Tools - hulp voor template - 2026-12-14 10:00:00",
+    "kopieer 8208",
+    "hernoem 501 PSV Tools - hulp voor template - 2026-12-14 10:00:00",
     "zetInhoud 501 3",
-    "bewaar 501 Saved Templates/TEMPLATE - X",
+    "bewaar 501 default folder/TEMPLATE - X",
     "verwijder 501",
   ]);
+});
+
+test("in Maileon: lukt kopiëren niet, dan een nieuwe mailing als hulpconcept", async () => {
+  const { api, log } = nepApi({ kopieFout: true });
+  await zetTemplateInMaileon(api, new Uint8Array([1]), "default folder/X", 8208, undefined, new Date("2026-12-14T10:00:00Z"));
+  assert.deepEqual(log.slice(0, 2), ["kopieer 8208", "maakAan PSV Tools - hulp voor template - 2026-12-14 10:00:00"]);
+});
+
+test("in Maileon: de mail zelf wordt nooit aangepast of weggehaald", async () => {
+  const { api, log } = nepApi({ kopieId: 8208 });
+  await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "default folder/X", 8208), TemplateOntwikkelFout);
+  assert.ok(!log.some((r) => r.startsWith("zetInhoud") || r.startsWith("verwijder")));
 });
 
 test("in Maileon: lukt opslaan niet, dan gaat het hulpconcept toch weg en komt de fout door", async () => {
@@ -325,7 +347,7 @@ test("in Maileon: lukt opslaan niet, dan gaat het hulpconcept toch weg en komt d
       throw new Error("map bestaat niet");
     },
   });
-  await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "X/Y"), /map bestaat niet/);
+  await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "X/Y", 8208), /map bestaat niet/);
   assert.equal(log.at(-1), "verwijder 501");
 });
 
@@ -335,7 +357,7 @@ test("in Maileon: een fout van Maileon zegt bij welke stap", async () => {
       throw new MaileonFout("internal error", 500);
     },
   });
-  await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "default folder/X"), (err: unknown) => {
+  await assert.rejects(zetTemplateInMaileon(api, new Uint8Array([1]), "default folder/X", 8208), (err: unknown) => {
     assert.ok(err instanceof MaileonStapFout);
     assert.equal(err.stap, "opslaan als template");
     assert.equal(err.status, 500);
@@ -348,12 +370,12 @@ test("in Maileon: een fout van Maileon zegt bij welke stap", async () => {
   kapot.api.zetInhoud = async () => {
     throw new MaileonFout("bad zip", 400);
   };
-  await assert.rejects(zetTemplateInMaileon(kapot.api, new Uint8Array([1]), "default folder/X"), (err: unknown) => err instanceof MaileonStapFout && err.stap === "inhoud zetten");
+  await assert.rejects(zetTemplateInMaileon(kapot.api, new Uint8Array([1]), "default folder/X", 8208), (err: unknown) => err instanceof MaileonStapFout && err.stap === "inhoud zetten");
 });
 
 test("in Maileon: lukt weghalen niet, dan staat het hulpconcept in de uitkomst", async () => {
   const { api } = nepApi({ verwijderFout: true });
-  assert.deepEqual(await zetTemplateInMaileon(api, new Uint8Array([1]), "X/Y"), { pad: "X/Y", hulpconcept: 501 });
+  assert.deepEqual(await zetTemplateInMaileon(api, new Uint8Array([1]), "X/Y", 8208), { pad: "X/Y", hulpconcept: 501 });
 });
 
 test("pad uit het antwoord van Maileon", () => {
@@ -364,27 +386,36 @@ test("pad uit het antwoord van Maileon", () => {
 });
 
 test("client: opslaan als template met het pad, en alleen een concept weghalen", async () => {
-  const verzoeken: { methode: string; url: URL }[] = [];
+  const verzoeken: { methode: string; url: URL; body?: string }[] = [];
   let status = "draft";
   const doeFetch = (async (invoer: string | URL, init?: RequestInit) => {
     const url = new URL(String(invoer));
     const methode = init?.method ?? "GET";
-    verzoeken.push({ methode, url });
+    verzoeken.push({ methode, url, ...(typeof init?.body === "string" && { body: init.body }) });
     if (url.pathname.endsWith("/state")) return new Response(`<state>${status}</state>`);
-    if (methode === "POST") return new Response("<template_path>Saved Templates/T</template_path>");
+    if (url.pathname.endsWith("/copy")) return new Response('<?xml version="1.0" encoding="UTF-8"?><id>567</id>', { status: 201 });
+    if (methode === "POST" && url.pathname.endsWith("/cms2/contents")) return new Response("<template_path>default folder/T X</template_path>");
     return new Response("", { status: 200 });
   }) as typeof fetch;
   const api = maileonOntwikkelApi({ apiKey: "sleutel" }, doeFetch);
 
-  assert.equal(await api.bewaarAlsTemplate(7, "Saved Templates/T"), "Saved Templates/T");
+  assert.equal(await api.bewaarAlsTemplate(7, "default folder/T X"), "default folder/T X");
   const bewaar = verzoeken[0];
   assert.equal(bewaar.methode, "POST");
   assert.equal(bewaar.url.pathname, "/1.0/mailings/7/cms2/contents");
-  assert.equal(bewaar.url.searchParams.get("templatePath"), "Saved Templates/T");
+  assert.equal(bewaar.url.searchParams.get("templatePath"), "default folder/T X");
   assert.equal(bewaar.url.searchParams.get("removeTemplateLanguageMarkup"), "false");
+  // Zoals het voorbeeld van Maileon: spaties als %20, de schuine streep als %2F.
+  assert.match(bewaar.url.search, /templatePath=default%20folder%2FT%20X/);
+
+  assert.equal(await api.kopieer(566), 567);
+  assert.equal(`${verzoeken[1].methode} ${verzoeken[1].url.pathname}`, "POST /1.0/mailings/566/copy");
+  await api.hernoem(567, "PSV Tools - hulp");
+  assert.equal(`${verzoeken[2].methode} ${verzoeken[2].url.pathname}`, "POST /1.0/mailings/567/name");
+  assert.match(verzoeken[2].body ?? "", /<name><!\[CDATA\[PSV Tools - hulp\]\]><\/name>/);
 
   await api.verwijder(7);
-  assert.deepEqual(verzoeken.slice(1).map((v) => `${v.methode} ${v.url.pathname}`), ["GET /1.0/mailings/7/state", "DELETE /1.0/mailings/7"]);
+  assert.deepEqual(verzoeken.slice(3).map((v) => `${v.methode} ${v.url.pathname}`), ["GET /1.0/mailings/7/state", "DELETE /1.0/mailings/7"]);
 
   status = "done";
   await assert.rejects(api.verwijder(8), /geen concept/);

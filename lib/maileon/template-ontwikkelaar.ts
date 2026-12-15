@@ -1,4 +1,4 @@
-import { leesStatus, maileonBytes, maileonMelding, maileonVraag } from "./concept";
+import { cdataXml, leesId, leesStatus, maileonBytes, maileonMelding, maileonVraag } from "./concept";
 import type { MaileonGet } from "./dm-performance";
 import { MAILEON_HOST, MAILEON_MIME, MaileonFout, leesMailings, type Mailing } from "./rapport";
 import { normaliseerMap } from "./template-map";
@@ -440,6 +440,9 @@ export interface OntwikkelApi {
   leesInhoud(id: number): Promise<Uint8Array>;
   /** Een nieuw concept in de nieuwe editor. */
   maakAan(naam: string, onderwerp: string): Promise<number>;
+  /** Een kopie van een mailing, als concept; geeft het ID van de kopie. */
+  kopieer(id: number): Promise<number>;
+  hernoem(id: number, naam: string): Promise<void>;
   zetInhoud(id: number, zip: Uint8Array): Promise<void>;
   /** De mailing als template in de mediatheek; geeft het pad dat Maileon gebruikte. */
   bewaarAlsTemplate(id: number, pad: string): Promise<string>;
@@ -466,20 +469,38 @@ export interface InMaileon {
 }
 
 /**
- * Zet het template in de mediatheek: een hulpconcept in de nieuwe editor met
- * de inhoud van het template, dat concept opslaan als template, en het
- * hulpconcept weer weghalen (alleen als het nog een concept is). `voorbeeld`
- * krijgt het hulpconcept vóór het weggaat, voor een voorbeeldlink.
+ * Zet het template onder Saved Templates: een hulpconcept met de inhoud van
+ * het template, dat concept opslaan als template, en het hulpconcept weer
+ * weghalen (alleen als het nog een concept is). `voorbeeld` krijgt het
+ * hulpconcept vóór het weggaat, voor een voorbeeldlink.
+ *
+ * Het hulpconcept is een kopie van de mail voor de opbouw (`basisId`), niet
+ * een nieuwe mailing: een mailing die via de API is aangemaakt heeft geen
+ * ontwerp van de editor erachter, en opslaan als template gaf daarop een
+ * interne fout (500) van Maileon. Lukt kopiëren niet, dan toch een nieuwe.
  */
 export async function zetTemplateInMaileon(
   api: OntwikkelApi,
   zip: Uint8Array,
   pad: string,
+  basisId: number,
   voorbeeld?: (mailingId: number) => Promise<void>,
   nu = new Date()
 ): Promise<InMaileon> {
   const hulpNaam = `PSV Tools - hulp voor template - ${nu.toISOString().slice(0, 19).replace("T", " ")}`;
-  const id = await inStap("hulpconcept aanmaken", () => api.maakAan(hulpNaam, "Hulpconcept voor een template"));
+  const id = await inStap("hulpconcept aanmaken", async () => {
+    let kopie: number;
+    try {
+      kopie = await api.kopieer(basisId);
+    } catch {
+      return api.maakAan(hulpNaam, "Hulpconcept voor een template");
+    }
+    // Zo is in Maileon te zien waar hij vandaan komt, als weghalen niet lukt.
+    await api.hernoem(kopie, hulpNaam).catch(() => undefined);
+    return kopie;
+  });
+  // Nooit de mail zelf aanpassen of weghalen.
+  if (id === basisId) throw new TemplateOntwikkelFout("Maileon gaf de mail zelf terug in plaats van een kopie.");
   let bewaard: string;
   try {
     await inStap("inhoud zetten", () => api.zetInhoud(id, zip));
@@ -515,11 +536,20 @@ export function maileonOntwikkelApi(config: { apiKey: string }, doeFetch: typeof
   const api: OntwikkelApi = {
     leesInhoud: (id) => templates.leesInhoud(id),
     maakAan: (naam, onderwerp) => templates.maakAan(naam, onderwerp, "cms2"),
+    async kopieer(id) {
+      const antwoord = await vraag("POST", `/mailings/${id}/copy`);
+      const kopie = leesId(antwoord);
+      if (!kopie) throw new MaileonFout(`Maileon gaf geen ID van de kopie terug (${antwoord.slice(0, 100)}).`, 502);
+      return kopie;
+    },
+    async hernoem(id, naam) {
+      await vraag("POST", `/mailings/${id}/name`, { body: cdataXml("name", naam) });
+    },
     zetInhoud: (id, zip) => templates.zetInhoud(id, zip),
     async bewaarAlsTemplate(id, pad) {
-      const antwoord = await vraag("POST", `/mailings/${id}/cms2/contents`, {
-        params: { templatePath: pad, removeTemplateLanguageMarkup: "false" },
-      });
+      // Spaties als %20, zoals in het voorbeeld van Maileon (`default%20folder%2FMy%20Example`), niet als +.
+      const query = `templatePath=${encodeURIComponent(pad)}&removeTemplateLanguageMarkup=false`;
+      const antwoord = await vraag("POST", `/mailings/${id}/cms2/contents?${query}`);
       return leesTemplatePad(antwoord, pad);
     },
     leesStatus: async (id) => leesStatus(await vraag("GET", `/mailings/${id}/state`)),

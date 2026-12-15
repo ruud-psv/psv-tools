@@ -557,14 +557,21 @@ Hoe het template ontstaat (`lib/maileon/template-ontwikkelaar.ts`):
   Maileon leest `[…]` als eigen code, en met "[Titel]" gaf het opslaan als
   template een interne fout (500). Een beeld dat verschilt blijft
   als voorbeeld staan, zonder alt-tekst en link.
-- **In Maileon**: een hulpconcept in de nieuwe editor (`POST /mailings` met
-  `editorVersion=2`), de zip erop (`PUT /mailings/{id}/cms2/contents`), het
-  voorbeeld ophalen voor de voorbeeldlink, en het concept opslaan als template
+- **In Maileon**: een hulpconcept als kopie van de mail voor de opbouw
+  (`POST /mailings/{id}/copy`, hernoemd naar "PSV Tools - hulp voor template
+  - …"), de zip erop (`PUT /mailings/{id}/cms2/contents`), het voorbeeld
+  ophalen voor de voorbeeldlink, en het concept opslaan als template
   (`POST /mailings/{id}/cms2/contents?templatePath=map/naam&removeTemplateLanguageMarkup=false`,
   bijvoorbeeld `default folder/TEMPLATE - PSV Business - Business-update`;
   bestaat de naam al, dan zet Maileon er zelf een nummer achter). Daarna haalt
   PSV Tools het hulpconcept weer weg (`DELETE /mailings/{id}`), alleen als het
-  nog een concept is. Lukt dat niet, dan staat het nummer in de uitkomst. Een
+  nog een concept is; de mail zelf nooit. Waarom een kopie: een mailing die
+  via de API is aangemaakt (`POST /mailings`) heeft geen ontwerp van de editor
+  erachter, en opslaan als template gaf daarop een interne fout (500) van
+  Maileon, ook met inhoud die als zip wel werkte. Lukt kopiëren niet, dan toch
+  een nieuwe mailing. Het pad gaat als `default%20folder%2FNaam`, zoals in het
+  voorbeeld van Maileon. Lukt weghalen niet, dan staat het nummer van het
+  hulpconcept in de uitkomst. Een
   fout van Maileon noemt de stap (mails ophalen, hulpconcept aanmaken, inhoud
   zetten, opslaan als template), op de pagina en in de logs.
 - **Zip**: dezelfde inhoud om zelf te importeren (`index.html` met markup en

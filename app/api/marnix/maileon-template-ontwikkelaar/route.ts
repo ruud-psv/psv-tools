@@ -202,7 +202,7 @@ export async function POST(req: NextRequest) {
   const bijgewerkt = new Date().toISOString();
   const concept = maileonConceptApi({ apiKey: cfg.apiKey });
   try {
-    const uitkomst = await zetTemplateInMaileon(api, zip, pad, async (mailingId) => {
+    const uitkomst = await zetTemplateInMaileon(api, zip, pad, invoer.basisId, async (mailingId) => {
       // Het voorbeeld van Maileon zelf, met een algemeen contact; zonder voorbeeld geen link.
       try {
         const html = await concept.leesVoorbeeld(mailingId);
