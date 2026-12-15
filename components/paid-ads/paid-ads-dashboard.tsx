@@ -370,7 +370,8 @@ export function PaidAdsDashboard() {
                 ))}
                 {data.warnings.map((w, i) => (
                   <p key={`w${i}`}>
-                    {PLATFORM_LABELS[w.platform]}: {WARNING_PARTS[w.part]} niet opgehaald — {w.message}
+                    {PLATFORM_LABELS[w.platform]}: {WARNING_PARTS[w.part]}
+                    {w.part === "resultaat" ? "" : " niet opgehaald"} — {w.message}
                   </p>
                 ))}
               </div>

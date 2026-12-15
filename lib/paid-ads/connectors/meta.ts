@@ -36,7 +36,7 @@ import {
   resolveObjectiveLabel,
   resolvePhase,
 } from "@/lib/paid-ads/mapping";
-import { RESULTAAT_DEFINITIES, actieTypes, definitieVoor, zoekConversie } from "@/lib/paid-ads/resultaten";
+import { RESULTAAT_DEFINITIES, actieTypes, datumTekst, definitieVoor, zoekConversie } from "@/lib/paid-ads/resultaten";
 import {
   assertCleanSecret,
   ConnectorConfigError,
@@ -660,20 +660,29 @@ function toCampaigns(
 /** Per campagne een eigen resultaat (actietypes), of `null` voor de standaard. */
 export type ResultaatVoor = (campagne: CampaignContext) => string[] | null;
 
-/** De eigen resultaten (`lib/paid-ads/resultaten.ts`) voor een set campagnes. */
+/** Hoe een eigen resultaat in een periode geteld is. */
+export interface EigenResultaatStatus {
+  /** `true`: alleen de aangepaste conversie. `false`: elke gebeurtenis van dat type, dus breder. */
+  precies: boolean;
+  /** JJJJ-MM-DD waarop de aangepaste conversie is aangemaakt, als hij gevonden is en Meta dat meegeeft. */
+  sinds: string | null;
+}
+
+/** De eigen resultaten (`lib/paid-ads/resultaten.ts`) voor een set campagnes in één periode. */
 export interface EigenResultaten {
   resultaatVoor: ResultaatVoor;
-  /**
-   * Per definitie die bij deze campagnes hoort (op naam): `true` als de
-   * aangepaste conversie in het account staat, `false` als er breder geteld
-   * wordt (elke gebeurtenis van dat type).
-   */
-  gevonden: Map<string, boolean>;
+  /** Per definitie die bij deze campagnes hoort, op naam. */
+  status: Map<string, EigenResultaatStatus>;
   /** Waarom de aangepaste conversies niet op te halen waren, of `null`. */
   fout: string | null;
 }
 
-const GEEN_EIGEN_RESULTATEN: EigenResultaten = { resultaatVoor: () => null, gevonden: new Map(), fout: null };
+const GEEN_EIGEN_RESULTATEN: EigenResultaten = { resultaatVoor: () => null, status: new Map(), fout: null };
+
+/** De dag uit Meta's tijdstip ("2026-12-16T10:15:00+0100"), of `null`. */
+function aanmaakDag(creationTime: string | undefined): string | null {
+  return /^(\d{4}-\d{2}-\d{2})/.exec(creationTime ?? "")?.[1] ?? null;
+}
 
 /** De aangepaste conversies veranderen zelden: een uur onthouden, een mislukte poging vijf minuten. */
 const CONVERSIES_TTL_MS = 60 * 60 * 1000;
@@ -705,11 +714,20 @@ function aangepasteConversies(config: MetaConfig): Promise<ConversiesOfFout> {
 }
 
 /**
- * Welke eigen resultaten gelden voor deze campagnes. Alleen als er een
- * campagne bij een definitie hoort, worden de aangepaste conversies van het
- * account opgehaald.
+ * Welke eigen resultaten gelden voor deze campagnes in deze periode. Alleen
+ * als er een campagne bij een definitie hoort, worden de aangepaste conversies
+ * van het account opgehaald.
+ *
+ * Een aangepaste conversie telt vermoedelijk pas vanaf het moment dat hij in
+ * Meta is aangemaakt. Begint de periode op of vóór die dag, dan telt daarom de
+ * bredere gebeurtenis (elke InitiateCheckout): anders lijken er in die periode
+ * te weinig resultaten en is de CPA te hoog.
  */
-async function eigenResultaten(config: MetaConfig, context: Map<string, CampaignContext>): Promise<EigenResultaten> {
+async function eigenResultaten(
+  config: MetaConfig,
+  context: Map<string, CampaignContext>,
+  window: FetchWindow
+): Promise<EigenResultaten> {
   const definities = RESULTAAT_DEFINITIES.filter((d) =>
     [...context.values()].some((ctx) => definitieVoor(ctx.businessUnit, ctx.phase, [d]))
   );
@@ -717,34 +735,40 @@ async function eigenResultaten(config: MetaConfig, context: Map<string, Campaign
 
   const { lijst, fout } = await aangepasteConversies(config);
   const acties = new Map<string, string[]>();
-  const gevonden = new Map<string, boolean>();
+  const status = new Map<string, EigenResultaatStatus>();
   for (const d of definities) {
-    const { acties: types, precies } = actieTypes(d, zoekConversie(lijst, d.naam)?.id ?? null);
+    const conversie = zoekConversie(lijst, d.naam);
+    const sinds = conversie ? aanmaakDag(conversie.creation_time) : null;
+    const bruikbaar = conversie !== null && (sinds === null || window.from > sinds);
+    const { acties: types, precies } = actieTypes(d, bruikbaar ? conversie.id : null);
     acties.set(d.naam, types);
-    gevonden.set(d.naam, precies);
+    status.set(d.naam, { precies, sinds });
   }
   return {
     resultaatVoor: (ctx) => {
       const d = definitieVoor(ctx.businessUnit, ctx.phase, definities);
       return d ? (acties.get(d.naam) ?? null) : null;
     },
-    gevonden,
+    status,
     fout,
   };
 }
 
-/** De waarschuwing voor het dashboard als een aangepaste conversie niet gevonden is. */
+/** De waarschuwing voor het dashboard als een eigen resultaat breder geteld is. */
 function eigenResultaatWaarschuwingen(eigen: EigenResultaten): Warning[] {
   const warnings: Warning[] = [];
-  for (const [naam, precies] of eigen.gevonden) {
+  for (const [naam, { precies, sinds }] of eigen.status) {
     if (precies) continue;
     const d = RESULTAAT_DEFINITIES.find((def) => def.naam === naam);
     if (!d) continue;
-    const reden = eigen.fout ? `de lijst kwam niet binnen (${eigen.fout})` : `"${naam}" staat niet in het account`;
-    warnings.push({
-      part: "resultaat",
-      message: `${reden}. Bij ${d.fase}campagnes van ${d.exploitatie} telt nu elke ${d.gebeurtenis}, ook buiten de regel.`,
-    });
+    const campagnes = `${d.fase}campagnes van ${d.exploitatie}`;
+    const breder = `elke ${d.gebeurtenis}, ook buiten de regel`;
+    const message = eigen.fout
+      ? `de lijst kwam niet binnen (${eigen.fout}). Bij ${campagnes} telt nu ${breder}.`
+      : sinds
+        ? `"${naam}" bestaat pas sinds ${datumTekst(sinds)}. Voor een periode die dan of eerder begint, telt bij ${campagnes} ${breder}.`
+        : `"${naam}" staat niet in het account. Bij ${campagnes} telt nu ${breder}.`;
+    warnings.push({ part: "resultaat", message });
   }
   return warnings;
 }
@@ -834,7 +858,7 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
   // Advertentiesets, advertenties, de dagreeks en de eigen resultaten zijn
   // onafhankelijk van elkaar.
   const [eigen, adSetRows, adRows, dailyRows] = await Promise.all([
-    eigenResultaten(config, toContext(campaignRows)),
+    eigenResultaten(config, toContext(campaignRows), window),
     fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
     fetchInsights(config, "ad", AD_FIELDS, window, { signal }),
     fetchInsights(config, "campaign", DAILY_FIELDS, window, { timeIncrement: 1, signal }),
@@ -1322,15 +1346,15 @@ export async function fetchMetaKern(
   context: Map<string, CampaignContext>;
   adSets: PaidAdsAdSet[];
   ads: PaidAdsAd[];
-  /** Per eigen resultaat dat meetelde: of de aangepaste conversie gevonden is. */
-  gevonden: Map<string, boolean>;
+  /** Per eigen resultaat dat meetelde: hoe het in deze periode geteld is. */
+  status: Map<string, EigenResultaatStatus>;
 }> {
   const config = getConfig();
   const { signal } = options;
   const campaignRows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
   const context = toContext(campaignRows);
-  const [{ resultaatVoor, gevonden }, adSetRows, adRows] = await Promise.all([
-    eigenResultaten(config, context),
+  const [{ resultaatVoor, status }, adSetRows, adRows] = await Promise.all([
+    eigenResultaten(config, context, window),
     fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
     options.ads ? fetchInsights(config, "ad", AD_FIELDS, window, { signal }) : Promise.resolve([]),
   ]);
@@ -1342,7 +1366,7 @@ export async function fetchMetaKern(
       .catch((error: unknown) => ({ nodes: null, error }));
     for (const ad of ads) ad.active = adIsActive(ad.id, statuses);
   }
-  return { context, adSets, ads, gevonden };
+  return { context, adSets, ads, status };
 }
 
 /** Een aangepaste conversie van het account. In Insights telt hij als `offsite_conversion.custom.<id>`. */
@@ -1352,6 +1376,8 @@ export interface MetaAangepasteConversie {
   custom_event_type?: string;
   rule?: string;
   is_archived?: boolean;
+  /** Wanneer hij is aangemaakt: "2026-12-16T10:15:00+0100". */
+  creation_time?: string;
 }
 
 /** De aangepaste conversies van het account (eerste 500). */
@@ -1359,7 +1385,7 @@ async function haalAangepasteConversies(config: MetaConfig, signal?: AbortSignal
   const body = await graphGet<{ data?: MetaAangepasteConversie[] }>(
     config,
     `${config.accountPath}/customconversions`,
-    { fields: "id,name,custom_event_type,rule,is_archived", limit: "500" },
+    { fields: "id,name,custom_event_type,rule,is_archived,creation_time", limit: "500" },
     signal
   );
   return body.data ?? [];
@@ -1496,7 +1522,7 @@ function summarizeTargeting(t: MetaTargeting): PaidTargeting {
 async function fetchCampaigns(window: FetchWindow, signal?: AbortSignal): Promise<PaidAdsCampaign[]> {
   const config = getConfig();
   const rows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
-  const { resultaatVoor } = await eigenResultaten(config, toContext(rows));
+  const { resultaatVoor } = await eigenResultaten(config, toContext(rows), window);
   return toCampaigns(config, rows, resultaatVoor).campaigns;
 }
 

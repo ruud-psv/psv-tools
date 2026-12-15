@@ -175,8 +175,9 @@ Voor de assistent komt daar bij:
   geldt.
 - De tabel voor het model noemt de afspraak, met de referentie van het Paid
   Team (tot en met 15 december 2026: € 2.400, 1.044 gebeurtenissen, € 2,30
-  per checkout). Vond de koppeling de aangepaste conversie niet, dan zegt de
-  tabel dat er breder geteld is (elke `InitiateCheckout`).
+  per checkout). Is er breder geteld (elke `InitiateCheckout`), omdat de
+  koppeling de aangepaste conversie niet vond of omdat hij in een van de
+  twee periodes nog niet bestond, dan zegt de tabel dat erbij.
 - De werklijst toont bij die advertentiesets "CPA per "Tours | bestel nu"".
 - De chat krijgt de afspraak in zijn instructies, en zoekt het ID zelf op met
   `ads_get_customconversions`.

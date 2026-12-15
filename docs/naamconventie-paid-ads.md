@@ -133,6 +133,11 @@ gebeurtenissen, dus € 2,30 per checkout.
   een campagne bij een afspraak hoort.
 - **Niet gevonden:** dan telt elke `InitiateCheckout` van die campagnes, ook buiten de regel, en
   staat er een waarschuwing bovenaan het dashboard.
+- **Pas aangemaakt:** een aangepaste conversie telt vermoedelijk pas vanaf het moment dat hij in
+  Meta is aangemaakt (niet bevestigd in de documentatie van Meta). Begint een periode op of vóór
+  die dag (`creation_time`), dan telt voor die periode elke `InitiateCheckout`, met een
+  waarschuwing. Dat geldt per periode: vergelijk je met een periode van vóór het aanmaken, dan is
+  die vergelijkingsperiode breder geteld. Het overzicht zegt dat onder de cijfers.
 - **CPA-doel:** het doel per exploitatie zet je in het dashboard zelf, onder Per exploitatie. Dat
   geldt voor alle fases samen. De assistent op `/yves/paid-ads` gebruikt voor deze campagnes het
   doel uit de afspraak.

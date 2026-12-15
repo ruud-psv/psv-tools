@@ -167,7 +167,8 @@ export function OverzichtView({
         {eigenResultaten.map((d) => (
           <p key={d.naam} className="mt-1 text-xs text-muted-foreground">
             Bij {d.fase}campagnes van {d.exploitatie} op Meta telt als resultaat &ldquo;{d.naam}&rdquo; ({d.omschrijving},{" "}
-            {d.gebeurtenis}, {d.regel}).
+            {d.gebeurtenis}, {d.regel}). Voor een periode die begint voordat die conversie in Meta bestond, telt elke{" "}
+            {d.gebeurtenis}.
           </p>
         ))}
       </div>

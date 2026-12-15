@@ -331,7 +331,14 @@ function mockTours(conversies: () => Response) {
   return aanvragen;
 }
 
-const TOURS = { id: "555", name: "Tours | bestel nu", custom_event_type: "INITIATED_CHECKOUT", is_archived: false };
+/** Aangemaakt ruim vóór `WINDOW` (14 september t/m 13 oktober). */
+const TOURS = {
+  id: "555",
+  name: "Tours | bestel nu",
+  custom_event_type: "INITIATED_CHECKOUT",
+  is_archived: false,
+  creation_time: "2026-08-01T10:15:00+0200",
+};
 
 /** Resultaten per onderdeel van het dashboard, voor campagne c1 (Tours) en c2 (FANclub). */
 async function resultatenPerOnderdeel() {
@@ -368,7 +375,7 @@ test("eigen resultaat: Museum & Tours telt Tours | bestel nu, overal in het dash
   assert.deepEqual(Object.fromEntries(vorige.map((c) => [c.id, c.metrics.results])), verwacht);
   const kern = await fetchMetaKern(WINDOW, { ads: true });
   assert.deepEqual(Object.fromEntries(kern.adSets.map((s) => [s.campaignId, s.metrics.results])), verwacht);
-  assert.deepEqual([...kern.gevonden], [["Tours | bestel nu", true]]);
+  assert.deepEqual([...kern.status], [["Tours | bestel nu", { precies: true, sinds: "2026-08-01" }]]);
 
   // De lijst aangepaste conversies is één keer opgehaald.
   assert.equal(aanvragen.conversies, 1);
@@ -384,7 +391,39 @@ test("eigen resultaat: niet gevonden, dan elke InitiateCheckout, met een waarsch
   assert.equal(result.warnings?.[0].part, "resultaat");
   assert.match(result.warnings![0].message, /"Tours \| bestel nu" staat niet in het account\. Bij conversiecampagnes van Museum & Tours telt nu elke InitiateCheckout/);
   const kern = await fetchMetaKern(WINDOW);
-  assert.deepEqual([...kern.gevonden], [["Tours | bestel nu", false]]);
+  assert.deepEqual([...kern.status], [["Tours | bestel nu", { precies: false, sinds: null }]]);
+});
+
+test("eigen resultaat: een periode die begint op of vóór het aanmaken telt elke InitiateCheckout", async () => {
+  // Aangemaakt binnen de periode: Meta telt hem pas vanaf dan.
+  mockTours(() => json({ data: [{ ...TOURS, creation_time: "2026-10-01T09:00:00+0200" }] }));
+  const { result, campagnes, sets } = await resultatenPerOnderdeel();
+  assert.deepEqual(campagnes, { c1: 20, c2: 3 });
+  assert.deepEqual(sets, { c1: 20, c2: 3 });
+  assert.equal(result.warnings?.[0].part, "resultaat");
+  assert.match(
+    result.warnings![0].message,
+    /^"Tours \| bestel nu" bestaat pas sinds 1 oktober 2026\. Voor een periode die dan of eerder begint, telt bij conversiecampagnes van Museum & Tours elke InitiateCheckout/
+  );
+  const kern = await fetchMetaKern(WINDOW);
+  assert.deepEqual([...kern.status], [["Tours | bestel nu", { precies: false, sinds: "2026-10-01" }]]);
+
+  // Aangemaakt op de eerste dag van de periode: die dag telt hij maar deels, dus ook breder.
+  vergeetAangepasteConversies();
+  mockTours(() => json({ data: [{ ...TOURS, creation_time: "2026-09-14T09:00:00+0200" }] }));
+  assert.deepEqual((await resultatenPerOnderdeel()).campagnes, { c1: 20, c2: 3 });
+
+  // Een dag eerder aangemaakt: de hele periode precies.
+  vergeetAangepasteConversies();
+  mockTours(() => json({ data: [{ ...TOURS, creation_time: "2026-09-13T09:00:00+0200" }] }));
+  const precies = await resultatenPerOnderdeel();
+  assert.deepEqual(precies.campagnes, { c1: 7, c2: 3 });
+  assert.deepEqual(precies.result.warnings, []);
+
+  // Zonder aanmaakdatum van Meta: precies.
+  vergeetAangepasteConversies();
+  mockTours(() => json({ data: [{ ...TOURS, creation_time: undefined }] }));
+  assert.deepEqual((await resultatenPerOnderdeel()).campagnes, { c1: 7, c2: 3 });
 });
 
 test("eigen resultaat: lukt de lijst niet, dan elke InitiateCheckout, en later opnieuw proberen", async () => {

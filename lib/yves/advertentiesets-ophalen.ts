@@ -58,7 +58,8 @@ export async function haalAdvertentiesetsOp(focus: string, signal?: AbortSignal)
     nu: new Date(),
     minDagen: LEERFASE_DAGEN,
     definities: RESULTAAT_DEFINITIES,
-    gevonden: nu.gevonden,
+    status: nu.status,
+    statusVorige: vorige.status,
   });
   return { selectie, vensters: v };
 }

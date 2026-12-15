@@ -71,6 +71,11 @@ export function actieTypes(def: ResultaatDefinitie, conversieId: string | null):
   return { acties: GEBEURTENIS_ACTIES[def.gebeurtenis] ?? [], precies: false };
 }
 
+/** "16 december 2026" voor "2026-12-16". */
+export function datumTekst(dag: string): string {
+  return new Date(`${dag}T12:00:00Z`).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 const euro = (n: number, decimalen: number) =>
   `€ ${new Intl.NumberFormat("nl-NL", { minimumFractionDigits: decimalen, maximumFractionDigits: decimalen }).format(n)}`;
 

@@ -207,14 +207,17 @@ test("selecteer en tabelTekst: een eigen resultaat met zijn eigen CPA-doel", () 
     definities: RESULTAAT_DEFINITIES,
   };
 
-  const precies = selecteer({ ...invoer, gevonden: new Map([["Tours | bestel nu", true]]) });
+  const status = (precies: boolean, sinds: string | null = null) => new Map([["Tours | bestel nu", { precies, sinds }]]);
+  const precies = selecteer({ ...invoer, status: status(true, "2026-08-01") });
   const tours = precies.regels.find((r) => r.id === "s1")!;
   const fanclub = precies.regels.find((r) => r.id === "s2")!;
   assert.equal(tours.cpaDoel, 4);
   assert.equal(tours.resultaat, "Tours | bestel nu");
   assert.equal(fanclub.cpaDoel, 8);
   assert.equal(fanclub.resultaat, null);
-  assert.deepEqual(precies.resultaten.map((r) => [r.definitie.naam, r.precies]), [["Tours | bestel nu", true]]);
+  assert.deepEqual(precies.resultaten, [
+    { definitie: RESULTAAT_DEFINITIES[0], precies: true, vorigePrecies: true, sinds: "2026-08-01" },
+  ]);
   assert.equal(cijfersVoor(tours).resultaat, "Tours | bestel nu");
   assert.equal(cijfersVoor(fanclub).resultaat, undefined);
 
@@ -222,11 +225,24 @@ test("selecteer en tabelTekst: een eigen resultaat met zijn eigen CPA-doel", () 
   assert.match(tekst, /EIGEN RESULTAAT: Voor conversiecampagnes van Museum & Tours/);
   assert.match(tekst, /resultaat: "Tours \| bestel nu" \(de CPA is de kosten per "Tours \| bestel nu"\)/);
   assert.match(tekst, /CPA € 2,30 \(doel € 4,00, 43% eronder\)/);
-  assert.doesNotMatch(tekst, /niet gevonden/);
+  assert.doesNotMatch(tekst, /Let op/);
 
+  const v = vensters("2026-12-09", 10);
   // Niet gevonden in het account: de tabel zegt dat er breder geteld is.
-  const breed = tabelTekst(selecteer(invoer), vensters("2026-12-09", 10), 10);
-  assert.match(breed, /"Tours \| bestel nu" is niet gevonden in het account\. Geteld is elke InitiateCheckout/);
+  const breed = tabelTekst(selecteer(invoer), v, 10);
+  assert.match(breed, /"Tours \| bestel nu" is niet gevonden in het account\. Daarom is elke InitiateCheckout geteld/);
+
+  // Pas aangemaakt: beide periodes breder.
+  const nieuw = tabelTekst(selecteer({ ...invoer, status: status(false, "2026-12-01") }), v, 10);
+  assert.match(nieuw, /bestaat pas sinds 1 december 2026\. Daarom is in deze periodes elke InitiateCheckout geteld/);
+
+  // Nu precies, daarvoor nog niet: voorzichtig vergelijken.
+  const overgang = tabelTekst(
+    selecteer({ ...invoer, status: status(true, "2026-11-25"), statusVorige: status(false, "2026-11-25") }),
+    v,
+    10
+  );
+  assert.match(overgang, /in de periode "daarvoor" bestond "Tours \| bestel nu" nog niet \(aangemaakt op 25 november 2026\); daar is elke InitiateCheckout geteld/);
 
   // Zonder Tours in de selectie geen uitleg over het eigen resultaat.
   const zonder = selecteer({ ...invoer, adSets: [invoer.adSets[1]] });
