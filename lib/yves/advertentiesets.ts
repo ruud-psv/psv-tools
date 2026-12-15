@@ -1,5 +1,6 @@
 import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
 import type { Aanbeveling, AanbevelingCijfers, Niveau } from "./analyse";
+import { definitieTekst, definitieVoor, type ResultaatDefinitie } from "./resultaten";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
@@ -50,6 +51,8 @@ export interface AdvertentiesetRegel {
   /** Even lang daarvoor; `null` als hij toen niet of nauwelijks liep. */
   vorige: DerivedMetrics | null;
   cpaDoel: number | null;
+  /** Een eigen resultaat (zoals "Tours | bestel nu"); `null` voor de standaard. */
+  resultaat: string | null;
   /** Advertenties die aan staan, de grootste besteding eerst. */
   advertenties: AdvertentieRegel[];
 }
@@ -58,6 +61,8 @@ export interface Selectie {
   regels: AdvertentiesetRegel[];
   /** Advertentiesets die aan staan maar nog in de leerfase zitten. */
   inLeerfase: { naam: string; dagenOnline: number }[];
+  /** De eigen resultaten die meetelden, en of de aangepaste conversie gevonden is. */
+  resultaten: { definitie: ResultaatDefinitie; precies: boolean }[];
 }
 
 export interface Vensters {
@@ -119,6 +124,10 @@ export interface SelectieInvoer {
   nu: Date;
   /** Leerfase in dagen: wie korter loopt, krijgt geen aanbeveling. */
   minDagen: number;
+  /** Eigen resultaten per exploitatie; hun CPA-doel gaat voor dat van het dashboard. */
+  definities?: ResultaatDefinitie[];
+  /** Per definitie (op naam): of de aangepaste conversie gevonden is. */
+  gevonden?: Map<string, boolean>;
 }
 
 /** Hoort deze campagne bij de focus (tekst in de naam, hoofdletters maken niet uit)? */
@@ -148,6 +157,7 @@ export function selecteer(input: SelectieInvoer): Selectie {
     }
     const ctx = input.context.get(set.campaignId);
     const exploitatie = ctx?.businessUnit ?? "Onbekend";
+    const definitie = definitieVoor(exploitatie, set.phase, input.definities ?? []);
     const eerder = vorige.get(set.id);
     regels.push({
       id: set.id,
@@ -163,7 +173,8 @@ export function selecteer(input: SelectieInvoer): Selectie {
       totaalBesteed: input.totaal.get(set.id) ?? null,
       nu: derive(set.metrics),
       vorige: eerder ? derive(eerder.metrics) : null,
-      cpaDoel: input.doelen[exploitatie] ?? null,
+      cpaDoel: definitie?.cpaDoel ?? input.doelen[exploitatie] ?? null,
+      resultaat: definitie?.naam ?? null,
       advertenties: input.ads
         .filter((a) => a.adSetId === set.id && a.active !== false)
         .sort((a, b) => b.metrics.spend - a.metrics.spend)
@@ -174,7 +185,12 @@ export function selecteer(input: SelectieInvoer): Selectie {
 
   regels.sort((a, b) => b.nu.spend - a.nu.spend);
   inLeerfase.sort((a, b) => b.dagenOnline - a.dagenOnline);
-  return { regels, inLeerfase };
+  // Alleen de eigen resultaten die bij een advertentieset in de analyse horen.
+  const gebruikt = new Set(regels.map((r) => r.resultaat).filter(Boolean));
+  const resultaten = (input.definities ?? [])
+    .filter((d) => gebruikt.has(d.naam))
+    .map((definitie) => ({ definitie, precies: input.gevonden?.get(definitie.naam) ?? false }));
+  return { regels, inLeerfase, resultaten };
 }
 
 /** De cijfers van een advertentieset voor bij een aanbeveling. */
@@ -188,6 +204,7 @@ export function cijfersVoor(r: AdvertentiesetRegel): AanbevelingCijfers {
     frequentie: r.nu.frequency,
     budget: r.budget,
     campagneId: r.campagneId,
+    ...(r.resultaat ? { resultaat: r.resultaat } : {}),
   };
 }
 
@@ -258,9 +275,19 @@ export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number): s
     `"Nu" is ${periode(v.nu)}; "daarvoor" is ${periode(v.vorige)}. Alleen advertentiesets die aan staan en langer dan ${minDagen} dagen lopen. Bedragen in euro's; Meta rekent budgetten in centen.`,
     "",
   ];
+  for (const { definitie, precies } of selectie.resultaten) {
+    regels.push(`EIGEN RESULTAAT: ${definitieTekst(definitie)}`);
+    if (!precies) {
+      regels.push(
+        `Let op: de aangepaste conversie "${definitie.naam}" is niet gevonden in het account. Geteld is elke ${definitie.gebeurtenis}, dus ook buiten de regel; noem dat bij je oordeel.`
+      );
+    }
+    regels.push("");
+  }
   for (const r of selectie.regels) {
     regels.push(`- ${r.naam} (advertentieset ${r.id})`);
     regels.push(`  campagne "${r.campagne}" (ID ${r.campagneId}), exploitatie ${r.exploitatie}, fase ${r.fase}`);
+    if (r.resultaat) regels.push(`  resultaat: "${r.resultaat}" (de CPA is de kosten per "${r.resultaat}")`);
     regels.push(
       `  ${r.dagenOnline} dagen online, ${budgetTekst(r.budget)}, biedstrategie ${r.biedstrategie ?? "onbekend"}, optimalisatie ${r.optimalisatie ?? "onbekend"}${r.totaalBesteed !== null ? `, totaal besteed ${euro(r.totaalBesteed)}` : ""}`
     );

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  fetchMetaAangepasteConversies,
   fetchMetaAdSetInstellingen,
   fetchMetaAdSetTotaal,
   fetchMetaCreativeImageUrls,
@@ -284,4 +285,50 @@ test("analyse: instellingen en totale besteding per advertentieset uit de lijst 
   mockGraph(() => graphError("kapot", 400));
   assert.equal((await fetchMetaAdSetTotaal(["2001"])).size, 0);
   assert.equal((await fetchMetaAdSetInstellingen([])).size, 0);
+});
+
+test("analyse: een eigen resultaat per campagne telt in plaats van de standaard", async () => {
+  const acties = [
+    { action_type: "offsite_conversion.fb_pixel_purchase", value: "3" },
+    { action_type: "offsite_conversion.custom.555", value: "7" },
+  ];
+  const tours = { campaign_id: "c1", objective: "OUTCOME_SALES", spend: "70", impressions: "1000", actions: acties };
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    const level = url.searchParams.get("level");
+    if (level === "campaign") return json({ data: [{ ...tours, campaign_name: "PSV | Museum | Conversie | Tours" }] });
+    if (level === "adset") return json({ data: [{ ...tours, adset_id: "2001", adset_name: "Tours | Nostalgie" }] });
+    return json({ data: [] });
+  }) as typeof fetch;
+
+  const standaard = await fetchMetaKern(WINDOW);
+  assert.equal(standaard.adSets[0].metrics.results, 3);
+
+  const eigen = await fetchMetaKern(WINDOW, {
+    resultaatVoor: (ctx) => (ctx.businessUnit === "Museum & Tours" && ctx.phase === "conversie" ? ["offsite_conversion.custom.555"] : null),
+  });
+  assert.equal(eigen.context.get("c1")?.businessUnit, "Museum & Tours");
+  assert.equal(eigen.adSets[0].metrics.results, 7);
+
+  // Geen eigen resultaat voor deze campagne: de standaard.
+  const anders = await fetchMetaKern(WINDOW, { resultaatVoor: () => null });
+  assert.equal(anders.adSets[0].metrics.results, 3);
+
+  // Komt het eigen resultaat niet voor, dan is het nul; geen terugval op aankopen.
+  const leeg = await fetchMetaKern(WINDOW, { resultaatVoor: () => ["offsite_conversion.custom.999"] });
+  assert.equal(leeg.adSets[0].metrics.results, 0);
+});
+
+test("analyse: de aangepaste conversies van het account", async () => {
+  const calls: URL[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    calls.push(url);
+    return json({ data: [{ id: "555", name: "Tours | bestel nu", custom_event_type: "INITIATED_CHECKOUT", is_archived: false }] });
+  }) as typeof fetch;
+
+  const lijst = await fetchMetaAangepasteConversies();
+  assert.deepEqual(lijst.map((c) => c.name), ["Tours | bestel nu"]);
+  assert.match(calls[0].pathname, /\/act_123\/customconversions$/);
+  assert.match(calls[0].searchParams.get("fields") ?? "", /name.*is_archived/);
 });

@@ -44,6 +44,8 @@ export interface AanbevelingCijfers {
   frequentie: number | null;
   budget: { euro: number; soort: "dag" | "looptijd"; niveau: "advertentieset" | "campagne"; entityId: string } | null;
   campagneId: string;
+  /** Een eigen resultaat, zoals "Tours | bestel nu"; zonder: aankopen of leads. */
+  resultaat?: string;
 }
 
 export interface Aanbeveling {
