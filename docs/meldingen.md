@@ -154,7 +154,10 @@ curl -X POST "https://tools.psv.nl/api/notify?dryRun=1" \
 
 ## De Architectuur-bron
 
-- Topic `architectuur.koppeling.storing`, bron `architectuur` (`lib/notify/sources/architectuur.ts`, met tests).
+- Topics `architectuur.koppeling.storing` en `architectuur.pakket.lek`, bron `architectuur`
+  (`lib/notify/sources/architectuur.ts`, met tests).
+- Ernstige lekken (kritiek of hoog) in npm-pakketten die live draaien: één melding per set
+  lekken.
 - Eén melding per storing van een koppeling, uit de nachtelijke controle (of **Nu controleren**
   in Beheer > Architectuur). Een controle ouder dan 26 uur meldt niets.
 - Welk kanaal hem krijgt: een route voor `architectuur.*` in Beheer > Meldingen. Zie

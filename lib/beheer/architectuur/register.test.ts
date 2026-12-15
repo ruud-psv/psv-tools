@@ -4,6 +4,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  EXTERNE_CODE,
+  PAKKET_UITLEG,
   BLOB_MAPPEN,
   BUNNY_ZONES,
   DIENSTEN,
@@ -157,4 +159,30 @@ test("sleutelPast kent groepen met *", () => {
   assert.ok(sleutelPast("GA_PROPERTY_*", "GA_PROPERTY_PSV"));
   assert.ok(!sleutelPast("GA_PROPERTY_*", "GA_SERVICE_ACCOUNT_JSON"));
   assert.ok(sleutelPast("CRON_SECRET", "CRON_SECRET"));
+});
+
+test("elk direct pakket uit package.json heeft een uitleg, en andersom", () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as Record<string, Record<string, string>>;
+  const namen = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})].sort();
+  assert.deepEqual(Object.keys(PAKKET_UITLEG).sort(), namen);
+});
+
+test("de code van buiten npm in het register is die in de workflows en edge scripts", () => {
+  const workflows = readdirSync(join(ROOT, ".github/workflows")).map((f) => readFileSync(join(ROOT, ".github/workflows", f), "utf8"));
+  const acties = new Set(workflows.flatMap((y) => [...y.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1])));
+  const edge = ["packages/groepsfoto-edge/src/main.ts", "packages/fotomoment-edge/src/main.ts"].map((p) => readFileSync(join(ROOT, p), "utf8"));
+  const imports = new Set(edge.flatMap((t) => [...t.matchAll(/from "(https:\/\/[^"]+)"/g)].map((m) => m[1])));
+
+  const inRegister = (soort: string) => EXTERNE_CODE.filter((e) => e.soort === soort);
+  assert.deepEqual(
+    inRegister("github-action").map((e) => `${e.naam}@${e.versie}`).sort(),
+    [...acties].sort(),
+    "pas EXTERNE_CODE aan bij een nieuwe of andere GitHub Action"
+  );
+  assert.deepEqual(
+    inRegister("edge-import").map((e) => e.bron).sort(),
+    [...imports].sort(),
+    "pas EXTERNE_CODE aan bij een nieuwe of andere import in een edge script"
+  );
+  for (const e of inRegister("edge-import")) assert.ok(e.bron.includes(`@${e.versie}`), `${e.id}: versie klopt niet met de bron`);
 });
