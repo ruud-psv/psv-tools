@@ -1,0 +1,191 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { briefNaarMail, leesBrief } from "@/lib/asana/brief";
+import { builderPunten, mailUitOpzet } from "@/lib/asana/mail";
+
+import {
+  LEGE_BRIEFING,
+  alsTaak,
+  amsterdamNaarUtc,
+  briefCopy,
+  briefNotes,
+  ctaLinks,
+  datumTekst,
+  footerVoor,
+  leesBriefing,
+  ontbreekt,
+  schoneKnoptekst,
+  schoneLink,
+  splitsAfsluiting,
+  taakNaam,
+  templateVoor,
+  type Briefing,
+} from "./brief";
+import { briefingVoorbeeld } from "./voorbeeld";
+
+const COMPLEET: Briefing = {
+  ...LEGE_BRIEFING,
+  titel: "Kaartverkoop PSV - Ajax",
+  exploitaties: ["TICKETING", "MKT"],
+  template: "kaartverkoop",
+  verzenddatum: "2027-02-08",
+  verzendtijd: "10:00",
+  doelgroepen: ["Fancardhouders", "Brede fanbase"],
+  optIn: "Ticketing",
+  optInFooter: "PSV Ticketing",
+  header: { url: "https://psveindhoven.b-cdn.net/mail-briefer/abc.jpg", bron: "fileflow", naam: "Aftrap" },
+  onderwerp: "🎟️ Scoor je tickets voor PSV - Ajax",
+  previewTekst: "De losse verkoop is gestart!",
+  tekst: `Hoi [voornaam],
+
+Op zondag 14 februari om 14.30 uur speelt PSV in het Philips Stadion tegen Ajax. De losse kaartverkoop is vandaag gestart.
+
+Praktische informatie
+De toegang verloopt digitaal via de PSV App.`,
+  knoppen: [{ tekst: "Scoor je tickets", link: "ticketshop.psv.nl/nl-NL/categories/PSV-1" }],
+  afsluiting: "Tot ziens in het Philips Stadion!",
+  headerLink: "",
+};
+
+test("een complete briefing geeft een concept zonder punten onder 'nodig'", () => {
+  const uitkomst = briefNaarMail(alsTaak(COMPLEET, { test: true, door: "Test Collega" }), { test: true, vandaag: "2027-02-01", uniek: "12345" });
+  assert.ok(uitkomst.opzet, "geen opzet");
+  assert.equal(uitkomst.opzet.template, "kaartverkoop");
+
+  const mail = mailUitOpzet(uitkomst.opzet);
+  const nodig = [...uitkomst.punten, ...builderPunten(mail.problemen)].filter((p) => p.soort === "nodig").map((p) => p.tekst);
+  assert.deepEqual(nodig, [], nodig.join(" | "));
+
+  assert.equal(uitkomst.velden.onderwerp, COMPLEET.onderwerp);
+  assert.equal(uitkomst.velden.snippet, COMPLEET.previewTekst);
+  assert.equal(uitkomst.velden.doelgroep, "Fancardhouders\nBrede fanbase");
+  assert.equal(uitkomst.velden.optIn, "Ticketing");
+  assert.equal(uitkomst.velden.footer, "Je ontvangt deze e-mail omdat je hebt aangegeven dat je interesse hebt in PSV Ticketing");
+  assert.equal(uitkomst.velden.dynamisch.keuze, "nee");
+  // De link van de knop is ook de link van de header.
+  assert.equal(uitkomst.opzet.heroLink, "https://ticketshop.psv.nl/nl-NL/categories/PSV-1");
+  assert.equal(uitkomst.opzet.aanhefText, "Hoi {VOORNAAM}");
+  assert.equal(uitkomst.opzet.afsluitRegel, "Tot ziens in het Philips Stadion!");
+  // Knop met link, en het kopje als blok met titel.
+  const knop = uitkomst.opzet.blocks.find((b) => b.heeftCta);
+  assert.equal(knop?.ctaLabel, "SCOOR JE TICKETS");
+  assert.equal(knop?.ctaUrl, "https://ticketshop.psv.nl/nl-NL/categories/PSV-1");
+  assert.ok(uitkomst.opzet.blocks.some((b) => b.titel === "Praktische informatie"));
+  // De naam van de mailing: zonder TEST, exploitatie en E-mail uit de taaknaam.
+  assert.match(uitkomst.opzet.mailNaam, /^TEST 12345 PSV Kaartverkoop - Kaartverkoop PSV-Ajax$/);
+});
+
+test("de exploitatie en het template staan in de beschrijving, zodat de automaat ze zonder custom fields leest", () => {
+  const notes = briefNotes(COMPLEET, { door: "Test Collega" });
+  assert.match(notes.split("\n")[0], /^MAIL BRIEFER: Exploitatie: TICKETING, MKT \| Template: PSV Kaartverkoop \| Aangevraagd via de Mail Briefer in PSV Tools door Test Collega$/);
+  // Geen DMID: die maakt Asana.
+  assert.doesNotMatch(notes, /DMID/);
+  // De datum staat erin, maar telt niet als doelgroep of ander veld.
+  assert.match(notes, /Datum verzending en tijd\nmaandag 8 februari 2027, 10\.00 uur\nDoelgroepen/);
+  const velden = leesBrief(notes);
+  assert.equal(velden.doelgroep, "Fancardhouders\nBrede fanbase");
+  assert.deepEqual(velden.ctaLinks, ["https://ticketshop.psv.nl/nl-NL/categories/PSV-1"]);
+});
+
+test("zonder template in de briefing: de automaat kiest het uit de exploitatie", () => {
+  const uitkomst = briefNaarMail(alsTaak({ ...COMPLEET, template: "", exploitaties: ["MERCH"] }, { test: true }), { test: true });
+  assert.equal(uitkomst.opzet?.template, "fanstore");
+});
+
+test("templateVoor: dezelfde regels als de automaat", () => {
+  assert.equal(templateVoor({ titel: "Kaartverkoop", exploitaties: ["TICKETING"] }), "kaartverkoop");
+  assert.equal(templateVoor({ titel: "Pre-match PSV - AZ", exploitaties: ["MKT"] }), "prematch");
+  assert.equal(templateVoor({ titel: "Black Friday", exploitaties: ["MERCH"] }), "fanstore");
+  assert.equal(templateVoor({ titel: "Nieuwsbrief", exploitaties: ["FANCLUB"] }), null);
+});
+
+test("briefCopy: tekst, knoppen, afsluiting; knoppen zonder tekst of link vallen weg", () => {
+  const copy = briefCopy({
+    tekst: "Hoi [voornaam],\n\nTekst.",
+    knoppen: [
+      { tekst: "Koop: nu", link: "www.psv.nl/a" },
+      { tekst: "", link: "https://psv.nl/b" },
+    ],
+    afsluiting: "Met vriendelijke groet,\n\nPSV",
+  });
+  assert.equal(copy, "Hoi [voornaam],\n\nTekst.\n\nButton: Koop nu: https://www.psv.nl/a\n\nMet vriendelijke groet,\n\nPSV");
+});
+
+test("ctaLinks: de knoppen, of zonder knop de link van de header", () => {
+  assert.deepEqual(ctaLinks({ knoppen: [{ tekst: "A", link: "psv.nl/a" }, { tekst: "B", link: "psv.nl/a" }], headerLink: "psv.nl/h" }), ["https://psv.nl/a"]);
+  assert.deepEqual(ctaLinks({ knoppen: [], headerLink: "psv.nl/h" }), ["https://psv.nl/h"]);
+  assert.deepEqual(ctaLinks({ knoppen: [], headerLink: "" }), []);
+});
+
+test("zonder knop: de link van de header wordt de link van de mail, met een melding dat er geen knop is", () => {
+  const b = { ...COMPLEET, knoppen: [], headerLink: "psv.nl/tickets" };
+  assert.deepEqual(ontbreekt(b, "vormgeving"), []);
+  const uitkomst = briefNaarMail(alsTaak(b, { test: true }), { test: true });
+  assert.equal(uitkomst.opzet?.heroLink, "https://psv.nl/tickets");
+  assert.ok(uitkomst.punten.some((p) => /Geen knop gevonden/.test(p.tekst)));
+});
+
+test("schoneLink en schoneKnoptekst", () => {
+  assert.equal(schoneLink("psv.nl/tickets"), "https://psv.nl/tickets");
+  assert.equal(schoneLink("www.psv.nl"), "https://www.psv.nl");
+  assert.equal(schoneLink(" https://psv.nl/x?a=1 "), "https://psv.nl/x?a=1");
+  assert.equal(schoneLink("https://"), "");
+  assert.equal(schoneLink("geen link"), "");
+  assert.equal(schoneLink("javascript:alert(1)"), "");
+  assert.equal(schoneKnoptekst("  Scoor:  tickets  "), "Scoor tickets");
+});
+
+test("splitsAfsluiting: groet tot het eind, of een slotzin als laatste alinea", () => {
+  assert.deepEqual(splitsAfsluiting("Hoi,\n\nTekst.\n\nMet sportieve groet,\nPSV"), { tekst: "Hoi,\n\nTekst.", afsluiting: "Met sportieve groet,\nPSV" });
+  assert.deepEqual(splitsAfsluiting("Tekst.\n\nTot ziens bij PSV - Vitesse!"), { tekst: "Tekst.", afsluiting: "Tot ziens bij PSV - Vitesse!" });
+  assert.deepEqual(splitsAfsluiting("Alleen tekst."), { tekst: "Alleen tekst.", afsluiting: "" });
+});
+
+test("taakNaam: exploitatie in hoofdletters vooraan, TEST in het testbord", () => {
+  assert.equal(taakNaam({ titel: "Kaartverkoop | PSV - Ajax", exploitaties: ["Ticketing", "MKT"] }, true), "TEST | TICKETING, MKT | Kaartverkoop - PSV - Ajax | E-mail");
+  assert.equal(taakNaam({ titel: "Black Friday", exploitaties: ["MERCH"] }, false), "MERCH | Black Friday | E-mail");
+});
+
+test("ontbreekt: per stap wat er nog mist", () => {
+  assert.deepEqual(ontbreekt(COMPLEET, "campagne", "2027-02-01"), []);
+  assert.deepEqual(ontbreekt(COMPLEET, "vormgeving"), []);
+  assert.deepEqual(ontbreekt({ ...COMPLEET, verzenddatum: "2027-01-01" }, "campagne", "2027-02-01"), ["De verzenddatum ligt in het verleden."]);
+  assert.deepEqual(ontbreekt(LEGE_BRIEFING, "campagne"), [
+    "Waar gaat de mail over?",
+    "Kies een exploitatie.",
+    "Kies een verzenddatum.",
+    "Kies een doelgroep.",
+    "Kies een opt-in.",
+  ]);
+  assert.deepEqual(ontbreekt({ ...COMPLEET, knoppen: [{ tekst: "", link: "x" }] }, "vormgeving"), ["Knop heeft geen tekst.", "Knop heeft geen geldige link."]);
+});
+
+test("datum, tijd en de deadline in Asana", () => {
+  assert.equal(datumTekst("2027-02-14"), "zondag 14 februari 2027");
+  // Wintertijd (UTC+1) en zomertijd (UTC+2).
+  assert.equal(amsterdamNaarUtc("2027-02-14", "10:00"), "2027-02-14T09:00:00.000Z");
+  assert.equal(amsterdamNaarUtc("2027-07-01", "10:00"), "2027-07-01T08:00:00.000Z");
+  assert.equal(amsterdamNaarUtc("2027-13-01", "10:00"), null);
+  assert.equal(footerVoor(""), "");
+});
+
+test("leesBriefing: alleen bekende velden, onbekend template wordt leeg, header alleen met https", () => {
+  const b = leesBriefing({ ...COMPLEET, template: "bestaatniet", header: { url: "http://x", bron: "upload" }, extra: "weg", knoppen: [{ tekst: "A", link: "b" }, {}, {}] });
+  assert.equal(b.template, "");
+  assert.equal(b.header, null);
+  assert.equal(b.knoppen.length, 2);
+  assert.equal("extra" in b, false);
+  assert.deepEqual(leesBriefing(null), { ...LEGE_BRIEFING, verzendtijd: "" });
+});
+
+test("het voorbeeld: de gekozen header, zonder de melding over de DMID", () => {
+  const voorbeeld = briefingVoorbeeld(COMPLEET, { vandaag: "2027-02-01" });
+  assert.equal(voorbeeld.template, "kaartverkoop");
+  assert.ok(voorbeeld.voorbeeld.includes(COMPLEET.header!.url));
+  assert.ok(!voorbeeld.punten.some((p) => /DMID/.test(p.tekst)), voorbeeld.punten.map((p) => p.tekst).join(" | "));
+  assert.ok(!voorbeeld.punten.some((p) => p.soort === "nodig"));
+
+  const zonderHeader = briefingVoorbeeld({ ...COMPLEET, header: null }, { vandaag: "2027-02-01" });
+  assert.ok(zonderHeader.punten.some((p) => /Geen header gekozen/.test(p.tekst)));
+});

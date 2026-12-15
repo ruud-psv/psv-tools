@@ -45,6 +45,8 @@ export interface VoorbeeldRecord {
   bron: "maileon" | "export";
   mailingId: number;
   bijgewerkt: string;
+  /** Een voorbeeld uit de Mail Briefer, zonder concept in Maileon (`mailingId` is dan 0). Alleen die werkt de briefer bij. */
+  tool?: "mail-briefer";
 }
 
 export function conceptSleutel(dmid: string | undefined, naam: string): string {

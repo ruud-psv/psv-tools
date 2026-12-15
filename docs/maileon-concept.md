@@ -116,6 +116,10 @@ Vercel Blob, privé:
 
 ## Koppeling met Asana
 
+Taken met een content brief maak je met de hand, of met de **Mail Briefer**
+(`/marnix/mail-briefer`, zie `docs/mail-briefer.md`): een formulier in vier
+stappen dat de brief in dit sjabloon in het testproject zet.
+
 **Alleen het testproject** "TEST | Mail-automatisering Claude | niet
 gebruiken" (`TESTPROJECT` in `lib/asana/client.ts`). Dat project is privé en
 heeft geen regels en geen custom fields, zodat een reactie of een andere
