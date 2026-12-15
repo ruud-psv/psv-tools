@@ -1,6 +1,6 @@
 import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
 import type { Aanbeveling, AanbevelingCijfers, Niveau } from "./analyse";
-import { definitieTekst, definitieVoor, type ResultaatDefinitie } from "./resultaten";
+import { definitieTekst, definitieVoor, type ResultaatDefinitie } from "@/lib/paid-ads/resultaten";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";

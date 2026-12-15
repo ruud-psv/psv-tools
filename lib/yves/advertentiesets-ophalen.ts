@@ -1,11 +1,9 @@
 import {
-  fetchMetaAangepasteConversies,
   fetchMetaAdSetInstellingen,
   fetchMetaAdSetTotaal,
   fetchMetaKern,
   isMetaConfigured,
   metaAccountPath,
-  type ResultaatVoor,
 } from "@/lib/paid-ads/connectors/meta";
 import { leesDoelen } from "@/lib/paid-ads/doelen-store";
 import { LEERFASE_DAGEN } from "@/lib/paid-ads/methode";
@@ -13,14 +11,14 @@ import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
 import { inFocus, selecteer, vensters, type Selectie, type Vensters } from "./advertentiesets";
 import { AD_ACCOUNT_ID } from "./meta-mcp";
-import { RESULTAAT_DEFINITIES, actieTypes, definitieVoor, zoekConversie } from "./resultaten";
+import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 
 /**
  * Haalt de cijfers voor de analyse op met de koppeling van het Paid
  * Ads-dashboard (`META_ADS_ACCESS_TOKEN`), en de CPA-doelen die collega's in
  * het dashboard instellen. Waar een eigen resultaat is afgesproken
- * (`./resultaten.ts`), telt dat als resultaat, met zijn eigen CPA-doel.
- * Alleen lezen.
+ * (`lib/paid-ads/resultaten.ts`), telt dat als resultaat, net als in het
+ * dashboard, met zijn eigen CPA-doel. Alleen lezen.
  */
 
 export class AnalyseDataFout extends Error {}
@@ -34,28 +32,11 @@ export async function haalAdvertentiesetsOp(focus: string, signal?: AbortSignal)
     throw new AnalyseDataFout(`Paid Ads leest account ${metaAccountPath()}, maar de assistent werkt met ${AD_ACCOUNT_ID}.`);
   }
 
-  // De aangepaste conversies, voor de eigen resultaten. Lukt het niet, dan
-  // telt de gebeurtenis zelf (breder); de tabel zegt dat.
-  const conversies = await fetchMetaAangepasteConversies().catch((err) => {
-    console.warn("[yves/paid-ads] aangepaste conversies niet opgehaald:", err instanceof Error ? err.message : err);
-    return [];
-  });
-  const acties = new Map<string, string[]>();
-  const gevonden = new Map<string, boolean>();
-  for (const d of RESULTAAT_DEFINITIES) {
-    const { acties: types, precies } = actieTypes(d, zoekConversie(conversies, d.naam)?.id ?? null);
-    acties.set(d.naam, types);
-    gevonden.set(d.naam, precies);
-  }
-  const resultaatVoor: ResultaatVoor = (ctx) => {
-    const d = definitieVoor(ctx.businessUnit, ctx.phase);
-    return d ? (acties.get(d.naam) ?? null) : null;
-  };
-
+  // Eigen resultaten (zoals Tours | bestel nu) rekent de koppeling zelf mee.
   const v = vensters(todayInAmsterdam(), LEERFASE_DAGEN);
   const [nu, vorige, doelen] = await Promise.all([
-    fetchMetaKern(v.nu, { ads: true, signal, resultaatVoor }),
-    fetchMetaKern(v.vorige, { signal, resultaatVoor }),
+    fetchMetaKern(v.nu, { ads: true, signal }),
+    fetchMetaKern(v.vorige, { signal }),
     leesDoelen(),
   ]);
 
@@ -77,7 +58,7 @@ export async function haalAdvertentiesetsOp(focus: string, signal?: AbortSignal)
     nu: new Date(),
     minDagen: LEERFASE_DAGEN,
     definities: RESULTAAT_DEFINITIES,
-    gevonden,
+    gevonden: nu.gevonden,
   });
   return { selectie, vensters: v };
 }

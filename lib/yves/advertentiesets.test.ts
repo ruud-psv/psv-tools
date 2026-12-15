@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { budgetVan, cijfersVoor, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
-import { RESULTAAT_DEFINITIES } from "./resultaten";
+import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 import { derive } from "@/lib/paid-ads/derive";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { PaidAdsAd, PaidAdsAdSet, PaidMetrics } from "@/lib/paid-ads/types";

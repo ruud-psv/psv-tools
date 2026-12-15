@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { requireEmail } from "@/lib/api-session";
 import { buildPaidAdsContext } from "@/lib/paid-ads/analysis";
 import { METHODE_TEKST } from "@/lib/paid-ads/methode";
+import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import type { PaidAdsResponse } from "@/lib/paid-ads/types";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
@@ -37,7 +38,10 @@ Zo antwoord je:
 - Opmaak: alinea's, opsommingen met "- " en **vet**. Geen tabellen of kopjes. Geen em-dash.
 - Schrijf in het Nederlands.
 
-${METHODE_TEKST}`;
+${METHODE_TEKST}
+
+AFGESPROKEN RESULTATEN (alleen Meta; in de cijfers hieronder telt dit resultaat al mee):
+${definitiesTekst()}`;
 
 const WEIGERING = "Op deze vraag kan ik geen antwoord geven. Stel hem gerust anders.";
 

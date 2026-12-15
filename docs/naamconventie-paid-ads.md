@@ -107,6 +107,39 @@ een bestaande campagne, dan verandert daarmee ook met terugwerkende kracht hoe h
 periodes geclassificeerd wordt. Voor consistente reeksen is dat meestal juist wenselijk, maar
 het is goed om te weten voordat iemand een bulk-hernoeming doet.
 
+## Wat als resultaat telt
+
+Per fase telt het dashboard een vast resultaat: aankopen, leads of aanmeldingen bij conversie,
+kliks bij verkeer, weergaven bij bereik (`RESULT_ACTIONS` in `lib/paid-ads/connectors/meta.ts`).
+Per exploitatie en fase kan het Paid Team op Meta iets anders afspreken. Die afspraken staan in
+`RESULTAAT_DEFINITIES` in `lib/paid-ads/resultaten.ts`:
+
+| Exploitatie | Fase | Resultaat | Gebeurtenis en regel | CPA-doel |
+|---|---|---|---|---|
+| Museum & Tours | conversie | aangepaste conversie "Tours \| bestel nu" (Bestel nu knop) | `InitiateCheckout`, URL bevat `detail/stadiontour-1` | € 4 |
+
+Ter vergelijking gaf het Paid Team op: tot en met 15 december 2026 € 2.400 uitgegeven, 1.044
+gebeurtenissen, dus € 2,30 per checkout.
+
+- **Welke campagnes:** exploitatie en fase komen uit de campagnenaam, zoals hierboven. Een
+  stadiontourcampagne die niet als Museum & Tours en conversie herkend wordt, telt op de standaard.
+- **Overal in het dashboard:** totalen, per exploitatie, campagnes, advertentiesets,
+  advertenties, de dagreeks, leeftijd en geslacht, de vergelijkingsperiodes en de vragen aan het
+  dashboard. Alleen op Meta; Google, TikTok en LinkedIn tellen hun eigen conversies. De
+  doelstelling (Aankopen) blijft die van Meta, en conversiewaarde en ROAS blijven op de aankopen.
+- **Opzoeken:** de koppeling zoekt de aangepaste conversie op naam in het account (hoofdletters
+  en spaties maken niet uit, gearchiveerde tellen niet) en telt dan alleen
+  `offsite_conversion.custom.<id>`. De lijst wordt een uur onthouden. Dat gebeurt alleen als er
+  een campagne bij een afspraak hoort.
+- **Niet gevonden:** dan telt elke `InitiateCheckout` van die campagnes, ook buiten de regel, en
+  staat er een waarschuwing bovenaan het dashboard.
+- **CPA-doel:** het doel per exploitatie zet je in het dashboard zelf, onder Per exploitatie. Dat
+  geldt voor alle fases samen. De assistent op `/yves/paid-ads` gebruikt voor deze campagnes het
+  doel uit de afspraak.
+- **Een nieuwe afspraak:** voeg een regel toe aan `RESULTAAT_DEFINITIES`, met de naam van de
+  aangepaste conversie precies zoals in Meta. Voor een andere gebeurtenis dan `InitiateCheckout`
+  ook de actietypes in `GEBEURTENIS_ACTIES`, voor als de conversie niet te vinden is.
+
 ## Open punten
 
 - Er is nog geen exploitatie voor **werving en vacatures** (bijvoorbeeld "Vacatures horeca").

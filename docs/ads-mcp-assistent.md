@@ -103,9 +103,9 @@ stappen:
      ROAS;
    - het CPA-doel van de exploitatie, zoals collega's het in het dashboard
      instellen (`lib/paid-ads/doelen-store.ts`), en hoeveel de CPA erboven of
-     eronder zit. Is er voor die exploitatie een eigen resultaat afgesproken
-     (zie [Eigen resultaten](#eigen-resultaten)), dan tellen dat resultaat en
-     zijn CPA-doel;
+     eronder zit. Is er voor die exploitatie en fase een eigen resultaat
+     afgesproken (zie [Eigen resultaten](#eigen-resultaten)), dan telt het
+     CPA-doel van die afspraak;
    - de advertenties die aan staan (maximaal 6, grootste besteding eerst).
 
    De regels staan in `lib/yves/advertentiesets.ts` (met tests). Leest Paid
@@ -162,37 +162,24 @@ tekst klaar om in een mail of Asana-taak te plakken (`adviesTekst`).
 
 ## Eigen resultaten
 
-Standaard telt als resultaat wat het Paid Ads-dashboard telt: aankopen of
-leads bij conversie, kliks bij verkeer, weergaven bij bereik. Het Paid Team
-kan per exploitatie en fase iets anders afspreken. Dat staat in
-`RESULTAAT_DEFINITIES` (`lib/yves/resultaten.ts`, met tests):
+Waar het Paid Team per exploitatie en fase een eigen resultaat afsprak (zoals
+"Tours | bestel nu" bij de conversiecampagnes van Museum & Tours), telt de
+Meta-koppeling dat als resultaat, in het Paid Ads-dashboard en in de
+analyse hier. Hoe dat werkt en waar de afspraken staan:
+[Wat als resultaat telt](naamconventie-paid-ads.md#wat-als-resultaat-telt).
 
-| Exploitatie | Fase | Resultaat | Gebeurtenis en regel | CPA-doel |
-|---|---|---|---|---|
-| Museum & Tours | conversie | aangepaste conversie "Tours \| bestel nu" (Bestel nu knop) | `InitiateCheckout`, URL bevat `detail/stadiontour-1` | € 4 |
+Voor de assistent komt daar bij:
 
-Ter vergelijking gaf het Paid Team op: tot en met 15 december 2026 € 2.400
-uitgegeven, 1.044 gebeurtenissen, dus € 2,30 per checkout.
-
-Zo werkt het:
-
-- De analyse zoekt de aangepaste conversie op naam op in het account
-  (`fetchMetaAangepasteConversies`, `zoekConversie`) en telt dan alleen
-  `offsite_conversion.custom.<id>` als resultaat (`resultaatVoor` in
-  `fetchMetaKern`). Het CPA-doel van de definitie gaat voor dat uit het
-  dashboard.
-- Vindt hij de conversie niet (andere naam, of geen toegang), dan telt elke
-  `InitiateCheckout`, ook buiten de regel. De tabel voor het model zegt dat
-  erbij.
+- Het CPA-doel van de definitie (€ 4 voor Tours | bestel nu) gaat voor het
+  CPA-doel van de exploitatie uit het dashboard, dat voor alle fases samen
+  geldt.
+- De tabel voor het model noemt de afspraak, met de referentie van het Paid
+  Team (tot en met 15 december 2026: € 2.400, 1.044 gebeurtenissen, € 2,30
+  per checkout). Vond de koppeling de aangepaste conversie niet, dan zegt de
+  tabel dat er breder geteld is (elke `InitiateCheckout`).
 - De werklijst toont bij die advertentiesets "CPA per "Tours | bestel nu"".
 - De chat krijgt de afspraak in zijn instructies, en zoekt het ID zelf op met
   `ads_get_customconversions`.
-
-Het **Paid Ads-dashboard** zelf telt nog op de standaard; daar is niets
-veranderd. Een nieuwe afspraak: voeg een regel toe aan
-`RESULTAAT_DEFINITIES`, met de naam van de aangepaste conversie precies zoals
-in Meta. Voor een andere gebeurtenis dan `InitiateCheckout` ook de
-actietypes in `GEBEURTENIS_ACTIES`, voor als de conversie niet te vinden is.
 
 ## De analyse van elke ochtend
 
@@ -402,7 +389,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Tabbladen | `components/yves/paid-ads-test.tsx` |
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
-| Eigen resultaten (zoals Tours \| bestel nu) | `lib/yves/resultaten.ts` (met tests), `fetchMetaAangepasteConversies` in `lib/paid-ads/connectors/meta.ts` |
+| Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
 | Analyse maken (knop en ochtend) | `lib/yves/analyse-maken.ts`, `app/api/yves/paid-ads/analyse/route.ts`, `app/api/yves/paid-ads/dagelijks/route.ts`, `lib/yves/dagelijks.ts` (met tests) |
 | Melding in Teams | `lib/notify/sources/paid-ads.ts` (met tests), `lib/notify/sources/index.ts` |

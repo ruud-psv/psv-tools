@@ -8,7 +8,7 @@ import { meetModelgebruik } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { maakVoorstel } from "@/lib/yves/analyse";
-import { definitiesTekst } from "@/lib/yves/resultaten";
+import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import { isWijziging, invoerTekst, omschrijving, type LogRegel } from "@/lib/yves/logboek";
 import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, metaMcpToken } from "@/lib/yves/meta-mcp-lijst";
 import {

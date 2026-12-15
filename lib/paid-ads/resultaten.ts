@@ -1,14 +1,13 @@
 import type { PaidPhase } from "@/lib/paid-ads/types";
 
 /**
- * Eigen resultaten per exploitatie, zoals het Paid Team ze afsprak. Waar een
- * definitie staat, telt de analyse op `/yves/paid-ads` (en de chat) die
- * gebeurtenis als resultaat, met het CPA-doel van de definitie. Elders geldt
- * de standaard van het Paid Ads-dashboard (aankopen, leads) en het CPA-doel
- * uit het dashboard.
- *
- * Het Paid Ads-dashboard zelf telt nog op de standaard; zie
- * `docs/ads-mcp-assistent.md`.
+ * Eigen resultaten per exploitatie en fase, zoals het Paid Team ze afsprak.
+ * Waar een definitie staat, telt de Meta-koppeling
+ * (`lib/paid-ads/connectors/meta.ts`) die aangepaste conversie als resultaat,
+ * in plaats van de standaard (aankopen, leads, aanmeldingen). Dat geldt voor
+ * het Paid Ads-dashboard en voor de assistent op `/yves/paid-ads`; die toetst
+ * daarbij ook aan het CPA-doel van de definitie. Pure module: ook in de
+ * browser te gebruiken. Zie `docs/naamconventie-paid-ads.md`.
  */
 
 export interface ResultaatDefinitie {

@@ -4,6 +4,7 @@ import { effortVoor, fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen
 import { modelVoor } from "@/lib/modellen/store";
 import { meetModelgebruik, type ModelMeter } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
+import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
 import { cijfersVoor, itemVoor, tabelTekst } from "./advertentiesets";
@@ -20,7 +21,6 @@ import {
   resultaatTekst,
 } from "./meta-mcp";
 import { bewaarAnalyse, nieuwId } from "./opslag";
-import { definitiesTekst } from "./resultaten";
 
 /**
  * Een analyse maken voor `/yves/paid-ads`: voor de knop "Nieuwe analyse"

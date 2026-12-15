@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-paid-ads-tours-bestel-nu",
+    datum: "2026-12-15",
+    soort: "verbeterd",
+    titel: "Paid Ads telt bij Museum & Tours de klik op Bestel nu",
+    tekst:
+      "Bij de conversiecampagnes van Museum & Tours op Meta telt nu elke klik op de Bestel nu-knop van de stadiontour als resultaat. Zo zie je meteen wat een bezoeker die wil boeken kost.",
+    href: "/dashboard/paid-ads",
+  },
+  {
     id: "2026-12-dm-accounts-triggers",
     datum: "2026-12-04",
     soort: "nieuw-in",

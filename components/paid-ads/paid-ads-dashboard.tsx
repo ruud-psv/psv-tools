@@ -65,6 +65,7 @@ const WARNING_PARTS: Record<PaidAdsWarning["part"], string> = {
   demographics: "leeftijd en geslacht",
   targeting: "targeting",
   status: "aan/uit-status van advertenties",
+  resultaat: "aangepaste conversie",
 };
 
 export function PaidAdsDashboard() {

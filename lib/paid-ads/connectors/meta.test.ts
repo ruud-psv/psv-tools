@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  fetchMetaAangepasteConversies,
   fetchMetaAdSetInstellingen,
   fetchMetaAdSetTotaal,
   fetchMetaCreativeImageUrls,
@@ -9,6 +8,7 @@ import {
   isMetaId,
   metaAccountPath,
   metaConnector,
+  vergeetAangepasteConversies,
 } from "./meta";
 
 /** 60 advertentiesets: twee blokken voor de targeting, van 50 en van 10. */
@@ -20,6 +20,7 @@ const WINDOW = { from: "2026-09-14", to: "2026-10-13" };
 const realFetch = globalThis.fetch;
 
 beforeEach(() => {
+  vergeetAangepasteConversies();
   process.env.META_ADS_ACCESS_TOKEN = "test-token";
   process.env.META_ADS_ACCOUNT_ID = "123";
   // De koppeling logt elke mislukte laag; in de testuitvoer is dat ruis.
@@ -287,48 +288,123 @@ test("analyse: instellingen en totale besteding per advertentieset uit de lijst 
   assert.equal((await fetchMetaAdSetInstellingen([])).size, 0);
 });
 
-test("analyse: een eigen resultaat per campagne telt in plaats van de standaard", async () => {
-  const acties = [
-    { action_type: "offsite_conversion.fb_pixel_purchase", value: "3" },
-    { action_type: "offsite_conversion.custom.555", value: "7" },
-  ];
-  const tours = { campaign_id: "c1", objective: "OUTCOME_SALES", spend: "70", impressions: "1000", actions: acties };
+/* ---------------------------------------------------- eigen resultaten -- */
+
+/** Een rij met een aankoop, een "Tours | bestel nu" (ID 555) en de InitiateCheckouts van de pixel. */
+const ACTIES = [
+  { action_type: "offsite_conversion.fb_pixel_purchase", value: "3" },
+  { action_type: "offsite_conversion.custom.555", value: "7" },
+  { action_type: "offsite_conversion.fb_pixel_initiate_checkout", value: "20" },
+];
+
+/**
+ * Een account met een conversiecampagne van Museum & Tours (c1) en een van
+ * FANclub (c2). `conversies` is het antwoord op de lijst aangepaste conversies.
+ */
+function mockTours(conversies: () => Response) {
+  const aanvragen = { conversies: 0 };
+  const basis = (campaignId: string) => ({ campaign_id: campaignId, objective: "OUTCOME_SALES", spend: "70", impressions: "1000", actions: ACTIES });
+  const namen: Record<string, string> = { c1: "PSV | Museum | Conversie | Tours", c2: "PSV | FANclub | Conversie | Lid" };
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = new URL(String(input));
-    const level = url.searchParams.get("level");
-    if (level === "campaign") return json({ data: [{ ...tours, campaign_name: "PSV | Museum | Conversie | Tours" }] });
-    if (level === "adset") return json({ data: [{ ...tours, adset_id: "2001", adset_name: "Tours | Nostalgie" }] });
-    return json({ data: [] });
+    if (url.pathname.endsWith("/customconversions")) {
+      aanvragen.conversies += 1;
+      return conversies();
+    }
+    if (url.pathname.endsWith("/insights")) {
+      const level = url.searchParams.get("level");
+      const rijen = ["c1", "c2"].map((id) => ({ ...basis(id), campaign_name: namen[id] }));
+      if (url.searchParams.has("breakdowns")) {
+        return json({ data: rijen.map((r) => ({ ...r, adset_id: `s-${r.campaign_id}`, age: "25-34", gender: "female" })) });
+      }
+      if (url.searchParams.has("time_increment")) return json({ data: rijen.map((r) => ({ ...r, date_start: "2026-10-01" })) });
+      if (level === "campaign") return json({ data: rijen });
+      if (level === "adset") return json({ data: rijen.map((r) => ({ ...r, adset_id: `s-${r.campaign_id}`, adset_name: `Set ${r.campaign_id}` })) });
+      return json({ data: rijen.map((r) => ({ ...r, adset_id: `s-${r.campaign_id}`, ad_id: `a-${r.campaign_id}`, ad_name: `Ad ${r.campaign_id}` })) });
+    }
+    if (url.pathname.endsWith("/act_123/ads") || url.pathname.endsWith("/act_123/adsets")) {
+      const filtering = JSON.parse(url.searchParams.get("filtering")!) as { value: string[] }[];
+      return json({ data: filtering[0].value.map((id) => ({ id, status: "ACTIVE", effective_status: "ACTIVE" })) });
+    }
+    return graphError(`Onverwachte aanvraag: ${url.pathname}`, 404);
   }) as typeof fetch;
+  return aanvragen;
+}
 
-  const standaard = await fetchMetaKern(WINDOW);
-  assert.equal(standaard.adSets[0].metrics.results, 3);
+const TOURS = { id: "555", name: "Tours | bestel nu", custom_event_type: "INITIATED_CHECKOUT", is_archived: false };
 
-  const eigen = await fetchMetaKern(WINDOW, {
-    resultaatVoor: (ctx) => (ctx.businessUnit === "Museum & Tours" && ctx.phase === "conversie" ? ["offsite_conversion.custom.555"] : null),
-  });
-  assert.equal(eigen.context.get("c1")?.businessUnit, "Museum & Tours");
-  assert.equal(eigen.adSets[0].metrics.results, 7);
+/** Resultaten per onderdeel van het dashboard, voor campagne c1 (Tours) en c2 (FANclub). */
+async function resultatenPerOnderdeel() {
+  const result = await metaConnector.fetchAll(WINDOW);
+  const per = <T extends { metrics: { results: number } }>(lijst: T[], id: (x: T) => string) =>
+    Object.fromEntries(lijst.map((x) => [id(x), x.metrics.results]));
+  return {
+    result,
+    campagnes: per(result.campaigns, (c) => c.id),
+    sets: per(result.adSets, (s) => s.campaignId),
+    ads: per(result.ads, (a) => a.campaignId),
+    dagen: per(result.daily, (d) => d.campaignId),
+    demografie: per(result.demographics ?? [], (d) => d.campaignId),
+  };
+}
 
-  // Geen eigen resultaat voor deze campagne: de standaard.
-  const anders = await fetchMetaKern(WINDOW, { resultaatVoor: () => null });
-  assert.equal(anders.adSets[0].metrics.results, 3);
+test("eigen resultaat: Museum & Tours telt Tours | bestel nu, overal in het dashboard", async () => {
+  const aanvragen = mockTours(() => json({ data: [{ id: "1", name: "Iets anders" }, TOURS] }));
 
-  // Komt het eigen resultaat niet voor, dan is het nul; geen terugval op aankopen.
-  const leeg = await fetchMetaKern(WINDOW, { resultaatVoor: () => ["offsite_conversion.custom.999"] });
-  assert.equal(leeg.adSets[0].metrics.results, 0);
+  const { result, campagnes, sets, ads, dagen, demografie } = await resultatenPerOnderdeel();
+  const verwacht = { c1: 7, c2: 3 };
+  assert.deepEqual(campagnes, verwacht);
+  assert.deepEqual(sets, verwacht);
+  assert.deepEqual(ads, verwacht);
+  assert.deepEqual(dagen, verwacht);
+  assert.deepEqual(demografie, verwacht);
+  assert.deepEqual(result.warnings, []);
+  // De doelstelling blijft die van Meta.
+  assert.equal(result.campaigns.find((c) => c.id === "c1")?.objective, "Aankopen");
+  assert.equal(result.campaigns.find((c) => c.id === "c1")?.businessUnit, "Museum & Tours");
+
+  // De vergelijkingsperiode telt hetzelfde, en de analyse ook.
+  const vorige = await metaConnector.fetchCampaigns(WINDOW);
+  assert.deepEqual(Object.fromEntries(vorige.map((c) => [c.id, c.metrics.results])), verwacht);
+  const kern = await fetchMetaKern(WINDOW, { ads: true });
+  assert.deepEqual(Object.fromEntries(kern.adSets.map((s) => [s.campaignId, s.metrics.results])), verwacht);
+  assert.deepEqual([...kern.gevonden], [["Tours | bestel nu", true]]);
+
+  // De lijst aangepaste conversies is één keer opgehaald.
+  assert.equal(aanvragen.conversies, 1);
 });
 
-test("analyse: de aangepaste conversies van het account", async () => {
-  const calls: URL[] = [];
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = new URL(String(input));
-    calls.push(url);
-    return json({ data: [{ id: "555", name: "Tours | bestel nu", custom_event_type: "INITIATED_CHECKOUT", is_archived: false }] });
-  }) as typeof fetch;
+test("eigen resultaat: niet gevonden, dan elke InitiateCheckout, met een waarschuwing", async () => {
+  mockTours(() => json({ data: [{ ...TOURS, is_archived: true }] }));
 
-  const lijst = await fetchMetaAangepasteConversies();
-  assert.deepEqual(lijst.map((c) => c.name), ["Tours | bestel nu"]);
-  assert.match(calls[0].pathname, /\/act_123\/customconversions$/);
-  assert.match(calls[0].searchParams.get("fields") ?? "", /name.*is_archived/);
+  const { result, campagnes, sets } = await resultatenPerOnderdeel();
+  assert.deepEqual(campagnes, { c1: 20, c2: 3 });
+  assert.deepEqual(sets, { c1: 20, c2: 3 });
+  assert.equal(result.warnings?.length, 1);
+  assert.equal(result.warnings?.[0].part, "resultaat");
+  assert.match(result.warnings![0].message, /"Tours \| bestel nu" staat niet in het account\. Bij conversiecampagnes van Museum & Tours telt nu elke InitiateCheckout/);
+  const kern = await fetchMetaKern(WINDOW);
+  assert.deepEqual([...kern.gevonden], [["Tours | bestel nu", false]]);
+});
+
+test("eigen resultaat: lukt de lijst niet, dan elke InitiateCheckout, en later opnieuw proberen", async () => {
+  let kapot = true;
+  const aanvragen = mockTours(() => (kapot ? graphError("(#2) Service temporarily unavailable", 503) : json({ data: [TOURS] })));
+
+  const { result, campagnes } = await resultatenPerOnderdeel();
+  assert.deepEqual(campagnes, { c1: 20, c2: 3 });
+  assert.match(result.warnings?.[0].message ?? "", /^de lijst kwam niet binnen \(.*Service temporarily unavailable/);
+  assert.equal(aanvragen.conversies, 1);
+
+  // Een mislukte poging wordt maar kort onthouden.
+  kapot = false;
+  vergeetAangepasteConversies();
+  assert.deepEqual((await resultatenPerOnderdeel()).campagnes, { c1: 7, c2: 3 });
+});
+
+test("eigen resultaat: zonder campagne van Museum & Tours geen extra aanvraag", async () => {
+  const calls = mockGraph(found);
+  await metaConnector.fetchAll(WINDOW);
+  await fetchMetaKern(WINDOW);
+  assert.ok(calls.every((c) => !c.pathname.endsWith("/customconversions")));
 });
