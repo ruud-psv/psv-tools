@@ -74,7 +74,7 @@ Andere woorden zijn niet verboden, maar worden niet herkend — de campagne bela
 
 | Veld | Waarden |
 |---|---|
-| Exploitatie | `Ticketing` · `Merchandise` · `Mijn PSV+` · `PSV Business` · `Museum & Tours` · `Campus` · `Esports` · `Vitality` |
+| Exploitatie | `Ticketing` · `Merchandise` · `FANclub` · `Mijn PSV+` · `PSV Business` · `Museum & Tours` · `Campus` · `Esports` · `Vitality` |
 | Fase | `Bereik` · `Verkeer` · `Conversie` |
 | Doelgroeptype | `Broad` · `Interesse` · `Lookalike` · `Retargeting` · `Database` |
 | Format | `Video 9:16` · `Video 1:1` · `Video 16:9` · `Carousel` · `Collection` · `Statisch 1:1` · `Search tekst` · `Display` |
