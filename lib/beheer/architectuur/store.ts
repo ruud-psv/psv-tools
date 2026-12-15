@@ -1,5 +1,6 @@
 import type { ControleUitslag } from "./controle";
 import type { OpslagMeting } from "./meting";
+import type { PakketRapport } from "./pakketten";
 
 /**
  * Opslag van Beheer > Architectuur in Vercel Blob, onder `architectuur/`:
@@ -8,6 +9,7 @@ import type { OpslagMeting } from "./meting";
  * - `architectuur/metingen/<JJJJ-MM-DD>.json`: één meting per dag; een tweede
  *   meting op dezelfde dag vervangt de eerste. Zo groeit de geschiedenis met
  *   één klein bestand per dag.
+ * - `architectuur/pakketten.json`: de laatste controle van de npm-pakketten.
  */
 
 export interface ArchitectuurStore {
@@ -16,10 +18,13 @@ export interface ArchitectuurStore {
   bewaarMeting(meting: OpslagMeting): Promise<void>;
   /** De metingen van de laatste `dagen` dagen, oudste eerst. */
   leesMetingen(dagen: number): Promise<OpslagMeting[]>;
+  leesPakketten(): Promise<PakketRapport | null>;
+  bewaarPakketten(rapport: PakketRapport): Promise<void>;
 }
 
 const CONTROLE = "architectuur/controle.json";
 const METINGEN = "architectuur/metingen/";
+const PAKKETTEN = "architectuur/pakketten.json";
 
 async function leesJson<T>(pad: string): Promise<T | null> {
   const { get } = await import("@vercel/blob");
@@ -50,6 +55,15 @@ export function blobArchitectuurStore(): ArchitectuurStore {
       }
     },
     bewaarControle: (uitslag) => schrijfJson(CONTROLE, uitslag),
+    async leesPakketten() {
+      try {
+        return await leesJson<PakketRapport>(PAKKETTEN);
+      } catch (err) {
+        if (err instanceof Error && /not found|404/i.test(err.message)) return null;
+        throw err;
+      }
+    },
+    bewaarPakketten: (rapport) => schrijfJson(PAKKETTEN, rapport),
     bewaarMeting: (meting) => schrijfJson(`${METINGEN}${meting.gemeten.slice(0, 10)}.json`, meting),
     async leesMetingen(dagen) {
       const { list } = await import("@vercel/blob");
@@ -68,11 +82,22 @@ export function blobArchitectuurStore(): ArchitectuurStore {
 }
 
 /** Voor de tests. */
-export function geheugenArchitectuurStore(): ArchitectuurStore & { metingen: Map<string, OpslagMeting>; controle: ControleUitslag } {
+export function geheugenArchitectuurStore(): ArchitectuurStore & {
+  metingen: Map<string, OpslagMeting>;
+  controle: ControleUitslag;
+  pakketten: PakketRapport | null;
+} {
   const metingen = new Map<string, OpslagMeting>();
   const self = {
     metingen,
     controle: {} as ControleUitslag,
+    pakketten: null as PakketRapport | null,
+    async leesPakketten() {
+      return self.pakketten;
+    },
+    async bewaarPakketten(rapport: PakketRapport) {
+      self.pakketten = rapport;
+    },
     async leesControle() {
       return self.controle;
     },

@@ -644,3 +644,111 @@ export function mapVoorPad(pad: string): OpslagMap | null {
   }
   return beste;
 }
+
+/* ---------- Pakketten ---------- */
+
+/**
+ * Wat elk direct pakket uit `package.json` doet. De test houdt deze lijst gelijk
+ * aan `package.json`: een nieuw pakket krijgt hier een regel.
+ */
+export const PAKKET_UITLEG: Record<string, string> = {
+  "@anthropic-ai/sdk": "Praten met Claude",
+  "@google-analytics/data": "Cijfers uit Google Analytics",
+  "@modelcontextprotocol/sdk": "MCP-servers voor de assistent, en de eigen MCP-routes",
+  "@node-saml/node-saml": "Inloggen met Microsoft (SAML)",
+  "@psv/branding": "PSV-huisstijl: fonts, kleuren en iconen (in deze repo)",
+  "@radix-ui/react-label": "Bouwsteen voor formulieren",
+  "@radix-ui/react-progress": "Bouwsteen voor voortgangsbalken",
+  "@radix-ui/react-select": "Bouwsteen voor keuzelijsten",
+  "@radix-ui/react-separator": "Bouwsteen voor scheidingslijnen",
+  "@radix-ui/react-slot": "Bouwsteen voor knoppen",
+  "@radix-ui/react-tabs": "Bouwsteen voor tabbladen",
+  "@radix-ui/react-tooltip": "Bouwsteen voor tooltips",
+  "@tesseract.js-data/eng": "Taaldata voor tekstherkenning in Fotomoment",
+  "@vercel/blob": "Lezen en schrijven in Vercel Blob",
+  "class-variance-authority": "Varianten van componenten (styling)",
+  clsx: "CSS-klassen samenvoegen",
+  fflate: "Zip-bestanden maken en lezen (Maileon-templates)",
+  jsqr: "QR-codes lezen in Fotomoment",
+  "lucide-react": "Iconen",
+  next: "Het framework van de hele app",
+  qrcode: "QR-codes maken in Fotomoment",
+  react: "De bouwstenen van elke pagina",
+  "react-dom": "React in de browser",
+  "read-excel-file": "Excel-bestanden inlezen",
+  recharts: "Grafieken",
+  sharp: "Afbeeldingen verkleinen en omzetten",
+  "tailwind-merge": "Tailwind-klassen samenvoegen",
+  "tesseract.js": "Tekstherkenning (OCR) in Fotomoment",
+  zod: "Invoer controleren",
+  "@types/node": "Types voor Node (alleen bij het bouwen)",
+  "@types/qrcode": "Types voor qrcode (alleen bij het bouwen)",
+  "@types/react": "Types voor React (alleen bij het bouwen)",
+  "@types/react-dom": "Types voor React DOM (alleen bij het bouwen)",
+  autoprefixer: "CSS voor alle browsers (bij het bouwen)",
+  esbuild: "De Bunny edge scripts bundelen",
+  eslint: "Code nakijken",
+  "eslint-config-next": "Regels voor eslint",
+  playwright: "Browser voor de domeinscan (GitHub Actions)",
+  postcss: "CSS verwerken (bij het bouwen)",
+  tailwindcss: "Styling",
+  typescript: "Types controleren",
+};
+
+export interface ExterneCode {
+  id: string;
+  naam: string;
+  versie: string;
+  soort: "edge-import" | "github-action";
+  /** Waar het binnenkomt. */
+  bron: string;
+  waar: string;
+  /** De npm-naam, als het een npm-pakket is: dan controleren we het op lekken. */
+  npm?: string;
+  /** Wat je moet weten, bijvoorbeeld over het risico. */
+  let?: string;
+}
+
+/**
+ * Code van buiten die niet via `npm install` binnenkomt. De test houdt dit
+ * gelijk aan de edge scripts en de GitHub-workflows.
+ */
+export const EXTERNE_CODE: ExterneCode[] = [
+  {
+    id: "bunny-edgescript-sdk",
+    naam: "@bunny.net/edgescript-sdk",
+    versie: "0.13.0",
+    soort: "edge-import",
+    bron: "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0",
+    waar: "Edge scripts Groepsfoto en Fotomoment op Bunny",
+    npm: "@bunny.net/edgescript-sdk",
+    let: "Wordt bij het starten van het edge script van esm.sh geladen; de versie staat vast.",
+  },
+  {
+    id: "actions/checkout",
+    naam: "actions/checkout",
+    versie: "v4",
+    soort: "github-action",
+    bron: "GitHub Marketplace",
+    waar: "Workflow TLD overzicht",
+    let: "Vastgezet op een hoofdversie, niet op een commit: een nieuwe v4-release komt vanzelf mee.",
+  },
+  {
+    id: "actions/setup-node",
+    naam: "actions/setup-node",
+    versie: "v4",
+    soort: "github-action",
+    bron: "GitHub Marketplace",
+    waar: "Workflow TLD overzicht",
+    let: "Vastgezet op een hoofdversie, niet op een commit: een nieuwe v4-release komt vanzelf mee.",
+  },
+  {
+    id: "actions/upload-artifact",
+    naam: "actions/upload-artifact",
+    versie: "v4",
+    soort: "github-action",
+    bron: "GitHub Marketplace",
+    waar: "Workflow TLD overzicht",
+    let: "Vastgezet op een hoofdversie, niet op een commit: een nieuwe v4-release komt vanzelf mee.",
+  },
+];
