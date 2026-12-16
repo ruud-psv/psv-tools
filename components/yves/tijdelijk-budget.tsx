@@ -22,7 +22,7 @@ export function budgetKort(b: TijdelijkBudget, nu: Date): string {
 }
 
 /**
- * Het formulier voor een tijdelijk hoger dagbudget op één advertentieset, op
+ * Het formulier voor een tijdelijk ander dagbudget op één advertentieset, op
  * één regel: bedrag, van en tot en met. Na bevestigen plant de server het in;
  * de cron zet het budget aan het begin en het eind.
  */
@@ -52,7 +52,7 @@ export function BudgetFormulier({
     const tekst = [
       `Tijdelijk budget voor ${set.naam}?`,
       `- ${periodeTekst({ budget: centen, van: vanTijd, tot: totTijd }, set.dagbudget)}`,
-      "PSV Tools zet het dagbudget aan het begin hoger en aan het eind terug. Pas je het tussendoor zelf aan, dan blijft dat staan.",
+      "PSV Tools zet het dagbudget aan het begin op dit bedrag en aan het eind terug. Pas je het tussendoor zelf aan, dan blijft dat staan.",
     ].join("\n");
     if (!window.confirm(tekst)) return;
     setBezig(true);

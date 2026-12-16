@@ -5,7 +5,8 @@ import { tijdKort, tijdLijst, tijdstip } from "./planning";
 
 /**
  * Tijdelijk budget op `/yves/paid-ads`: het dagbudget van een advertentieset
- * voor een periode verhogen, en daarna vanzelf terugzetten.
+ * voor een periode verhogen of verlagen, en daarna vanzelf terugzetten.
+ * ("Verhogen" in de namen hieronder is de eerste stap, ook bij verlagen.)
  * Meta kent dat niet, dus PSV Tools onthoudt de periode; de cron
  * `/api/yves/paid-ads/planning/uitvoeren` (elke vijf minuten) zet het budget
  * aan het begin op het nieuwe bedrag en aan het eind terug.
@@ -91,7 +92,7 @@ export function controleerPeriode(van: string, tot: string, nu: Date): string | 
 /** Mag dit dagbudget? `null` als het mag, anders de reden. */
 export function controleerBedrag(centen: number, huidig: number): string | null {
   if (!Number.isInteger(centen) || centen < MIN_CENTEN) return "Kies een dagbudget van minstens € 1.";
-  if (centen <= huidig) return `Kies een hoger dagbudget dan nu (${euroUitCenten(huidig)}).`;
+  if (centen === huidig) return `Dit is al het dagbudget (${euroUitCenten(huidig)}).`;
   if (centen > huidig * MAX_FACTOR) {
     return `Meer dan ${MAX_FACTOR} keer het huidige dagbudget (${euroUitCenten(huidig)}) gaat niet via de planning. Klopt het bedrag? Doe het dan in Ads Manager.`;
   }

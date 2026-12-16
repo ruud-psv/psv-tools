@@ -275,12 +275,12 @@ voorstel uit de chat.
 
 ### Tijdelijk budget per advertentieset
 
-Het dagbudget van een advertentieset voor een periode verhogen, en daarna
-vanzelf terug. Meta kent dat ook niet, dus ook dit
+Het dagbudget van een advertentieset voor een periode verhogen of verlagen,
+en daarna vanzelf terug. Meta kent dat ook niet, dus ook dit
 onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 
 - Op het tabblad Planning staat per advertentieset het dagbudget en een
-  knop **Budget**: nieuw (hoger) dagbudget, van en tot en met, in
+  knop **Budget**: nieuw dagbudget (hoger of lager), van en tot en met, in
   Nederlandse tijd. Na bevestigen plant de route
   `app/api/yves/paid-ads/planning/budget/route.ts` het in; er verandert dan
   nog niets bij Meta.
@@ -288,7 +288,7 @@ onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
   onthoudt het dagbudget van dat moment. Aan het eind zet hij het daarnaar
   terug, maar alleen als het dagbudget nog het tijdelijke bedrag is: heeft
   iemand het intussen zelf aangepast, dan blijft dat staan. Terugzetten
-  gaat voor verhogen.
+  gaat voor de eerste stap (op het nieuwe bedrag zetten).
 - Lukt een stap niet (Meta niet bereikbaar, of het huidige budget niet te
   lezen), dan probeert hij het de volgende ronde opnieuw, tot drie keer.
   Daarna staat het in rood onder Ingepland, met wat je zelf moet doen. Verhogen gebeurt
@@ -301,7 +301,7 @@ onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 
 Grenzen, op de stand bij Meta zelf: alleen advertentiesets die aan staan
 met een eigen dagbudget (niet een budget op de campagne, geen
-looptijdbudget); hoger dan het huidige dagbudget en hoogstens tien keer zo hoog
+looptijdbudget); minstens € 1, anders dan nu, en hoogstens tien keer het huidige
 (tegen tikfouten); een periode van minstens een uur en hoogstens drie
 maanden, binnen een jaar; geen twee tijdelijke budgetten tegelijk op één
 advertentieset. Een grote budgetwijziging kan bij Meta de leerfase

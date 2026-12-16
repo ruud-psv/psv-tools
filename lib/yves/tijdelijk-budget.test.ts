@@ -54,12 +54,12 @@ test("controleerPeriode: vanaf nu, minstens een uur, hoogstens drie maanden", ()
   assert.match(controleerPeriode("onzin", "2026-12-24T23:59:00+0100", NU) ?? "", /bestaand begin en eind/);
 });
 
-test("controleerBedrag: minstens € 1, hoger dan nu, en geen tikfout", () => {
+test("controleerBedrag: minstens € 1, anders dan nu, en geen tikfout", () => {
   assert.equal(controleerBedrag(10000, 5000), null);
   assert.match(controleerBedrag(50, 5000) ?? "", /minstens € 1/);
-  // Alleen verhogen.
-  assert.match(controleerBedrag(5000, 5000) ?? "", /hoger dagbudget dan nu \(€ 50\)/);
-  assert.match(controleerBedrag(2500, 5000) ?? "", /hoger dagbudget/);
+  assert.match(controleerBedrag(5000, 5000) ?? "", /al het dagbudget \(€ 50\)/);
+  // Verlagen mag ook.
+  assert.equal(controleerBedrag(2500, 5000), null);
   assert.match(controleerBedrag(500000, 5000) ?? "", /Meer dan 10 keer het huidige dagbudget \(€ 50\)/);
 });
 

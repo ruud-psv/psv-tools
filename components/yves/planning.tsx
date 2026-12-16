@@ -38,7 +38,7 @@ const MAX_IN_VENSTER = 12;
 
 /**
  * De planning: advertenties op een vast moment uitzetten (vink ze aan, kies
- * datum en tijd), en per advertentieset het dagbudget tijdelijk verhogen. PSV
+ * datum en tijd), en per advertentieset het dagbudget tijdelijk aanpassen. PSV
  * Tools voert het op het moment zelf uit. Weer aanzetten doet het Paid Team
  * zelf in Ads Manager.
  */
@@ -173,7 +173,7 @@ export function Planning() {
         <div className="min-w-0">
           <h2 className="font-heading text-lg uppercase leading-tight">Planning</h2>
           <p className="text-xs text-muted-foreground">
-            Advertenties op een moment uitzetten en het dagbudget tijdelijk verhogen. Nederlandse tijd.
+            Advertenties op een moment uitzetten en het dagbudget tijdelijk aanpassen. Nederlandse tijd.
           </p>
         </div>
         <button
@@ -289,7 +289,7 @@ export function Planning() {
                         className="h-8"
                         onClick={() => setBudgetOpen(budgetOpen === s.id ? null : s.id)}
                         disabled={Boolean(budgetNiet) || bezig}
-                        title={budgetNiet || "Dagbudget tijdelijk verhogen"}
+                        title={budgetNiet || "Dagbudget tijdelijk verhogen of verlagen"}
                         aria-expanded={budgetOpen === s.id}
                       >
                         <Wallet />
