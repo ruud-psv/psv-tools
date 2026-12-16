@@ -409,9 +409,15 @@ export function buildMembershipSummary(data: MembershipData, todayIso: string, b
     list.push(toPeriod(row));
   }
 
+  const fixed = MEMBERSHIP_GROUPS.map((g) => g.id);
   const groups: MembershipGroupSummary[] = [];
   for (const [id, periods] of periodsByGroup) {
     const meta = groupOfProduct.find((g) => g.id === id)!;
+    const analysis = analyzeGroup(periods, today);
+    // Een los product zonder leden nu of een jaar geleden (een naamloos product
+    // uit 2014 met één periode) krijgt geen eigen knop. De vaste groepen blijven,
+    // ook als ze historisch zijn (Phoxy Club, FC PSV).
+    if (!fixed.includes(id) && analysis.kpis.active === 0 && analysis.kpis.activeYear === 0) continue;
     const productStats = new Map<number, { owners: Set<string>; periods: number }>();
     for (const p of periods) {
       let s = productStats.get(p.product);
@@ -431,11 +437,10 @@ export function buildMembershipSummary(data: MembershipData, todayIso: string, b
           periods: s.periods,
         }))
         .sort((a, b) => b.active - a.active || b.periods - a.periods),
-      ...analyzeGroup(periods, today),
+      ...analysis,
     });
   }
 
-  const fixed = MEMBERSHIP_GROUPS.map((g) => g.id);
   groups.sort((a, b) => {
     const ia = fixed.indexOf(a.id);
     const ib = fixed.indexOf(b.id);

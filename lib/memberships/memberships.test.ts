@@ -258,3 +258,18 @@ test("samenvatting: per groep, met de producten erin", () => {
   assert.equal(summary.rows, 3);
   assert.equal(summary.graceDays, 60);
 });
+
+test("samenvatting: een los product zonder recente leden krijgt geen knop", () => {
+  const data = withProducts();
+  applyProducts(data, [
+    { product_id: "oud", product_type: "Memberships", product_description: "" },
+    { product_id: "partner", product_type: "Memberships", product_description: "AmateurPartnerCard" },
+  ]);
+  applySale(data, sale("oud", "GUID-O", "2014-10-01", "2016-11-30"));
+  applySale(data, sale("partner", "GUID-P", "2022-08-31", "2099-12-31"));
+  applySale(data, sale(FANCLUB, "GUID-K", "2019-07-01", "2020-06-30"));
+
+  const summary = buildMembershipSummary(data, TODAY);
+  // De Fanclub is een vaste groep en blijft, ook zonder leden nu.
+  assert.deepEqual(summary.groups.map((g) => g.name), ["PSV Fanclub", "AmateurPartnerCard"]);
+});
