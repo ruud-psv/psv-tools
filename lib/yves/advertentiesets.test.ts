@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { budgetVan, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
+import { budgetVan, cijfersVoor, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
+import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 import { derive } from "@/lib/paid-ads/derive";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { PaidAdsAd, PaidAdsAdSet, PaidMetrics } from "@/lib/paid-ads/types";
@@ -181,4 +182,69 @@ test("itemVoor: de advertentie, de campagne of de advertentieset waar de aanbeve
   // Onbekend of niets: de advertentieset.
   assert.deepEqual(itemVoor({ itemId: "999999999" }, regel), { itemId: "120200000000001", niveau: "advertentieset", campagneId: "120200000000009" });
   assert.deepEqual(itemVoor({}, regel), { itemId: "120200000000001", niveau: "advertentieset", campagneId: "120200000000009" });
+});
+
+test("selecteer en tabelTekst: een eigen resultaat met zijn eigen CPA-doel", () => {
+  const context = new Map<string, CampaignContext>([
+    ["c1", { phase: "conversie", businessUnit: "Museum & Tours", campaignGroup: null, name: "PSV | Museum | Conversie | Tours" }],
+    ["c2", { phase: "conversie", businessUnit: "FANclub", campaignGroup: null, name: "PSV | FANclub | Conversie | Lid" }],
+  ]);
+  const actief = { effective_status: "ACTIVE", start_time: "2026-11-20T10:00:00+0100", daily_budget: "5000" };
+  const invoer = {
+    context,
+    adSets: [set("s1", "Tours | Nostalgie", "c1", m(230, 100)), set("s2", "FANclub | Trots", "c2", m(100, 10))],
+    ads: [],
+    vorige: [],
+    instellingen: new Map([
+      ["s1", actief],
+      ["s2", actief],
+    ]),
+    totaal: new Map(),
+    // Het dashboard-doel van Museum & Tours telt hier niet: de definitie gaat voor.
+    doelen: { "Museum & Tours": 12, FANclub: 8 },
+    nu: NU,
+    minDagen: 10,
+    definities: RESULTAAT_DEFINITIES,
+  };
+
+  const status = (precies: boolean, sinds: string | null = null) => new Map([["Tours | bestel nu", { precies, sinds }]]);
+  const precies = selecteer({ ...invoer, status: status(true, "2026-08-01") });
+  const tours = precies.regels.find((r) => r.id === "s1")!;
+  const fanclub = precies.regels.find((r) => r.id === "s2")!;
+  assert.equal(tours.cpaDoel, 4);
+  assert.equal(tours.resultaat, "Tours | bestel nu");
+  assert.equal(fanclub.cpaDoel, 8);
+  assert.equal(fanclub.resultaat, null);
+  assert.deepEqual(precies.resultaten, [
+    { definitie: RESULTAAT_DEFINITIES[0], precies: true, vorigePrecies: true, sinds: "2026-08-01" },
+  ]);
+  assert.equal(cijfersVoor(tours).resultaat, "Tours | bestel nu");
+  assert.equal(cijfersVoor(fanclub).resultaat, undefined);
+
+  const tekst = tabelTekst(precies, vensters("2026-12-09", 10), 10);
+  assert.match(tekst, /EIGEN RESULTAAT: Voor conversiecampagnes van Museum & Tours/);
+  assert.match(tekst, /resultaat: "Tours \| bestel nu" \(de CPA is de kosten per "Tours \| bestel nu"\)/);
+  assert.match(tekst, /CPA € 2,30 \(doel € 4,00, 43% eronder\)/);
+  assert.doesNotMatch(tekst, /Let op/);
+
+  const v = vensters("2026-12-09", 10);
+  // Niet gevonden in het account: de tabel zegt dat er breder geteld is.
+  const breed = tabelTekst(selecteer(invoer), v, 10);
+  assert.match(breed, /"Tours \| bestel nu" is niet gevonden in het account\. Daarom is elke InitiateCheckout geteld/);
+
+  // Pas aangemaakt: beide periodes breder.
+  const nieuw = tabelTekst(selecteer({ ...invoer, status: status(false, "2026-12-01") }), v, 10);
+  assert.match(nieuw, /bestaat pas sinds 1 december 2026\. Daarom is in deze periodes elke InitiateCheckout geteld/);
+
+  // Nu precies, daarvoor nog niet: voorzichtig vergelijken.
+  const overgang = tabelTekst(
+    selecteer({ ...invoer, status: status(true, "2026-11-25"), statusVorige: status(false, "2026-11-25") }),
+    v,
+    10
+  );
+  assert.match(overgang, /in de periode "daarvoor" bestond "Tours \| bestel nu" nog niet \(aangemaakt op 25 november 2026\); daar is elke InitiateCheckout geteld/);
+
+  // Zonder Tours in de selectie geen uitleg over het eigen resultaat.
+  const zonder = selecteer({ ...invoer, adSets: [invoer.adSets[1]] });
+  assert.deepEqual(zonder.resultaten, []);
 });

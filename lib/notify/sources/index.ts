@@ -46,10 +46,17 @@ export function registeredSources(opties: { store: NotifyStore; basisUrl: string
     sources.push(paidAdsSource({ leesAnalyse: leesLaatsteAnalyse, basisUrl: opties.basisUrl }));
   }
 
-  // Een koppeling die bij de nachtelijke controle van Beheer > Architectuur faalde.
+  // Een koppeling die bij de nachtelijke controle van Beheer > Architectuur faalde,
+  // of een ernstig lek in een npm-pakket dat live draait.
   if (env.BLOB_READ_WRITE_TOKEN?.trim()) {
     const store = blobArchitectuurStore();
-    sources.push(architectuurSource({ leesControle: () => store.leesControle(), basisUrl: opties.basisUrl }));
+    sources.push(
+      architectuurSource({
+        leesControle: () => store.leesControle(),
+        leesPakketten: () => store.leesPakketten(),
+        basisUrl: opties.basisUrl,
+      })
+    );
   }
 
   return sources;

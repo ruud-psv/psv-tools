@@ -277,10 +277,18 @@ export function tekstHtml(html: string, utmCampaign: string): string {
 
 const VOORNAAM_TOKEN = /\[\[% contact 'FIRSTNAME' '([^']*)'\]\]/;
 
+/** Wie geen voornaam in Maileon heeft, krijgt deze naam in de aanhef. */
+export const VOORNAAM_RESERVE = "PSV-fan";
+
+/** De reserve in de voornaam van het template, ook als de brief geen eigen aanhef heeft. */
+function metReserve(tekst: string): string {
+  return tekst.replace(/\[\[% contact '(FIRSTNAME|FULLNAME)' '[^']*'\]\]/g, `[[% contact '$1' '${VOORNAAM_RESERVE}']]`);
+}
+
 /** De aanhef in de tekst van het template: de tekst rond de voornaam vervangen, de opmaak eromheen blijft. */
 function vulAanhef(tekst: string, aanhef: string): string {
   return tekst.replace(/>([^<]*\[\[% contact 'FIRSTNAME' '[^']*'\]\][^<]*)</, (_, oud: string) => {
-    const reserve = oud.match(VOORNAAM_TOKEN)?.[1] ?? "PSV-supporter";
+    const reserve = VOORNAAM_RESERVE;
     const kaal = aanhef.trim().replace(/[,!]+$/, "");
     const nieuw = escapeHtml(kaal)
       .replace(/\{VOORNAAM\}/g, `[[% contact 'FIRSTNAME' '${reserve}']]`)
@@ -450,9 +458,11 @@ function vulGewoon(html: string, inhoud: TemplateInhoud): GevuldTemplate {
   // De aanhef: de tekst uit de brief, en onder de aanhef dezelfde ruimte als tussen de rest.
   const aanhefPadding = paddingVan(blokken[a].json, "text");
   const aanhefOnder = aanhefPadding?.paddingBottom;
-  if (inhoud.aanhef || aanhefOnder !== RUIMTE.tussen) {
+  const aanhefTekst = tekstVan(blokken[a]);
+  const nieuweAanhef = inhoud.aanhef ? vulAanhef(aanhefTekst, inhoud.aanhef) : metReserve(aanhefTekst);
+  if (nieuweAanhef !== aanhefTekst || aanhefOnder !== RUIMTE.tussen) {
     const json = kopie(blokken[a].json);
-    if (inhoud.aanhef) json.content = { ...json.content, text: vulAanhef(tekstVan(blokken[a]), inhoud.aanhef) };
+    if (nieuweAanhef !== aanhefTekst) json.content = { ...json.content, text: nieuweAanhef };
     const boven = typeof aanhefPadding?.paddingTop === "number" && aanhefPadding.paddingTop >= 0 ? aanhefPadding.paddingTop : RUIMTE.einde;
     zetPadding(json, "text", boven, RUIMTE.tussen);
     vervangingen.push({ start: blokken[a].start, eind: blokken[a].eind, tekst: schrijfBlok(blokken[a], json) });

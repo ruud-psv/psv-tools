@@ -36,6 +36,7 @@ import {
   resolveObjectiveLabel,
   resolvePhase,
 } from "@/lib/paid-ads/mapping";
+import { RESULTAAT_DEFINITIES, actieTypes, datumTekst, definitieVoor, zoekConversie } from "@/lib/paid-ads/resultaten";
 import {
   assertCleanSecret,
   ConnectorConfigError,
@@ -550,7 +551,20 @@ function revenueFrom(row: MetaInsightRow): number {
   return 0;
 }
 
-function metricsFrom(config: MetaConfig, row: MetaInsightRow, phase: PaidPhase): PaidMetrics {
+/**
+ * Het resultaat van een rij. Met `eigenResultaat` telt alleen dat actietype
+ * (zoals een aangepaste conversie), anders de standaardtabel per fase.
+ */
+function resultFrom(row: MetaInsightRow, phase: PaidPhase, eigenResultaat?: string[] | null): number {
+  if (!eigenResultaat?.length) return pickResult(row, phase).value;
+  for (const actionType of eigenResultaat) {
+    const value = actionValue(row, actionType);
+    if (value > 0) return value;
+  }
+  return 0;
+}
+
+function metricsFrom(config: MetaConfig, row: MetaInsightRow, phase: PaidPhase, eigenResultaat?: string[] | null): PaidMetrics {
   // In "link"-modus telt uitsluitend `inline_link_clicks`. Nul linkkliks is een
   // echte nul: terugvallen op `clicks` zou bij een bereikcampagne de reacties en
   // profielbezoeken meetellen, en die rij dus op een andere noemer zetten dan de
@@ -562,7 +576,7 @@ function metricsFrom(config: MetaConfig, row: MetaInsightRow, phase: PaidPhase):
     impressions: num(row.impressions),
     reach: num(row.reach),
     clicks,
-    results: pickResult(row, phase).value,
+    results: resultFrom(row, phase, eigenResultaat),
     revenue: revenueFrom(row),
   };
 }
@@ -591,38 +605,48 @@ export interface CampaignContext {
   name: string;
 }
 
+/** Fase, exploitatie en groep van elke campagnerij, ook zonder volume. */
+function toContext(campaignRows: MetaInsightRow[]): Map<string, CampaignContext> {
+  const context = new Map<string, CampaignContext>();
+  for (const row of campaignRows) {
+    const id = row.campaign_id;
+    if (!id) continue;
+    const name = row.campaign_name ?? id;
+    context.set(id, {
+      phase: resolvePhase(name, row.objective ?? ""),
+      businessUnit: resolveBusinessUnit(name),
+      campaignGroup: resolveCampaignGroup(name),
+      name,
+    });
+  }
+  return context;
+}
+
 /** Campagnerijen naar campagnes, plus de context per campagne-id. */
 function toCampaigns(
   config: MetaConfig,
-  campaignRows: MetaInsightRow[]
+  campaignRows: MetaInsightRow[],
+  resultaatVoor?: ResultaatVoor
 ): { campaigns: PaidAdsCampaign[]; context: Map<string, CampaignContext> } {
-  const context = new Map<string, CampaignContext>();
+  const context = toContext(campaignRows);
   const campaigns: PaidAdsCampaign[] = [];
 
   for (const row of campaignRows) {
     const id = row.campaign_id;
-    if (!id) continue;
+    const ctx = id ? context.get(id) : undefined;
+    if (!id || !ctx) continue;
 
-    const name = row.campaign_name ?? id;
-    const phase = resolvePhase(name, row.objective ?? "");
-    const metrics = metricsFrom(config, row, phase);
-    const ctx: CampaignContext = {
-      phase,
-      businessUnit: resolveBusinessUnit(name),
-      campaignGroup: resolveCampaignGroup(name),
-      name,
-    };
-    context.set(id, ctx);
-
+    const metrics = metricsFrom(config, row, ctx.phase, resultaatVoor?.(ctx));
     if (!hasVolume(metrics)) continue;
 
     campaigns.push({
       id,
-      name,
+      name: ctx.name,
       platform: "meta",
-      phase,
+      phase: ctx.phase,
       businessUnit: ctx.businessUnit,
-      objective: resolveObjectiveLabel(row.objective ?? "", pickResult(row, phase).actionType),
+      // De doelstelling blijft die van Meta (Aankopen, Leads), ook met een eigen resultaat.
+      objective: resolveObjectiveLabel(row.objective ?? "", pickResult(row, ctx.phase).actionType),
       campaignGroup: ctx.campaignGroup,
       metrics,
     });
@@ -631,7 +655,130 @@ function toCampaigns(
   return { campaigns, context };
 }
 
-function toAdSets(config: MetaConfig, rows: MetaInsightRow[], context: Map<string, CampaignContext>): PaidAdsAdSet[] {
+/* ---------------------------------------------------- eigen resultaten -- */
+
+/** Per campagne een eigen resultaat (actietypes), of `null` voor de standaard. */
+export type ResultaatVoor = (campagne: CampaignContext) => string[] | null;
+
+/** Hoe een eigen resultaat in een periode geteld is. */
+export interface EigenResultaatStatus {
+  /** `true`: alleen de aangepaste conversie. `false`: elke gebeurtenis van dat type, dus breder. */
+  precies: boolean;
+  /** JJJJ-MM-DD waarop de aangepaste conversie is aangemaakt, als hij gevonden is en Meta dat meegeeft. */
+  sinds: string | null;
+}
+
+/** De eigen resultaten (`lib/paid-ads/resultaten.ts`) voor een set campagnes in één periode. */
+export interface EigenResultaten {
+  resultaatVoor: ResultaatVoor;
+  /** Per definitie die bij deze campagnes hoort, op naam. */
+  status: Map<string, EigenResultaatStatus>;
+  /** Waarom de aangepaste conversies niet op te halen waren, of `null`. */
+  fout: string | null;
+}
+
+const GEEN_EIGEN_RESULTATEN: EigenResultaten = { resultaatVoor: () => null, status: new Map(), fout: null };
+
+/** De dag uit Meta's tijdstip ("2026-12-16T10:15:00+0100"), of `null`. */
+function aanmaakDag(creationTime: string | undefined): string | null {
+  return /^(\d{4}-\d{2}-\d{2})/.exec(creationTime ?? "")?.[1] ?? null;
+}
+
+/** De aangepaste conversies veranderen zelden: een uur onthouden, een mislukte poging vijf minuten. */
+const CONVERSIES_TTL_MS = 60 * 60 * 1000;
+const CONVERSIES_FOUT_TTL_MS = 5 * 60 * 1000;
+const CONVERSIES_TIMEOUT_MS = 10_000;
+
+type ConversiesOfFout = { lijst: MetaAangepasteConversie[]; fout: string | null };
+let conversiesCache: { accountPath: string; verloopt: number; waarde: Promise<ConversiesOfFout> } | null = null;
+
+/** Alleen voor tests: vergeet de onthouden aangepaste conversies. */
+export function vergeetAangepasteConversies(): void {
+  conversiesCache = null;
+}
+
+function aangepasteConversies(config: MetaConfig): Promise<ConversiesOfFout> {
+  const nu = Date.now();
+  if (conversiesCache && conversiesCache.accountPath === config.accountPath && conversiesCache.verloopt > nu) {
+    return conversiesCache.waarde;
+  }
+  const waarde: Promise<ConversiesOfFout> = haalAangepasteConversies(config, AbortSignal.timeout(CONVERSIES_TIMEOUT_MS))
+    .then((lijst) => ({ lijst, fout: null }))
+    .catch((error: unknown) => {
+      console.error("[paid-ads] meta aangepaste conversies niet opgehaald", error);
+      if (conversiesCache?.waarde === waarde) conversiesCache.verloopt = Date.now() + CONVERSIES_FOUT_TTL_MS;
+      return { lijst: [], fout: error instanceof Error ? error.message : String(error) };
+    });
+  conversiesCache = { accountPath: config.accountPath, verloopt: nu + CONVERSIES_TTL_MS, waarde };
+  return waarde;
+}
+
+/**
+ * Welke eigen resultaten gelden voor deze campagnes in deze periode. Alleen
+ * als er een campagne bij een definitie hoort, worden de aangepaste conversies
+ * van het account opgehaald.
+ *
+ * Een aangepaste conversie telt vermoedelijk pas vanaf het moment dat hij in
+ * Meta is aangemaakt. Begint de periode op of vóór die dag, dan telt daarom de
+ * bredere gebeurtenis (elke InitiateCheckout): anders lijken er in die periode
+ * te weinig resultaten en is de CPA te hoog.
+ */
+async function eigenResultaten(
+  config: MetaConfig,
+  context: Map<string, CampaignContext>,
+  window: FetchWindow
+): Promise<EigenResultaten> {
+  const definities = RESULTAAT_DEFINITIES.filter((d) =>
+    [...context.values()].some((ctx) => definitieVoor(ctx.businessUnit, ctx.phase, [d]))
+  );
+  if (!definities.length) return GEEN_EIGEN_RESULTATEN;
+
+  const { lijst, fout } = await aangepasteConversies(config);
+  const acties = new Map<string, string[]>();
+  const status = new Map<string, EigenResultaatStatus>();
+  for (const d of definities) {
+    const conversie = zoekConversie(lijst, d.naam);
+    const sinds = conversie ? aanmaakDag(conversie.creation_time) : null;
+    const bruikbaar = conversie !== null && (sinds === null || window.from > sinds);
+    const { acties: types, precies } = actieTypes(d, bruikbaar ? conversie.id : null);
+    acties.set(d.naam, types);
+    status.set(d.naam, { precies, sinds });
+  }
+  return {
+    resultaatVoor: (ctx) => {
+      const d = definitieVoor(ctx.businessUnit, ctx.phase, definities);
+      return d ? (acties.get(d.naam) ?? null) : null;
+    },
+    status,
+    fout,
+  };
+}
+
+/** De waarschuwing voor het dashboard als een eigen resultaat breder geteld is. */
+function eigenResultaatWaarschuwingen(eigen: EigenResultaten): Warning[] {
+  const warnings: Warning[] = [];
+  for (const [naam, { precies, sinds }] of eigen.status) {
+    if (precies) continue;
+    const d = RESULTAAT_DEFINITIES.find((def) => def.naam === naam);
+    if (!d) continue;
+    const campagnes = `${d.fase}campagnes van ${d.exploitatie}`;
+    const breder = `elke ${d.gebeurtenis}, ook buiten de regel`;
+    const message = eigen.fout
+      ? `de lijst kwam niet binnen (${eigen.fout}). Bij ${campagnes} telt nu ${breder}.`
+      : sinds
+        ? `"${naam}" bestaat pas sinds ${datumTekst(sinds)}. Voor een periode die dan of eerder begint, telt bij ${campagnes} ${breder}.`
+        : `"${naam}" staat niet in het account. Bij ${campagnes} telt nu ${breder}.`;
+    warnings.push({ part: "resultaat", message });
+  }
+  return warnings;
+}
+
+function toAdSets(
+  config: MetaConfig,
+  rows: MetaInsightRow[],
+  context: Map<string, CampaignContext>,
+  resultaatVoor?: ResultaatVoor
+): PaidAdsAdSet[] {
   const adSets: PaidAdsAdSet[] = [];
   for (const row of rows) {
     const id = row.adset_id;
@@ -639,8 +786,9 @@ function toAdSets(config: MetaConfig, rows: MetaInsightRow[], context: Map<strin
     if (!id || !campaignId) continue;
 
     const name = row.adset_name ?? id;
-    const phase = context.get(campaignId)?.phase ?? resolvePhase(name, row.objective ?? "");
-    const metrics = metricsFrom(config, row, phase);
+    const ctx = context.get(campaignId);
+    const phase = ctx?.phase ?? resolvePhase(name, row.objective ?? "");
+    const metrics = metricsFrom(config, row, phase, ctx ? resultaatVoor?.(ctx) : null);
     if (!hasVolume(metrics)) continue;
 
     adSets.push({
@@ -657,7 +805,12 @@ function toAdSets(config: MetaConfig, rows: MetaInsightRow[], context: Map<strin
   return adSets;
 }
 
-function toAds(config: MetaConfig, rows: MetaInsightRow[], context: Map<string, CampaignContext>): PaidAdsAd[] {
+function toAds(
+  config: MetaConfig,
+  rows: MetaInsightRow[],
+  context: Map<string, CampaignContext>,
+  resultaatVoor?: ResultaatVoor
+): PaidAdsAd[] {
   const ads: PaidAdsAd[] = [];
   for (const row of rows) {
     const id = row.ad_id;
@@ -666,8 +819,9 @@ function toAds(config: MetaConfig, rows: MetaInsightRow[], context: Map<string, 
     if (!id || !adSetId || !campaignId) continue;
 
     const name = row.ad_name ?? id;
-    const phase = context.get(campaignId)?.phase ?? resolvePhase(name, row.objective ?? "");
-    const metrics = metricsFrom(config, row, phase);
+    const ctx = context.get(campaignId);
+    const phase = ctx?.phase ?? resolvePhase(name, row.objective ?? "");
+    const metrics = metricsFrom(config, row, phase, ctx ? resultaatVoor?.(ctx) : null);
     if (!hasVolume(metrics)) continue;
 
     // `video_view` is de 3-secondenweergave uit de actions-lijst; bij een
@@ -700,17 +854,20 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
   // De campagnes eerst: hun fase en exploitatie gelden ook voor de onderliggende
   // advertentiesets en advertenties.
   const campaignRows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
-  const { campaigns, context } = toCampaigns(config, campaignRows);
 
-  // Advertentiesets, advertenties en de dagreeks zijn onafhankelijk van elkaar.
-  const [adSetRows, adRows, dailyRows] = await Promise.all([
+  // Advertentiesets, advertenties, de dagreeks en de eigen resultaten zijn
+  // onafhankelijk van elkaar.
+  const [eigen, adSetRows, adRows, dailyRows] = await Promise.all([
+    eigenResultaten(config, toContext(campaignRows), window),
     fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
     fetchInsights(config, "ad", AD_FIELDS, window, { signal }),
     fetchInsights(config, "campaign", DAILY_FIELDS, window, { timeIncrement: 1, signal }),
   ]);
+  const { resultaatVoor } = eigen;
 
-  const adSets = toAdSets(config, adSetRows, context);
-  const ads = toAds(config, adRows, context);
+  const { campaigns, context } = toCampaigns(config, campaignRows, resultaatVoor);
+  const adSets = toAdSets(config, adSetRows, context, resultaatVoor);
+  const ads = toAds(config, adRows, context, resultaatVoor);
 
   // De dagreeks komt per campagne binnen, zodat elke rij met de fase van zijn
   // eigen campagne geteld wordt en het dashboard de grafieken kan filteren.
@@ -720,13 +877,12 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
     const campaignId = row.campaign_id;
     if (!date || !campaignId) continue;
 
-    const phase =
-      context.get(campaignId)?.phase ??
-      resolvePhase(row.campaign_name ?? "", row.objective ?? "");
+    const ctx = context.get(campaignId);
+    const phase = ctx?.phase ?? resolvePhase(row.campaign_name ?? "", row.objective ?? "");
 
     const key = `${date}|${campaignId}`;
     const point = byDay.get(key) ?? { date, campaignId, metrics: emptyMetrics() };
-    addMetrics(point.metrics, metricsFrom(config, row, phase));
+    addMetrics(point.metrics, metricsFrom(config, row, phase, ctx ? resultaatVoor(ctx) : null));
     byDay.set(key, point);
   }
 
@@ -735,7 +891,7 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
   // De extra's pas na de kerncijfers: Meta knijpt af bij te veel zware
   // aanvragen tegelijk. Elk mag mislukken zonder de rest mee te nemen — dan
   // ontbreekt alleen die laag in het dashboard, met de reden erbij.
-  const warnings: Warning[] = [];
+  const warnings: Warning[] = eigenResultaatWaarschuwingen(eigen);
   const softFail =
     <T>(part: Warning["part"], fallback: T) =>
     (error: unknown): T => {
@@ -782,8 +938,9 @@ async function fetchAll(window: FetchWindow, signal?: AbortSignal): Promise<Conn
     const campaignId = row.campaign_id;
     const adSetId = row.adset_id;
     if (!campaignId || !adSetId || !row.age) continue;
-    const phase = context.get(campaignId)?.phase ?? resolvePhase("", row.objective ?? "");
-    const metrics = metricsFrom(config, row, phase);
+    const ctx = context.get(campaignId);
+    const phase = ctx?.phase ?? resolvePhase("", row.objective ?? "");
+    const metrics = metricsFrom(config, row, phase, ctx ? resultaatVoor(ctx) : null);
     if (!hasVolume(metrics)) continue;
     demographics.push({
       platform: "meta",
@@ -850,12 +1007,18 @@ export function isMetaId(value: string): boolean {
   return /^\d{1,30}$/.test(value);
 }
 
-async function graphGet<T>(config: MetaConfig, path: string, params: Record<string, string>): Promise<T> {
+async function graphGet<T>(
+  config: MetaConfig,
+  path: string,
+  params: Record<string, string>,
+  signal?: AbortSignal
+): Promise<T> {
   const url = new URL(`${GRAPH_HOST}/${config.apiVersion}/${path}`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   const res = await fetch(url.toString(), {
     headers: { Authorization: `Bearer ${config.token}`, Accept: "application/json" },
     cache: "no-store",
+    signal,
   });
   const text = await res.text();
   let body: (T & { error?: { message?: string } }) | null = null;
@@ -1121,17 +1284,29 @@ async function fetchFromAccount<T>(
 }
 
 /** Eén blok id's uit de lijst van het account, met alle pagina's. */
-async function fetchAccountBatch<T>(
+function fetchAccountBatch<T>(
   config: MetaConfig,
   edge: "adsets" | "ads",
   batch: string[],
   fields: string,
   signal?: AbortSignal
 ): Promise<Map<string, T>> {
+  return fetchAccountList<T>(config, edge, fields, [{ field: "id", operator: "IN", value: batch }], ACCOUNT_BATCH, signal);
+}
+
+/** De lijst van het account met een filter, met alle pagina's (tot `MAX_PAGES`). */
+async function fetchAccountList<T>(
+  config: MetaConfig,
+  edge: "adsets" | "ads",
+  fields: string,
+  filtering: { field: string; operator: string; value: string[] }[],
+  limit: number,
+  signal?: AbortSignal
+): Promise<Map<string, T>> {
   const url = new URL(`${GRAPH_HOST}/${config.apiVersion}/${config.accountPath}/${edge}`);
   url.searchParams.set("fields", `id,${fields}`);
-  url.searchParams.set("filtering", JSON.stringify([{ field: "id", operator: "IN", value: batch }]));
-  url.searchParams.set("limit", String(ACCOUNT_BATCH));
+  url.searchParams.set("filtering", JSON.stringify(filtering));
+  url.searchParams.set("limit", String(limit));
 
   const out = new Map<string, T>();
   let next: string | undefined = url.toString();
@@ -1179,28 +1354,58 @@ export function metaAccountPath(): string {
 export async function fetchMetaKern(
   window: FetchWindow,
   options: { ads?: boolean; signal?: AbortSignal } = {}
-): Promise<{ context: Map<string, CampaignContext>; adSets: PaidAdsAdSet[]; ads: PaidAdsAd[] }> {
+): Promise<{
+  context: Map<string, CampaignContext>;
+  adSets: PaidAdsAdSet[];
+  ads: PaidAdsAd[];
+  /** Per eigen resultaat dat meetelde: hoe het in deze periode geteld is. */
+  status: Map<string, EigenResultaatStatus>;
+}> {
   const config = getConfig();
   const { signal } = options;
   const campaignRows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
-  const { context } = toCampaigns(config, campaignRows);
-  const [adSetRows, adRows] = await Promise.all([
+  const context = toContext(campaignRows);
+  const [{ resultaatVoor, status }, adSetRows, adRows] = await Promise.all([
+    eigenResultaten(config, context, window),
     fetchInsights(config, "adset", ADSET_FIELDS, window, { signal }),
     options.ads ? fetchInsights(config, "ad", AD_FIELDS, window, { signal }) : Promise.resolve([]),
   ]);
-  const adSets = toAdSets(config, adSetRows, context);
-  const ads = toAds(config, adRows, context);
+  const adSets = toAdSets(config, adSetRows, context, resultaatVoor);
+  const ads = toAds(config, adRows, context, resultaatVoor);
   if (ads.length) {
     const statuses = await fetchFromAccount<MetaAdStatus>(config, "ads", ads.map((a) => a.id), "status,effective_status", signal)
       .then((result) => ({ nodes: result.nodes, error: result.error }))
       .catch((error: unknown) => ({ nodes: null, error }));
     for (const ad of ads) ad.active = adIsActive(ad.id, statuses);
   }
-  return { context, adSets, ads };
+  return { context, adSets, ads, status };
+}
+
+/** Een aangepaste conversie van het account. In Insights telt hij als `offsite_conversion.custom.<id>`. */
+export interface MetaAangepasteConversie {
+  id: string;
+  name?: string;
+  custom_event_type?: string;
+  rule?: string;
+  is_archived?: boolean;
+  /** Wanneer hij is aangemaakt: "2026-12-16T10:15:00+0100". */
+  creation_time?: string;
+}
+
+/** De aangepaste conversies van het account (eerste 500). */
+async function haalAangepasteConversies(config: MetaConfig, signal?: AbortSignal): Promise<MetaAangepasteConversie[]> {
+  const body = await graphGet<{ data?: MetaAangepasteConversie[] }>(
+    config,
+    `${config.accountPath}/customconversions`,
+    { fields: "id,name,custom_event_type,rule,is_archived,creation_time", limit: "500" },
+    signal
+  );
+  return body.data ?? [];
 }
 
 /** Instellingen van een advertentieset die niet in Insights staan. Budgetten in centen, als tekst. */
 export interface MetaAdSetInstellingen {
+  name?: string;
   status?: string;
   effective_status?: string;
   start_time?: string;
@@ -1224,11 +1429,74 @@ export async function fetchMetaAdSetInstellingen(
     config,
     "adsets",
     ids,
-    "status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy}",
+    "name,status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy}",
     signal
   );
   if (result.error) console.warn(`[paid-ads] meta instellingen: ${result.failed} van ${ids.length} niet opgehaald`, result.error);
   return result.nodes;
+}
+
+/** Een advertentieset die aan staat, met zijn planning. Budgetten in centen, als tekst. */
+export interface MetaAdSetPlanning {
+  id: string;
+  name?: string;
+  effective_status?: string;
+  start_time?: string;
+  end_time?: string;
+  daily_budget?: string;
+  lifetime_budget?: string;
+  campaign?: { id?: string; name?: string; daily_budget?: string; lifetime_budget?: string };
+}
+
+/** Een advertentie die aan staat, met zijn advertentieset en campagne. */
+export interface MetaAdPlanning {
+  id: string;
+  name?: string;
+  status?: string;
+  effective_status?: string;
+  adset_id?: string;
+  campaign_id?: string;
+}
+
+const AD_PLANNING_FIELDS = "name,status,effective_status,adset_id,campaign_id";
+
+/** Alle advertenties van het account die aan staan. Voor de planning op `/yves/paid-ads`. */
+export async function fetchMetaAdPlanning(signal?: AbortSignal): Promise<MetaAdPlanning[]> {
+  const config = getConfig();
+  const nodes = await fetchAccountList<MetaAdPlanning>(
+    config,
+    "ads",
+    AD_PLANNING_FIELDS,
+    [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
+    PAGE_SIZE,
+    signal
+  );
+  return [...nodes.values()];
+}
+
+/** Deze advertenties, wat hun stand ook is; een verwijderde ontbreekt. */
+export async function fetchMetaAdsOpId(ids: string[], signal?: AbortSignal): Promise<Map<string, MetaAdPlanning>> {
+  if (!ids.length) return new Map();
+  const result = await fetchFromAccount<MetaAdPlanning>(getConfig(), "ads", ids, AD_PLANNING_FIELDS, signal);
+  if (result.error) throw result.error;
+  return result.nodes;
+}
+
+/**
+ * Alle advertentiesets van het account die aan staan (ook die nog moeten
+ * beginnen), met start, einde en budget. Voor de planning op `/yves/paid-ads`.
+ */
+export async function fetchMetaAdSetPlanning(signal?: AbortSignal): Promise<MetaAdSetPlanning[]> {
+  const config = getConfig();
+  const nodes = await fetchAccountList<MetaAdSetPlanning>(
+    config,
+    "adsets",
+    "name,effective_status,start_time,end_time,daily_budget,lifetime_budget,campaign{id,name,daily_budget,lifetime_budget}",
+    [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
+    PAGE_SIZE,
+    signal
+  );
+  return [...nodes.values()];
 }
 
 /**
@@ -1330,7 +1598,8 @@ function summarizeTargeting(t: MetaTargeting): PaidTargeting {
 async function fetchCampaigns(window: FetchWindow, signal?: AbortSignal): Promise<PaidAdsCampaign[]> {
   const config = getConfig();
   const rows = await fetchInsights(config, "campaign", CAMPAIGN_FIELDS, window, { signal });
-  return toCampaigns(config, rows).campaigns;
+  const { resultaatVoor } = await eigenResultaten(config, toContext(rows), window);
+  return toCampaigns(config, rows, resultaatVoor).campaigns;
 }
 
 export const metaConnector: PaidConnector = {

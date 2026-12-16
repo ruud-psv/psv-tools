@@ -249,7 +249,7 @@ export const DIENSTEN: Dienst[] = [
     id: "ringside",
     naam: "Ringside (SeatGeek)",
     soort: "bron",
-    waarvoor: "Ticketverkoop, stoelstatus, wachtlijst en instroom.",
+    waarvoor: "Ticketverkoop, stoelstatus, wachtlijst, memberships en instroom.",
     waarom: "Het ticketsysteem van PSV. Bewaart geen historie, dus de crons leggen het verloop vast.",
     richting: "lezen",
     sleutels: [
@@ -264,6 +264,7 @@ export const DIENSTEN: Dienst[] = [
       "/dashboard/ticketing-herdgang",
       "/dashboard/aangrenzende-stoelen",
       "/dashboard/rapportage-generator",
+      "/dashboard/memberships",
     ],
     persoonsgegevens: true,
     controle: true,
@@ -531,6 +532,7 @@ export const BLOB_MAPPEN: OpslagMap[] = [
   { prefix: "kleurplaat/", wat: "Referentiebeelden, logo en toegevoegde modellen.", waarom: "Clubbeelden horen niet op een openbare URL.", tools: ["/dashboard/kleurplaat"] },
   { prefix: "groepsfoto/", wat: "Basisfoto's, modellen en campagnes.", waarom: "Privé bron; publiceren gaat naar Bunny.", tools: ["/dashboard/groepsfoto"] },
   { prefix: "fotomoment/", wat: "Events van het fotomoment.", waarom: "Instellingen; de foto's zelf staan op Bunny.", tools: ["/dashboard/fotomoment"] },
+  { prefix: "ringside/memberships/", wat: "Geldige membershipperiodes (eigenaar alleen als vingerafdruk) en de cijfers per membership.", waarom: "Ringside bewaart geen historie en kan niet per product filteren.", tools: ["/dashboard/memberships"], persoonsgegevens: true },
   { prefix: "ringside/", wat: "Verkoopverloop, stoelstatus, wachtlijst en instroom.", waarom: "Ringside bewaart geen historie; wij leggen het vast.", tools: ["/dashboard/ticketing-stadion", "/dashboard/ticketing-herdgang"], persoonsgegevens: true },
   { prefix: "ticketing-stadion/", wat: "Stadionoverzicht, aanbod en recette.", waarom: "Snel tonen zonder Ringside te bevragen.", tools: ["/dashboard/ticketing-stadion"] },
   { prefix: "ticket-snapshots/", wat: "Beschikbaar en verkocht per event, elke paar uur.", waarom: "Het verloop van de verkoop.", tools: ["/dashboard/ticketing-stadion"] },
@@ -588,7 +590,7 @@ export const BUNNY_ZONES: BunnyZone[] = [
 /* ---------- Automatisering ---------- */
 
 export const GEPLANDE_TAKEN: GeplandeTaak[] = [
-  { id: "ringside-verkoop", naam: "Ringside-verkoop", pad: "/api/ringside/ingest", schema: "0 * * * *", waar: "vercel", omschrijving: "Leest de verkoop uit Ringside in.", diensten: ["ringside", "blob"] },
+  { id: "ringside-verkoop", naam: "Ringside-verkoop", pad: "/api/ringside/ingest", schema: "0 * * * *", waar: "vercel", omschrijving: "Leest de verkoop en de memberships uit Ringside in.", diensten: ["ringside", "blob"] },
   { id: "ringside-stoelen", naam: "Stoelstatus", pad: "/api/ringside/stoelen", schema: "*/15 * * * *", waar: "vercel", omschrijving: "Stoelstatus en stadionoverzicht.", diensten: ["ringside", "blob"] },
   { id: "wachtlijst", naam: "Wachtlijst", pad: "/api/wachtlijst/inlezen", schema: "23 3 * * *", waar: "vercel", omschrijving: "Leest de wachtlijst in uit Ringside.", diensten: ["ringside", "blob"] },
   { id: "psv-play", naam: "PSV Play", pad: "/api/psv-play/snapshot", schema: "0 6 * * *", waar: "vercel", omschrijving: "Legt de cijfers van JW Player van gisteren vast.", diensten: ["jwplayer", "blob"] },
@@ -596,6 +598,7 @@ export const GEPLANDE_TAKEN: GeplandeTaak[] = [
   { id: "fans", naam: "Active & Engaged Fans", pad: "/api/fans/snapshot", schema: "30 21 * * *", waar: "vercel", omschrijving: "Telt de actieve fans uit Maileon en BlueConic.", diensten: ["maileon", "blueconic", "blob"] },
   { id: "meldingen", naam: "Meldingen", pad: "/api/cron/notify", schema: "*/10 * * * *", waar: "vercel", omschrijving: "Stuurt nieuwe meldingen naar Teams.", diensten: ["teams", "maileon", "blob"] },
   { id: "paid-ads-analyse", naam: "Paid ads-analyse", pad: "/api/yves/paid-ads/dagelijks", schema: "35 5 * * *", waar: "vercel", omschrijving: "Maakt de dagelijkse analyse van paid ads.", diensten: ["meta", "anthropic", "blob"] },
+  { id: "paid-ads-planning", naam: "Paid ads-planning", pad: "/api/yves/paid-ads/planning/uitvoeren", schema: "*/5 * * * *", waar: "vercel", omschrijving: "Zet ingeplande advertenties op pauze en zet tijdelijke budgetten aan en terug.", diensten: ["meta", "blob"] },
   { id: "gebruik", naam: "Gebruik optellen", pad: "/api/cron/gebruik", schema: "*/15 * * * *", waar: "vercel", omschrijving: "Telt het gebruik van de tools en het modelgebruik op.", diensten: ["blob"] },
   { id: "architectuur", naam: "Architectuur meten", pad: "/api/cron/architectuur", schema: "47 2 * * *", waar: "vercel", omschrijving: "Meet de opslag en controleert elke koppeling.", diensten: ["blob", "bunny"] },
   { id: "ticket-snapshot", naam: "Ticket-snapshot", pad: "/api/ticket-history/snapshot", schema: "0 */2 * * *", waar: "github", workflow: "ticket-snapshot.yml", omschrijving: "Zou beschikbaar en verkocht per event vastleggen.", diensten: ["github", "ringside", "blob"], bekendProbleem: "De route bestaat niet (meer); de workflow krijgt een 404. Ticket-snapshots worden nu alleen gelezen." },
@@ -644,3 +647,111 @@ export function mapVoorPad(pad: string): OpslagMap | null {
   }
   return beste;
 }
+
+/* ---------- Pakketten ---------- */
+
+/**
+ * Wat elk direct pakket uit `package.json` doet. De test houdt deze lijst gelijk
+ * aan `package.json`: een nieuw pakket krijgt hier een regel.
+ */
+export const PAKKET_UITLEG: Record<string, string> = {
+  "@anthropic-ai/sdk": "Praten met Claude",
+  "@google-analytics/data": "Cijfers uit Google Analytics",
+  "@modelcontextprotocol/sdk": "MCP-servers voor de assistent, en de eigen MCP-routes",
+  "@node-saml/node-saml": "Inloggen met Microsoft (SAML)",
+  "@psv/branding": "PSV-huisstijl: fonts, kleuren en iconen (in deze repo)",
+  "@radix-ui/react-label": "Bouwsteen voor formulieren",
+  "@radix-ui/react-progress": "Bouwsteen voor voortgangsbalken",
+  "@radix-ui/react-select": "Bouwsteen voor keuzelijsten",
+  "@radix-ui/react-separator": "Bouwsteen voor scheidingslijnen",
+  "@radix-ui/react-slot": "Bouwsteen voor knoppen",
+  "@radix-ui/react-tabs": "Bouwsteen voor tabbladen",
+  "@radix-ui/react-tooltip": "Bouwsteen voor tooltips",
+  "@tesseract.js-data/eng": "Taaldata voor tekstherkenning in Fotomoment",
+  "@vercel/blob": "Lezen en schrijven in Vercel Blob",
+  "class-variance-authority": "Varianten van componenten (styling)",
+  clsx: "CSS-klassen samenvoegen",
+  fflate: "Zip-bestanden maken en lezen (Maileon-templates)",
+  jsqr: "QR-codes lezen in Fotomoment",
+  "lucide-react": "Iconen",
+  next: "Het framework van de hele app",
+  qrcode: "QR-codes maken in Fotomoment",
+  react: "De bouwstenen van elke pagina",
+  "react-dom": "React in de browser",
+  "read-excel-file": "Excel-bestanden inlezen",
+  recharts: "Grafieken",
+  sharp: "Afbeeldingen verkleinen en omzetten",
+  "tailwind-merge": "Tailwind-klassen samenvoegen",
+  "tesseract.js": "Tekstherkenning (OCR) in Fotomoment",
+  zod: "Invoer controleren",
+  "@types/node": "Types voor Node (alleen bij het bouwen)",
+  "@types/qrcode": "Types voor qrcode (alleen bij het bouwen)",
+  "@types/react": "Types voor React (alleen bij het bouwen)",
+  "@types/react-dom": "Types voor React DOM (alleen bij het bouwen)",
+  autoprefixer: "CSS voor alle browsers (bij het bouwen)",
+  esbuild: "De Bunny edge scripts bundelen",
+  eslint: "Code nakijken",
+  "eslint-config-next": "Regels voor eslint",
+  playwright: "Browser voor de domeinscan (GitHub Actions)",
+  postcss: "CSS verwerken (bij het bouwen)",
+  tailwindcss: "Styling",
+  typescript: "Types controleren",
+};
+
+export interface ExterneCode {
+  id: string;
+  naam: string;
+  versie: string;
+  soort: "edge-import" | "github-action";
+  /** Waar het binnenkomt. */
+  bron: string;
+  waar: string;
+  /** De npm-naam, als het een npm-pakket is: dan controleren we het op lekken. */
+  npm?: string;
+  /** Wat je moet weten, bijvoorbeeld over het risico. */
+  let?: string;
+}
+
+/**
+ * Code van buiten die niet via `npm install` binnenkomt. De test houdt dit
+ * gelijk aan de edge scripts en de GitHub-workflows.
+ */
+export const EXTERNE_CODE: ExterneCode[] = [
+  {
+    id: "bunny-edgescript-sdk",
+    naam: "@bunny.net/edgescript-sdk",
+    versie: "0.13.0",
+    soort: "edge-import",
+    bron: "https://esm.sh/@bunny.net/edgescript-sdk@0.13.0",
+    waar: "Edge scripts Groepsfoto en Fotomoment op Bunny",
+    npm: "@bunny.net/edgescript-sdk",
+    let: "Wordt bij het starten van het edge script van esm.sh geladen; de versie staat vast.",
+  },
+  {
+    id: "actions/checkout",
+    naam: "actions/checkout",
+    versie: "v4",
+    soort: "github-action",
+    bron: "GitHub Marketplace",
+    waar: "Workflow TLD overzicht",
+    let: "Vastgezet op een hoofdversie, niet op een commit: een nieuwe v4-release komt vanzelf mee.",
+  },
+  {
+    id: "actions/setup-node",
+    naam: "actions/setup-node",
+    versie: "v4",
+    soort: "github-action",
+    bron: "GitHub Marketplace",
+    waar: "Workflow TLD overzicht",
+    let: "Vastgezet op een hoofdversie, niet op een commit: een nieuwe v4-release komt vanzelf mee.",
+  },
+  {
+    id: "actions/upload-artifact",
+    naam: "actions/upload-artifact",
+    versie: "v4",
+    soort: "github-action",
+    bron: "GitHub Marketplace",
+    waar: "Workflow TLD overzicht",
+    let: "Vastgezet op een hoofdversie, niet op een commit: een nieuwe v4-release komt vanzelf mee.",
+  },
+];

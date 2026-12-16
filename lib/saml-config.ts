@@ -1,5 +1,6 @@
 import type { SamlConfig } from "@node-saml/node-saml";
 import { ValidateInResponseTo } from "@node-saml/node-saml";
+import { X509Certificate } from "node:crypto";
 
 function certFromEnv(idpCert: string): string {
   // Step 1: remove PEM headers like -----BEGIN CERTIFICATE----- before stripping
@@ -10,7 +11,7 @@ function certFromEnv(idpCert: string): string {
   const pemLines = rawBase64.match(/.{1,64}/g) ?? [];
   const pem = `-----BEGIN CERTIFICATE-----\n${pemLines.join("\n")}\n-----END CERTIFICATE-----`;
   try {
-    new (require("crypto").X509Certificate)(pem);
+    new X509Certificate(pem);
   } catch (e) {
     throw new Error(`SAML_CERT is geen geldig X.509-certificaat: ${(e as Error).message}`);
   }
@@ -34,7 +35,7 @@ export async function getSamlOptions(): Promise<SamlConfig> {
     return {
       entryPoint,
       issuer,
-      cert: certFromEnv(idpCert),
+      idpCert: certFromEnv(idpCert),
       callbackUrl,
       identifierFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
       disableRequestedAuthnContext: true,
@@ -69,7 +70,7 @@ export async function getSamlOptions(): Promise<SamlConfig> {
   return {
     entryPoint,
     issuer,
-    cert,
+    idpCert: cert,
     callbackUrl,
     identifierFormat: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
     disableRequestedAuthnContext: true,

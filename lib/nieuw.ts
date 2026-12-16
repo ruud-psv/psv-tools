@@ -41,6 +41,33 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-memberships",
+    datum: "2026-12-16",
+    soort: "nieuwe-tool",
+    titel: "Leden van Mijn PSV+ en de Fanclub volgen in Memberships",
+    tekst:
+      "Je ziet nu hoeveel leden Mijn PSV+, de PSV Fanclub en de Club Card hebben, hoeveel er per maand bijkomen en hoeveel er verlengen of stoppen. Handig als je wilt weten of een campagne leden oplevert en hoeveel leden binnenkort moeten verlengen.",
+    href: "/dashboard/memberships",
+  },
+  {
+    id: "2026-12-paid-ads-fanclub",
+    datum: "2026-12-15",
+    soort: "verbeterd",
+    titel: "FANclub als eigen exploitatie in Paid Ads",
+    tekst:
+      "Je kiest FANclub nu apart bij de filters en ziet hem als eigen regel bij Per exploitatie, in plaats van onder Mijn PSV+. Handig als je wilt zien wat de FANclub-campagnes kosten en opleveren.",
+    href: "/dashboard/paid-ads",
+  },
+  {
+    id: "2026-12-paid-ads-tours-bestel-nu",
+    datum: "2026-12-15",
+    soort: "verbeterd",
+    titel: "Paid Ads telt bij Museum & Tours de klik op Bestel nu",
+    tekst:
+      "Bij de conversiecampagnes van Museum & Tours op Meta telt nu elke klik op de Bestel nu-knop van de stadiontour als resultaat. Zo zie je meteen wat een bezoeker die wil boeken kost.",
+    href: "/dashboard/paid-ads",
+  },
+  {
     id: "2026-12-dm-accounts-triggers",
     datum: "2026-12-04",
     soort: "nieuw-in",

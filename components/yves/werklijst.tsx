@@ -132,7 +132,9 @@ export function Werklijst({
                 <span className="hidden md:block">
                   {cpa && (
                     <>
-                      <span className={TOON[cpa.toon]}>{cpa.cpa}</span>
+                      <span className={TOON[cpa.toon]} title={c?.resultaat ? `Per "${c.resultaat}"` : undefined}>
+                        {cpa.cpa}
+                      </span>
                       {cpa.doel && <span className="block text-xs text-muted-foreground">{cpa.doel}</span>}
                     </>
                   )}
@@ -183,6 +185,7 @@ export function Werklijst({
                   )}
                   {c && (
                     <p className="text-xs text-muted-foreground">
+                      {c.resultaat && `CPA per "${c.resultaat}" · `}
                       {a.dagenOnline > 0 && `${a.dagenOnline} dagen online · `}
                       {c.budget && `${c.budget.soort === "dag" ? "Dagbudget" : "Looptijdbudget"} ${euro(c.budget.euro)} op de ${c.budget.niveau} · `}
                       {c.ctr !== null && `CTR ${c.ctr.toFixed(2).replace(".", ",")}% · `}

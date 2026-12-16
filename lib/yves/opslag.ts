@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { get, list, put } from "@vercel/blob";
+import { BlobError, BlobPreconditionFailedError, get, list, put } from "@vercel/blob";
 
 import type { Analyse, Voorstel } from "./analyse";
 import { tijdSleutel, type LogRegel } from "./logboek";
+import type { GeplandeUitzet } from "./planning";
+import type { TijdelijkBudget } from "./tijdelijk-budget";
 
 /**
  * Opslag van `/yves/paid-ads` in Vercel Blob (privé):
@@ -12,12 +14,19 @@ import { tijdSleutel, type LogRegel } from "./logboek";
  *   twee wijzigingen tegelijk elkaar niet overschrijven.
  * - `yves-paid-ads/voorstellen/<id>.json`: één bestand per voorstel uit de chat,
  *   met het besluit.
+ * - `yves-paid-ads/planning.json`: de advertenties die op een vast moment uit
+ *   gaan, en de tijdelijke budgetten per advertentieset. Eén bestand, zodat
+ *   de cron het met één keer lezen kan bekijken;
+ *   wijzigen gaat met de ETag, zodat twee wijzigingen tegelijk elkaar niet
+ *   overschrijven.
  */
 
 const PREFIX = "yves-paid-ads/";
 const ANALYSE = `${PREFIX}analyse.json`;
 const LOGBOEK = `${PREFIX}logboek/`;
 const VOORSTELLEN = `${PREFIX}voorstellen/`;
+const PLANNING = `${PREFIX}planning.json`;
+const PLANNING_POGINGEN = 4;
 const MAX_LOGBOEK = 200;
 const MAX_VOORSTELLEN = 30;
 const ID_RE = /^[a-f0-9]{16}$/;
@@ -82,4 +91,57 @@ export async function leesVoorstellen(max = MAX_VOORSTELLEN): Promise<Voorstel[]
   const recent = blobs.sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime()).slice(0, max);
   const voorstellen = await Promise.all(recent.map((b) => leesJson<Voorstel>(b.pathname).catch(() => null)));
   return voorstellen.filter((v): v is Voorstel => v !== null).sort((a, b) => b.gemaakt.localeCompare(a.gemaakt));
+}
+
+/** Alles wat de planning onthoudt. */
+export interface PlanningBestand {
+  items: GeplandeUitzet[];
+  budgetten: TijdelijkBudget[];
+}
+
+async function leesPlanningMetEtag(): Promise<{ bestand: PlanningBestand; etag: string | null }> {
+  const result = await get(PLANNING, { access: "private", useCache: false });
+  if (!result?.stream) return { bestand: { items: [], budgetten: [] }, etag: null };
+  const data = JSON.parse(await new Response(result.stream).text()) as Partial<PlanningBestand>;
+  return {
+    bestand: {
+      items: Array.isArray(data.items) ? data.items : [],
+      budgetten: Array.isArray(data.budgetten) ? data.budgetten : [],
+    },
+    etag: result.blob.etag,
+  };
+}
+
+/** De planning: advertenties die op een vast moment uit gaan en tijdelijke budgetten, ook wat al klaar is. */
+export async function leesPlanning(): Promise<PlanningBestand> {
+  return (await leesPlanningMetEtag()).bestand;
+}
+
+/**
+ * Wijzigt de planning: lezen, `wijzig` toepassen en terugschrijven, alleen als
+ * niemand anders hem intussen wijzigde (ETag). Anders opnieuw, met de nieuwe
+ * stand. `wijzig` geeft `null` terug als er niets te schrijven is.
+ */
+export async function wijzigPlanning(
+  wijzig: (bestand: PlanningBestand) => PlanningBestand | null
+): Promise<PlanningBestand | null> {
+  for (let poging = 0; poging < PLANNING_POGINGEN; poging++) {
+    const { bestand, etag } = await leesPlanningMetEtag();
+    const nieuw = wijzig(bestand);
+    if (!nieuw) return null;
+    try {
+      await put(PLANNING, JSON.stringify(nieuw), {
+        access: "private",
+        contentType: "application/json",
+        addRandomSuffix: false,
+        ...(etag ? { allowOverwrite: true, ifMatch: etag } : { allowOverwrite: false }),
+      });
+      return nieuw;
+    } catch (err) {
+      // Intussen gewijzigd (of net door een ander aangemaakt): opnieuw.
+      if (err instanceof BlobPreconditionFailedError || (!etag && err instanceof BlobError)) continue;
+      throw err;
+    }
+  }
+  throw new Error("De planning werd tegelijk door iemand anders gewijzigd. Probeer het opnieuw.");
 }

@@ -127,7 +127,9 @@ const BUSINESS_UNITS: [string, string[]][] = [
   // toernooi vrijwel altijd kaartverkoop.
   ["Ticketing", ["ticket", "ticketing", "kaart", "kaarten", "seizoenkaart", "seizoenkaarten", "wedstrijd", "losse verkoop", "uitkaart", "ucl", "champions league", "eredivisie"]],
   ["Merchandise", ["merch", "merchandise", "fanstore", "shirt", "thuisshirt", "uitshirt", "webshop", "kit"]],
-  ["Mijn PSV+", ["psv+", "psv plus", "mijn psv", "plus", "fanclub", "abonnement", "membership"]],
+  // Vóór Mijn PSV+: een FANclub-campagne over lidmaatschap hoort bij de FANclub.
+  ["FANclub", ["fanclub", "fan club"]],
+  ["Mijn PSV+", ["psv+", "psv plus", "mijn psv", "plus", "abonnement", "membership"]],
   ["PSV Business", ["business", "hospitality", "seats", "sponsor", "sponsoring", "zakelijk", "b2b"]],
   ["Museum & Tours", ["museum", "tour", "tours", "experience", "stadiontour", "rondleiding"]],
   ["Campus", ["campus", "soccer school", "academy", "kamp", "clinic", "coaching"]],

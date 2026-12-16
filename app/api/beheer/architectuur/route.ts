@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { readJsonBody, requireAdmin } from "@/lib/api-admin";
+import { controleerDezeBuild } from "@/lib/beheer/architectuur/pakketten-bron";
 import { BUNNY_ZONES, DIENSTEN } from "@/lib/beheer/architectuur/register";
 import { voerUit } from "@/lib/beheer/architectuur/run";
 import { alleSleutelStatussen, isIngesteld, sleutelStatus } from "@/lib/beheer/architectuur/status";
@@ -12,8 +13,8 @@ import { readKeuzes } from "@/lib/modellen/store";
  * importeert de pagina zelf). Alleen of een sleutel is ingesteld, nooit de
  * waarde. Zie `docs/architectuur.md`.
  *
- * - GET: sleutels, controles, metingen en de modelkeuzes.
- * - POST `{ actie: "meten" | "controleren" | "alles" }`: nu meten of controleren.
+ * - GET: sleutels, controles, metingen, pakketten en de modelkeuzes.
+ * - POST `{ actie: "meten" | "controleren" | "pakketten" | "alles" }`: nu meten of controleren.
  */
 
 export const dynamic = "force-dynamic";
@@ -25,9 +26,10 @@ const GESCHIEDENIS_DAGEN = 90;
 async function toestand() {
   const store = blobArchitectuurStore();
   const env = process.env;
-  const [controle, metingen, modelKeuzes] = await Promise.all([
+  const [controle, metingen, pakketten, modelKeuzes] = await Promise.all([
     store.leesControle().catch(() => ({})),
     store.leesMetingen(GESCHIEDENIS_DAGEN).catch(() => []),
+    store.leesPakketten().catch(() => null),
     readKeuzes(),
   ]);
   return {
@@ -39,6 +41,7 @@ async function toestand() {
     ),
     controle,
     metingen,
+    pakketten,
     modelKeuzes,
   };
 }
@@ -59,13 +62,16 @@ export async function POST(req: NextRequest) {
   if ("error" in admin) return admin.error;
   const body = await readJsonBody(req);
   const actie = body?.actie;
-  if (actie !== "meten" && actie !== "controleren" && actie !== "alles") {
-    return NextResponse.json({ error: "Kies meten, controleren of alles." }, { status: 400 });
+  if (actie !== "meten" && actie !== "controleren" && actie !== "pakketten" && actie !== "alles") {
+    return NextResponse.json({ error: "Kies meten, controleren, pakketten of alles." }, { status: 400 });
   }
-  const uit = await voerUit(blobArchitectuurStore(), process.env, {
-    meten: actie !== "controleren",
-    controleren: actie !== "meten",
-  });
+  const alles = actie === "alles";
+  const uit = await voerUit(
+    blobArchitectuurStore(),
+    process.env,
+    { meten: alles || actie === "meten", controleren: alles || actie === "controleren", pakketten: alles || actie === "pakketten" },
+    { pakketten: controleerDezeBuild }
+  );
   if (uit.fouten.length) console.error("[beheer/architectuur]", uit.fouten.join(" | "));
   return NextResponse.json({ ...(await toestand()), fouten: uit.fouten }, { headers: NO_STORE });
 }

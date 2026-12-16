@@ -74,6 +74,7 @@ const API_PAGES: Record<string, string[]> = {
   "/api/groepsfoto": ["/dashboard/groepsfoto"],
   "/api/kennisbank": ["/dashboard/kennisbank"],
   "/api/kleurplaat": ["/dashboard/kleurplaat"],
+  "/api/memberships": ["/dashboard/memberships"],
   "/api/mail-builder": ["/dashboard/mail-builder"],
   "/api/maileon-upload": ["/dashboard/mail-builder"],
   "/api/paid-ads": ["/dashboard/paid-ads"],

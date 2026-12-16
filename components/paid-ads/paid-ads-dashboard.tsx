@@ -65,6 +65,7 @@ const WARNING_PARTS: Record<PaidAdsWarning["part"], string> = {
   demographics: "leeftijd en geslacht",
   targeting: "targeting",
   status: "aan/uit-status van advertenties",
+  resultaat: "aangepaste conversie",
 };
 
 export function PaidAdsDashboard() {
@@ -369,7 +370,8 @@ export function PaidAdsDashboard() {
                 ))}
                 {data.warnings.map((w, i) => (
                   <p key={`w${i}`}>
-                    {PLATFORM_LABELS[w.platform]}: {WARNING_PARTS[w.part]} niet opgehaald — {w.message}
+                    {PLATFORM_LABELS[w.platform]}: {WARNING_PARTS[w.part]}
+                    {w.part === "resultaat" ? "" : " niet opgehaald"} — {w.message}
                   </p>
                 ))}
               </div>

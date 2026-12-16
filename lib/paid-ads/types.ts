@@ -219,7 +219,7 @@ export interface PaidAdsResponse {
  */
 export interface PaidAdsWarning {
   platform: PaidPlatform;
-  part: "creatives" | "demographics" | "targeting" | "status";
+  part: "creatives" | "demographics" | "targeting" | "status" | "resultaat";
   message: string;
 }
 

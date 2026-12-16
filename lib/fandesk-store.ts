@@ -12,7 +12,7 @@ import {
  * FANdesk-opslag op Vercel Blob: één ledger per maand op
  * `fandesk/months/{YYYY-MM}.json`. Een ingest is daarmee 1 read + 1 write, en
  * het dashboard leest voor 90 dagen maar drie blobs in plaats van ~2160 losse
- * batches. Postgres is uit dit project verwijderd (zie lib/db.ts).
+ * batches. Postgres is uit dit project verwijderd.
  */
 
 const PREFIX = "fandesk/months/";

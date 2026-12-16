@@ -11,11 +11,14 @@ import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
 import { inFocus, selecteer, vensters, type Selectie, type Vensters } from "./advertentiesets";
 import { AD_ACCOUNT_ID } from "./meta-mcp";
+import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 
 /**
  * Haalt de cijfers voor de analyse op met de koppeling van het Paid
  * Ads-dashboard (`META_ADS_ACCESS_TOKEN`), en de CPA-doelen die collega's in
- * het dashboard instellen. Alleen lezen.
+ * het dashboard instellen. Waar een eigen resultaat is afgesproken
+ * (`lib/paid-ads/resultaten.ts`), telt dat als resultaat, net als in het
+ * dashboard, met zijn eigen CPA-doel. Alleen lezen.
  */
 
 export class AnalyseDataFout extends Error {}
@@ -29,6 +32,7 @@ export async function haalAdvertentiesetsOp(focus: string, signal?: AbortSignal)
     throw new AnalyseDataFout(`Paid Ads leest account ${metaAccountPath()}, maar de assistent werkt met ${AD_ACCOUNT_ID}.`);
   }
 
+  // Eigen resultaten (zoals Tours | bestel nu) rekent de koppeling zelf mee.
   const v = vensters(todayInAmsterdam(), LEERFASE_DAGEN);
   const [nu, vorige, doelen] = await Promise.all([
     fetchMetaKern(v.nu, { ads: true, signal }),
@@ -53,6 +57,9 @@ export async function haalAdvertentiesetsOp(focus: string, signal?: AbortSignal)
     doelen: doelen.cpa,
     nu: new Date(),
     minDagen: LEERFASE_DAGEN,
+    definities: RESULTAAT_DEFINITIES,
+    status: nu.status,
+    statusVorige: vorige.status,
   });
   return { selectie, vensters: v };
 }

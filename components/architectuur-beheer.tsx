@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Loader2, RefreshCw, Ruler, Stethoscope } from "lucide-react";
+import { ArrowRight, Loader2, RefreshCw, Ruler, ShieldAlert, Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import {
   BLOB_MAPPEN,
   BUNNY_ZONES,
   DIENSTEN,
+  EXTERNE_CODE,
   GEPLANDE_TAKEN,
   REPLICATE_MODELLEN,
   SOORT_LABEL,
@@ -20,6 +21,15 @@ import {
 } from "@/lib/beheer/architectuur/register";
 import type { ControleUitkomst, ControleUitslag } from "@/lib/beheer/architectuur/controle";
 import type { OpslagMeting } from "@/lib/beheer/architectuur/meting";
+import {
+  ERNST_VOLGORDE,
+  groepeerLekken,
+  hoofdversiesAchter,
+  type Ernst,
+  type Lek,
+  type LekGroep,
+  type PakketRapport,
+} from "@/lib/beheer/architectuur/pakketten";
 import type { SleutelStatus } from "@/lib/beheer/architectuur/status";
 import { cronTekst, formatBytes, formatMoment, groeiTekst } from "@/lib/beheer/architectuur/weergave";
 import { MODEL_PLEKKEN, actiefModel, modelNaam, type ModelKeuze } from "@/lib/modellen/config";
@@ -39,6 +49,7 @@ interface Toestand {
   zones: Record<string, boolean>;
   controle: ControleUitslag;
   metingen: OpslagMeting[];
+  pakketten: PakketRapport | null;
   modelKeuzes: Record<string, ModelKeuze>;
   fouten?: string[];
 }
@@ -172,11 +183,17 @@ function Overzicht({ t }: { t: Toestand }) {
     ["Sleutels ingesteld", `${sleutels.filter((s) => s.ingesteld).length} van ${sleutels.length}`],
     ["Opslag in Blob", laatste ? formatBytes(laatste.totaal.bytes) : "Nog niet gemeten"],
     ["Storingen", String(storingen.length)],
+    [
+      "Ernstige lekken, live",
+      t.pakketten
+        ? String(t.pakketten.lekken.filter((l) => l.productie && (l.ernst === "kritiek" || l.ernst === "hoog")).length)
+        : "Nog niet gecontroleerd",
+    ],
   ];
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         {cijfers.map(([label, waarde]) => (
           <Card key={label} className="p-4">
             <Label>{label}</Label>
@@ -423,6 +440,206 @@ function Koppelingen({ t, bezig, controleer }: { t: Toestand; bezig: string | nu
           </div>
         </Card>
       ))}
+    </div>
+  );
+}
+
+/* ---------- Pakketten ---------- */
+
+const ERNST_KLEUR: Record<Ernst, Kleur> = { kritiek: "destructive", hoog: "destructive", matig: "warning", laag: "outline" };
+const ERNST_LABEL: Record<Ernst, string> = { kritiek: "Kritiek", hoog: "Hoog", matig: "Matig", laag: "Laag" };
+
+function LekRij({ g }: { g: LekGroep }) {
+  return (
+    <tr className="border-b align-top last:border-0">
+      <td className="py-2 pr-4">
+        <Badge variant={ERNST_KLEUR[g.ernst]}>{ERNST_LABEL[g.ernst]}</Badge>
+      </td>
+      <td className="py-2 pr-4 font-mono">
+        {g.naam}@{g.versie}
+      </td>
+      <td className="py-2 pr-4">
+        <details>
+          <summary className="cursor-pointer">
+            {g.lekken.length === 1 ? g.lekken[0].titel : `${g.lekken.length} lekken`}
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {g.lekken.map((l) => (
+              <li key={l.id} className="flex flex-wrap items-baseline gap-2">
+                <Badge variant={ERNST_KLEUR[l.ernst]}>{ERNST_LABEL[l.ernst]}</Badge>
+                <a href={l.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                  {l.titel}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </td>
+      <td className="py-2 pr-4">{g.direct ? "Direct" : g.via.length ? `Via ${g.via.join(", ")}` : "—"}</td>
+      <td className="py-2 pr-4">{g.productie ? "Live" : "Alleen bij bouwen"}</td>
+      <td className="py-2">{g.advies}</td>
+    </tr>
+  );
+}
+
+function Pakketten({ t, bezig, controleer }: { t: Toestand; bezig: string | null; controleer: () => void }) {
+  const [ookBouwen, setOokBouwen] = useState(false);
+  const r = t.pakketten;
+  const lekken = r?.lekken ?? [];
+  const live = lekken.filter((l) => l.productie);
+  const getoond = ookBouwen ? lekken : live;
+  const telling = (lijst: Lek[]) => Object.fromEntries(ERNST_VOLGORDE.map((e) => [e, lijst.filter((l) => l.ernst === e).length]));
+  const perErnst = telling(live);
+  const lekkenPerPakket = new Map<string, number>();
+  for (const l of lekken) for (const d of l.direct ? [l.naam] : l.via) lekkenPerPakket.set(d, (lekkenPerPakket.get(d) ?? 0) + 1);
+  const extern = new Map(r?.extern.map((e) => [e.id, e]));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          Alle npm-pakketten die PSV Tools gebruikt, ook de pakketten die een pakket zelf meeneemt. Elke nacht vergelijkt PSV Tools ze
+          met de npm-adviesdatabase (dezelfde als <code>npm audit</code>). Een ernstig lek in een pakket dat live draait, gaat als
+          melding naar Teams (route <code>architectuur.*</code>).
+        </p>
+        <Button onClick={controleer} disabled={bezig !== null} className="font-heading uppercase tracking-wide">
+          {bezig === "pakketten" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
+          Nu controleren
+        </Button>
+      </div>
+
+      {!r ? (
+        <p className="text-sm text-muted-foreground">Nog niet gecontroleerd. De controle draait elke nacht, of nu met de knop.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-6">
+            {(
+              [
+                ["Direct", String(r.direct.length)],
+                ["Geïnstalleerd", `${r.totaal.geinstalleerd} (${r.totaal.productie} live)`],
+                ...ERNST_VOLGORDE.map((e) => [`${ERNST_LABEL[e]}, live`, String(perErnst[e])]),
+              ] as [string, string][]
+            ).map(([label, waarde]) => (
+              <Card key={label} className="p-4">
+                <Label>{label}</Label>
+                <p className="font-heading text-3xl">{waarde}</p>
+              </Card>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Gecontroleerd {formatMoment(r.gecontroleerd)}. Dit is de stand van de versie die nu live staat.
+          </p>
+          {r.fouten.length > 0 && <div className="alert alert--warning">{r.fouten.join(" ")}</div>}
+
+          <Card className="p-5 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-heading text-xl uppercase tracking-wide">Bekende lekken</h2>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={ookBouwen} onChange={(e) => setOokBouwen(e.target.checked)} />
+                Ook pakketten die alleen bij het bouwen en testen worden gebruikt
+              </label>
+            </div>
+            {getoond.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Geen bekende lekken.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left">
+                      <th className="py-2 pr-4"><Label>Ernst</Label></th>
+                      <th className="py-2 pr-4"><Label>Pakket</Label></th>
+                      <th className="py-2 pr-4"><Label>Lek</Label></th>
+                      <th className="py-2 pr-4"><Label>Komt binnen</Label></th>
+                      <th className="py-2 pr-4"><Label>Waar</Label></th>
+                      <th className="py-2"><Label>Oplossing</Label></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {groepeerLekken(getoond).map((g) => (
+                      <LekRij key={`${g.naam}@${g.versie}`} g={g} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-5 sm:p-6">
+            <Kop>Pakketten in package.json</Kop>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left">
+                    <th className="py-2 pr-4"><Label>Pakket</Label></th>
+                    <th className="py-2 pr-4"><Label>Waarvoor</Label></th>
+                    <th className="py-2 pr-4"><Label>Soort</Label></th>
+                    <th className="py-2 pr-4"><Label>Versie</Label></th>
+                    <th className="py-2 pr-4"><Label>Nieuwste</Label></th>
+                    <th className="py-2 text-right"><Label>Lekken</Label></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.direct.map((d) => {
+                    const achter = hoofdversiesAchter(d.geinstalleerd, d.nieuwste);
+                    const n = lekkenPerPakket.get(d.naam) ?? 0;
+                    return (
+                      <tr key={d.naam} className="border-b align-top last:border-0">
+                        <td className="py-2 pr-4 font-mono">{d.naam}</td>
+                        <td className="py-2 pr-4">{d.uitleg ?? "—"}</td>
+                        <td className="py-2 pr-4">{d.soort === "app" ? "App" : "Bouwen en testen"}</td>
+                        <td className="py-2 pr-4 font-mono">{d.lokaal ? "In deze repo" : (d.geinstalleerd ?? d.gevraagd)}</td>
+                        <td className="py-2 pr-4">
+                          {d.lokaal ? (
+                            "—"
+                          ) : (
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono">{d.nieuwste ?? "?"}</span>
+                              {achter > 0 && (
+                                <Badge variant="warning">
+                                  {achter} {achter === 1 ? "hoofdversie" : "hoofdversies"} achter
+                                </Badge>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 text-right">
+                          {n > 0 ? <Badge variant="destructive">{n}</Badge> : <span className="text-muted-foreground">0</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Lekken per pakket: ook de lekken in pakketten die het zelf meeneemt, live en bij het bouwen.
+            </p>
+          </Card>
+        </>
+      )}
+
+      <Card className="p-5 sm:p-6">
+        <Kop>Code van buiten npm</Kop>
+        <div className="divide-y divide-border">
+          {EXTERNE_CODE.map((e) => {
+            const x = extern.get(e.id);
+            return (
+              <div key={e.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm">
+                    {e.naam}@{e.versie}
+                  </span>
+                  <Badge variant="outline">{e.soort === "github-action" ? "GitHub Action" : "Edge script"}</Badge>
+                  {x && x.lekken > 0 && <Badge variant="destructive">{x.lekken} lekken</Badge>}
+                  {x?.nieuwste && x.nieuwste !== e.versie && <Badge variant="warning">Nieuwste: {x.nieuwste}</Badge>}
+                </div>
+                <p className="text-sm">{e.waar}</p>
+                {e.let && <p className="text-sm text-muted-foreground">{e.let}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
     </div>
   );
 }
@@ -766,7 +983,7 @@ export function ArchitectuurBeheer() {
     }
   }
 
-  async function doe(actie: "meten" | "controleren") {
+  async function doe(actie: "meten" | "controleren" | "pakketten") {
     setBezig(actie);
     setFout(null);
     try {
@@ -813,6 +1030,7 @@ export function ArchitectuurBeheer() {
             ["overzicht", "Overzicht"],
             ["opslag", "Opslag"],
             ["koppelingen", "Koppelingen"],
+            ["pakketten", "Pakketten"],
             ["ai", "AI-modellen"],
             ["automatisering", "Automatisering"],
             ["sleutels", "Sleutels"],
@@ -831,6 +1049,9 @@ export function ArchitectuurBeheer() {
         </TabsContent>
         <TabsContent value="koppelingen">
           <Koppelingen t={t} bezig={bezig} controleer={() => doe("controleren")} />
+        </TabsContent>
+        <TabsContent value="pakketten">
+          <Pakketten t={t} bezig={bezig} controleer={() => doe("pakketten")} />
         </TabsContent>
         <TabsContent value="ai">
           <Ai t={t} />

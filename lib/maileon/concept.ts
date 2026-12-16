@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { Afzender } from "./afzender";
+
 import { MAX_NAAM, NAAM_ADVIES, conceptNaam } from "./concept-naam";
 import { MAILEON_HOST, MAILEON_MIME, MaileonFout } from "./rapport";
 
@@ -25,6 +27,9 @@ export { MAX_NAAM, NAAM_ADVIES, conceptNaam };
  * - `POST /mailings?name=…&subject=…` → 201, het ID als tekst
  * - `POST /mailings/{id}/contents/html` → 204, body `text/html`
  * - `POST /mailings/{id}/contents/subject` en `/contents/previewtext` → 204
+ * - `POST /mailings/{id}/contents/senderalias` en `/contents/sender`, en
+ *   `POST /mailings/{id}/settings/replyto?auto=false&customEmail=…`: de
+ *   afzender, alleen bij een nieuw concept (zie `afzender.ts`)
  * - `GET /mailings/{id}/contents/html` en `/state`
  * - `POST /mailings/{id}/preview?format=html` → 200, JSON met `html` (body
  *   `{}`; een GET geeft 405)
@@ -48,6 +53,8 @@ export interface ConceptInvoer {
   previewTekst?: string;
   /** De HTML uit de export van de Mail Builder, zonder de opgeslagen staat. */
   html: string;
+  /** De afzender die PSV Tools bij een nieuw concept zet; zonder: wat Maileon standaard kiest. */
+  afzender?: Afzender;
 }
 
 export interface ConceptUitkomst extends ConceptStand {
@@ -55,6 +62,8 @@ export interface ConceptUitkomst extends ConceptStand {
   nieuw: boolean;
   /** Het eerdere concept bestond niet meer in Maileon; er is een nieuw gemaakt. */
   vervangen: boolean;
+  /** De afzender kon niet worden gezet: de melding van Maileon. Het concept staat er wel. */
+  afzenderFout?: string;
 }
 
 /** Een reden om niet door te gaan, met de HTTP-status voor de route. */
@@ -254,6 +263,8 @@ export interface MaileonConceptApi {
   zetHtml(id: number, html: string): Promise<void>;
   zetOnderwerp(id: number, onderwerp: string): Promise<void>;
   zetPreviewTekst(id: number, tekst: string): Promise<void>;
+  /** Naam en adres van de afzender, en het adres waar antwoorden heen gaan. */
+  zetAfzender(id: number, afzender: Afzender): Promise<void>;
   leesHtml(id: number): Promise<string>;
   leesStatus(id: number): Promise<string>;
   /** De HTML van het voorbeeld, of `null` als Maileon er geen bruikbare gaf. */
@@ -342,6 +353,12 @@ export function maileonConceptApi(
     async zetPreviewTekst(id, tekst) {
       await vraag("POST", `/mailings/${id}/contents/previewtext`, { body: cdataXml("previewtext", tekst) });
     },
+    async zetAfzender(id, afzender) {
+      await vraag("POST", `/mailings/${id}/contents/senderalias`, { body: cdataXml("senderalias", afzender.naam) });
+      await vraag("POST", `/mailings/${id}/contents/sender`, { body: cdataXml("sender", afzender.email) });
+      // auto=false: antwoorden gaan naar het eigen adres, niet naar de webmail van Maileon.
+      await vraag("POST", `/mailings/${id}/settings/replyto`, { params: { auto: "false", customEmail: afzender.antwoord } });
+    },
     async leesHtml(id) {
       return vraag("GET", `/mailings/${id}/contents/html`, { accept: "text/html, */*" });
     },
@@ -414,6 +431,23 @@ export async function zetConcept(
   const mailingId = await api.maakAan(invoer.naam, invoer.onderwerp);
   await api.zetHtml(mailingId, invoer.html);
   if (invoer.previewTekst) await api.zetPreviewTekst(mailingId, invoer.previewTekst);
+  const afzenderFout = invoer.afzender ? await zetAfzenderVeilig(api, mailingId, invoer.afzender) : undefined;
   const hash = htmlHash(await api.leesHtml(mailingId));
-  return { mailingId, hash, nieuw: true, vervangen };
+  return { mailingId, hash, nieuw: true, vervangen, ...(afzenderFout && { afzenderFout }) };
+}
+
+/**
+ * De afzender zetten, alleen bij een nieuw concept: bij bijwerken blijft wat
+ * iemand er in Maileon van maakte. Lukt het niet, dan staat het concept er
+ * toch; de melding komt in de reactie, zodat iemand hem met de hand zet.
+ */
+async function zetAfzenderVeilig(api: MaileonConceptApi, mailingId: number, afzender: Afzender): Promise<string | undefined> {
+  try {
+    await api.zetAfzender(mailingId, afzender);
+    return undefined;
+  } catch (err) {
+    const melding = err instanceof Error ? err.message : String(err);
+    console.warn(`[maileon/concept] afzender niet gezet voor ${mailingId}: ${melding}`);
+    return melding || "onbekende fout";
+  }
 }

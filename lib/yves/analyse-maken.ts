@@ -4,6 +4,7 @@ import { effortVoor, fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen
 import { modelVoor } from "@/lib/modellen/store";
 import { meetModelgebruik, type ModelMeter } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
+import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
 import { cijfersVoor, itemVoor, tabelTekst } from "./advertentiesets";
@@ -60,7 +61,7 @@ De opdracht: beoordeel de advertentiesets die nu aan staan en langer dan ${LEERF
 Zo werk je:
 - De cijfers staan in het bericht van de gebruiker, per advertentieset: de instellingen (budget en waar het staat, biedstrategie, dagen online, totaal besteed), de cijfers van de laatste ${LEERFASE_DAGEN} volledige dagen en de ${LEERFASE_DAGEN} dagen daarvoor, het CPA-doel van de exploitatie, en de advertenties die aan staan. Ze zijn berekend zoals het Paid Ads-dashboard. Haal ze niet opnieuw op.
 - Gebruik de leestools alleen voor iets wat niet in de tabel staat en dat je voor een aanbeveling echt nodig hebt (bijvoorbeeld een benchmark of een afwijking per dag). Zo weinig mogelijk: elke aanroep kost tijd.
-- Beoordeel de CPA aan het doel van de exploitatie. Staat er geen doel, zeg dat dan (het doel stel je in in het Paid Ads-dashboard) en beoordeel op de trend en de vergelijking met de andere advertentiesets.
+- Beoordeel de CPA aan het doel van de exploitatie. Staat bij een advertentieset een eigen resultaat (zoals "Tours | bestel nu"), dan is de CPA de kosten per dat resultaat en hoort het doel daarbij; zie de afgesproken resultaten onderaan. Staat er geen doel, zeg dat dan (het doel stel je in in het Paid Ads-dashboard) en beoordeel op de trend en de vergelijking met de andere advertentiesets.
 - Een budgetwijziging zet je op het niveau waar het budget staat (advertentieset of campagne), met dat ID, vanaf het huidige bedrag uit de tabel. Het bedrag gaat in centen naar Meta.
 - Toets aan de afgesproken aanpak onderaan.
 - Gebruik alleen cijfers uit de tabel of uit de tools, en noem de periode.
@@ -85,7 +86,10 @@ ${JSON.stringify(schema)}
 
 Schrijf in het Nederlands. Bedragen als "€ 1.250", percentages als "12,4%". Geen em-dash.
 
-${METHODE_TEKST}`;
+${METHODE_TEKST}
+
+AFGESPROKEN RESULTATEN (gaan voor de standaard):
+${definitiesTekst()}`;
 }
 
 const OMZETTEN = `Zet de analyse van de gebruiker om naar JSON volgens het schema. Neem de inhoud over; verzin niets en laat niets weg.

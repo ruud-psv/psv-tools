@@ -19,6 +19,7 @@ import {
   testOverzicht,
   type TestOordeel,
 } from "@/lib/paid-ads/methode";
+import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 import { PLATFORM_LABELS, type PaidAdsAd } from "@/lib/paid-ads/types";
 import {
   Badge,
@@ -75,6 +76,14 @@ export function OverzichtView({
   // Alleen wat aan staat; advertenties met een onbekende status tellen mee.
   const ads = useMemo(() => data.ads.filter((a) => a.active !== false), [data.ads]);
   const units = useMemo(() => businessUnitPerformance(scored, data.targets), [scored, data.targets]);
+  // Afgesproken eigen resultaten (zoals Tours | bestel nu) voor campagnes die in beeld zijn.
+  const eigenResultaten = useMemo(
+    () =>
+      RESULTAAT_DEFINITIES.filter((d) =>
+        data.campaigns.some((c) => c.platform === "meta" && c.businessUnit === d.exploitatie && c.phase === d.fase)
+      ),
+    [data.campaigns]
+  );
   // Creatives en koopredenen alleen binnen een exploitatie vergelijken: een
   // ticketingadvertentie hoort niet naast een PSV Connect-advertentie.
   const unitOf = useMemo(() => {
@@ -155,6 +164,13 @@ export function OverzichtView({
           Verschil ten opzichte van {benchmarkLabel.toLowerCase()}. Meta meet op het attributievenster van het
           account; de workshop spreekt 7-day click af.
         </p>
+        {eigenResultaten.map((d) => (
+          <p key={d.naam} className="mt-1 text-xs text-muted-foreground">
+            Bij {d.fase}campagnes van {d.exploitatie} op Meta telt als resultaat &ldquo;{d.naam}&rdquo; ({d.omschrijving},{" "}
+            {d.gebeurtenis}, {d.regel}). Voor een periode die begint voordat die conversie in Meta bestond, telt elke{" "}
+            {d.gebeurtenis}.
+          </p>
+        ))}
       </div>
 
       {/* Per exploitatie, met CPA-doel */}
