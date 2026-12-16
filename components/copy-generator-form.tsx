@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { track } from "@/lib/gebruik/client";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -433,6 +434,9 @@ export function CopyGeneratorForm() {
     } else {
       payload.details = details.trim();
     }
+
+    // Meten (Beheer > Gebruik): de klik op Verstuur telt, ook als het schrijven daarna mislukt.
+    track("copy_aangevraagd", { soort: category || "anders" });
 
     setStatus("loading");
     startProgress();
