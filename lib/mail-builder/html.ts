@@ -1634,7 +1634,7 @@ function generateEnqueteHTML(state: MailBuilderState, forExport = false): string
     : { open: "", close: "" };
 
   const aanhefResolved = forExport
-    ? state.aanhefText.replace(/\{VOORNAAM\}/g, "[[% contact 'FIRSTNAME' 'PSV-supporter']]").replace(/\{VOLLEDIGE NAAM\}/g, "[[% contact 'FULLNAME' 'PSV-supporter']]")
+    ? state.aanhefText.replace(/\{VOORNAAM\}/g, "[[% contact 'FIRSTNAME' 'PSV-fan']]").replace(/\{VOLLEDIGE NAAM\}/g, "[[% contact 'FULLNAME' 'PSV-fan']]")
     : state.aanhefText.replace(/\{VOORNAAM\}/g, "John").replace(/\{VOLLEDIGE NAAM\}/g, "John Doe");
 
   const fullName = mv("[[% contact 'FULLNAME' 'onbekend']]", "John Doe");

@@ -52,9 +52,12 @@ export function zonderFooterbeeld(punten: Punt[]): Punt[] {
   return punten.filter((p) => !/^Mail Builder: Footerbeeld/i.test(p.tekst));
 }
 
+/** Een knop zonder link: die meldt de brief al als "let op" (`brief.ts`); de knop komt er toch in. */
+const KNOP_ZONDER_LINK = /knop: link ontbreekt$/i;
+
 /** De controle van de Mail Builder als punten: beelden "let op", de rest "nodig". */
 export function builderPunten(problemen: string[]): Punt[] {
-  return problemen.map((tekst) =>
+  return problemen.filter((tekst) => !KNOP_ZONDER_LINK.test(tekst)).map((tekst) =>
     BEELD.test(tekst)
       ? { soort: "let-op", tekst: `Mail Builder: ${tekst}. Voeg het beeld toe als bijlage (${NAAMGEVING}), of zet het in Maileon.` }
       : { soort: "nodig", tekst: `Mail Builder: ${tekst}` }

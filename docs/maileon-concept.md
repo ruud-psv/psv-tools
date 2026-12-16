@@ -63,6 +63,7 @@ blijft dan hetzelfde.
 | HTML zetten | `POST /mailings/{id}/contents/html?doImageGrabbing=false&doLinkTracking=false`, body `text/html` |
 | Onderwerp (bij bijwerken) | `POST /mailings/{id}/contents/subject` |
 | Preview-tekst | `POST /mailings/{id}/contents/previewtext` |
+| Afzender (alleen bij een nieuw concept, uit de automaat) | `POST /mailings/{id}/contents/senderalias` en `/contents/sender` (XML), en `POST /mailings/{id}/settings/replyto?auto=false&customEmail=…`. Nog niet tegen Maileon zelf getest |
 | Controle vóór bijwerken | `GET /mailings/{id}/state` en `GET /mailings/{id}/contents/html` |
 | Voorbeeld | `POST /mailings/{id}/preview?format=html`, body `{}` (JSON), zonder contact. Een GET geeft 405 |
 
@@ -300,7 +301,7 @@ telt niet mee.
 | Onderwerp, Snippet | Onderwerp en preview-tekst |
 | Link / URL CTA (of Links) | Link van de header (de eerste link), en van knoppen zonder eigen link |
 | Footer | Regel "Je ontvangt deze e-mail omdat…" |
-| Copy: "Hi John,", "Hoi [voornaam]," (ook als eerste regel met tekst eronder) | Aanhef met `{VOORNAAM}` |
+| Copy: "Hi,", "Hi John,", "Hoi [voornaam],", "Hi PSV-supporter," (ook als eerste regel met tekst eronder) | Aanhef met `{VOORNAAM}`; in een fanmail altijd (zie hieronder) |
 | Copy: korte regel zonder punt, met tekst eronder | Blok met titel (om en om grijs en wit) |
 | Copy: een knop (zie hieronder) | Knop onder het blok ervoor |
 | Copy: vet, cursief, een link in de tekst | Vet, cursief, een link (met de kleur van het template en de UTM van de mail) |
@@ -314,9 +315,14 @@ telt niet mee.
 
 Een knop mag op al deze manieren:
 
-- `Button: TEKST: link` of `TEKST: link` (ook een adres zonder https of www);
+- `Button: TEKST: link` of `TEKST: link` (ook een adres zonder https of www).
+  "Button", "Knop" en "CTA" mogen een nummer hebben en een spatie voor de
+  dubbele punt: `Button 1: TEKST: link`, `Button 2 : TEKST: link`, ook vet;
 - `Button: TEKST: (link enquete)`: een plek voor de link. De knop krijgt de
-  link achter "Link / URL CTA", met een "let op"; is die er niet, dan "nodig";
+  link achter "Link / URL CTA", met een "let op";
+- `Button 1: TEKST` met op de regel eronder welke link erbij hoort, zonder
+  adres (`LINK FAQ > FC Twente`): de knop krijgt de link achter "Link / URL
+  CTA", met een "let op"; die regel komt niet in de mail;
 - `<TEKST>: link`, `<TEKST:> link` of `[TEKST]` (zonder link: die achter
   "Link / URL CTA");
 - `(Knop: TEKST)` met `Link: …` op de regel eronder;
@@ -328,7 +334,41 @@ Knoppen zonder eigen link krijgen de links achter "Link / URL CTA" of "Links"
 op volgorde: de eerste knop de eerste link, de tweede de tweede (zoals "Ik ben
 erbij" en "Ik kan helaas niet" met de aanmeld- en de afmeldlink). Staat daar
 meer dan één link, dan noemt een "let op" welke knop welke link kreeg. Heeft
-een knop geen link en de brief geen "Link / URL CTA", dan is dat "nodig".
+een knop geen link en de brief geen "Link / URL CTA", dan komt de knop er toch
+in (met de link van het template, of `#`) en is het een "let op": de link kan
+later (besloten december 2026). Vóór die tijd was dat "nodig".
+
+**Aanhef.** Een fanmail (elk template behalve Business; Pre-match en PSV Play
+hebben geen aanhef) begint altijd met de voornaam uit Maileon: "Hi," en "Hi
+PSV-supporter," worden "Hi {VOORNAAM}", met het groetwoord uit de brief ("Hoi",
+"Hallo", …). Zonder aanhef in de brief wordt het "Hi {VOORNAAM}". Dat staat als
+"verbeterd" in de reactie. Wie geen voornaam heeft, is "PSV-fan": zo vult PSV
+Tools de voornaam in, ook in de aanhef van het template zelf
+(`[[% contact 'FIRSTNAME' 'PSV-fan']]`). Business volgt de aanhef uit de brief.
+Een andere plek in de aanhef ("Hoi <naam kind>,") blijft staan en is "nodig".
+
+**Afzender.** Bij een nieuw concept zet PSV Tools de afzender in Maileon
+(`lib/maileon/afzender.ts`): het adres is altijd `email@newsletter.psv.nl`, de
+naam en het antwoordadres ("Manual reply address", een eigen e-mailadres)
+hangen af van het template:
+
+| Template | Naam afzender | Antwoorden naar |
+|---|---|---|
+| Kaartverkoop | PSV Kaartverkoop | kaartverkoop@psv.nl |
+| PSV 1 Pre-match | PSV 1 | fandesk@psv.nl |
+| PSV Vrouwen Pre-match | PSV Vrouwen | fandesk@psv.nl |
+| FANstore | PSV FANstore | fanstore@psv.nl |
+| Soccer School | PSV Soccer School | soccerschool@psv.nl |
+| Tours | PSV Tours | tours@psv.nl |
+| Business | PSV Business | business@psv.nl |
+| Partnerships | PSV Partnerships | fandesk@psv.nl |
+| PSV Play | PSV Play | fandesk@psv.nl |
+| Enquête | PSV | fandesk@psv.nl |
+
+Phoxy Club en FC PSV O12 en O16 (FANclub) volgen later: daar zet PSV Tools
+niets en zegt een "let op" dat iemand het in Maileon doet. Bij bijwerken
+(feedback) blijft de afzender zoals hij in Maileon staat. Lukt het zetten niet,
+dan staat het concept er toch en noemt een "let op" wat er moet staan.
 
 Nog open in de brief ("XX maart", `<datum>`, `{NAAM}`, "(naam)" of
 "[voornaam]" buiten de aanhef, "(.... zin over de uitslag)", "(link enquete)")
@@ -473,7 +513,7 @@ met tests op de drie templates in `lib/maileon/fixtures/`):
 2. `index.html` vullen. Elk blok is een `<div maileon:block maileon:native="…">`
    met JSON in base64. PSV Tools herkent:
    - **Aanhef**: het tekstblok met `contact 'FIRSTNAME'`. Alleen de tekst
-     eromheen verandert; de reservenaam van het template blijft.
+     eromheen verandert; de reservenaam wordt altijd "PSV-fan".
    - **Header**: de laatste afbeelding vóór de aanhef. Beeld, alt-tekst en
      link komen uit de brief; wat ontbreekt, blijft van het template.
    - **Inhoud**: de tekst- en knopblokken direct na de aanhef. Die zijn de
@@ -755,6 +795,7 @@ bij de eerste keer op het volgende:
 | Van opzet naar mail | `lib/asana/mail.ts` |
 | Taalfouten en huisstijl verbeteren (regels, woordenlijst) | `lib/taal/` (met tests), zie `docs/taalcontrole.md` |
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
+| Afzender per template | `lib/maileon/afzender.ts` (met tests) |
 | Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
 | Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
 | Template maken uit eerdere mails | `lib/maileon/template-ontwikkelaar.ts` (met tests), `lib/maileon/template-map.ts`, `app/api/marnix/maileon-template-ontwikkelaar/route.ts`, `components/marnix/template-ontwikkelaar.tsx` |

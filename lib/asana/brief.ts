@@ -365,12 +365,12 @@ function escapeHtml(tekst: string): string {
 
 const ADRES = String.raw`(?:https?:\/\/|www\.)\S+`;
 /** "Button: LABEL: url", "Knop: LABEL: url" of "LABEL: url" (zoals "Bestel tickets!: www.psv.nl/…"). */
-const KNOP = new RegExp(String.raw`^\s*(?:(?:button|knop|cta)\s*:\s*)?([^:]{1,50}?)\s*:\s*(${ADRES})\s*$`, "i");
+const KNOP = new RegExp(String.raw`^\s*(?:(?:button|knop|cta)(?:\s*\d{1,2})?\s*:\s*)?([^:]{1,50}?)\s*:\s*(${ADRES})\s*$`, "i");
 /**
  * "Button: LABEL https://…": de link met een spatie direct achter het label, zonder dubbele punt.
  * Moet vóór `KNOP_MET_PLEK`, anders wordt "https" deel van het label en "//…" de plek.
  */
-const KNOP_LINK_ERACHTER = new RegExp(String.raw`^\s*(?:button|knop|cta)\s*:\s*([^:]{1,50}?)\s*[→»>]?\s+(${ADRES})\s*$`, "i");
+const KNOP_LINK_ERACHTER = new RegExp(String.raw`^\s*(?:button|knop|cta)(?:\s*\d{1,2})?\s*:\s*([^:]{1,50}?)\s*[→»>]?\s+(${ADRES})\s*$`, "i");
 /** "<SCOOR TICKETS: > url": een dubbele punt tussen de haken of een link erachter; "<KORTINGSCODE>" is geen knop. */
 const KNOP_HAKEN = /^\s*<\s*([^<>:]{1,50}?)\s*(:)?\s*>\s*:?\s*(\S+)?\s*$/;
 /** "[SHOP NU]", met of zonder link erachter. */
@@ -379,10 +379,15 @@ const KNOP_BLOKHAKEN = /^\s*\[\s*([^[\]]{1,50}?)\s*\]\s*:?\s*(\S+)?\s*$/;
  * "Button: LABEL: psv.nl/…" (een adres zonder http of www), of "Button: LABEL: (link enquete)": een plek
  * voor de link die nog moet komen. Dan krijgt de knop de link van "Link / URL CTA", met een "let op".
  */
-const KNOP_MET_PLEK = /^\s*(?:button|knop|cta)\s*:\s*([^():]{1,50}?)\s*:\s*(\S.{0,80}?)\s*$/i;
+const KNOP_MET_PLEK = /^\s*(?:button|knop|cta)(?:\s*\d{1,2})?\s*:\s*([^():]{1,50}?)\s*:\s*(\S.{0,80}?)\s*$/i;
 /** "(Knop: GO GO GO)" of "Button: Scoor tickets!:", met de link op de regel eronder ("Link: psv.nl/…") of achter "Link / URL CTA". */
-const KNOP_LOS = /^\s*\(?\s*(?:button|knop|cta)\s*:\s*([^():]{1,50}?)\s*:?\s*\)?\s*$/i;
+const KNOP_LOS = /^\s*\(?\s*(?:button|knop|cta)(?:\s*\d{1,2})?\s*:\s*([^():]{1,50}?)\s*:?\s*\)?\s*$/i;
 const KNOP_LINK = /^\s*\(?\s*(?:link|url)\s*:\s*(\S+?)\s*\)?\s*$/i;
+/**
+ * "LINK FAQ > FC Twente" onder een knop: welke link erbij hoort, zonder adres. Geen tekst voor de
+ * mail; de knop krijgt de link van "Link / URL CTA", met een "let op".
+ */
+const KNOP_LINK_PLEK = /^\s*[([]?\s*(?:link|url)\b[^.!?]{0,60}$/i;
 /** "Scoor tickets Atlético Madrid! https://…", "SHOP NU → psv.nl/…": tekst met een uitroepteken, pijl of in hoofdletters, en een link erachter. */
 const KNOP_ZONDER_DUBBELE_PUNT = /^\s*([^:]{2,50}?)\s*(!|→|»|>)?\s+(\S+)\s*$/;
 /** "Bestel hier je tickets!:" zonder link erachter: een knop met de link achter "Link / URL CTA". */
@@ -392,6 +397,26 @@ const GEEN_KNOP = /^(foto|afbeelding|beeld|image|video|gif|voornaam|achternaam|n
 
 const DYNAMISCH = /^\s*dynamisch\s*:?\s*(.*)$/i;
 const AANHEF = /^\s*(hi|hoi|hallo|beste|dag|lieve)\b[^.!?]{0,40}[,!]?\s*$/i;
+const GROET = /^\s*(hi|hoi|hallo|beste|dag|lieve)\b/i;
+
+/**
+ * De aanhef van een fanmail: altijd met de voornaam. "Hi," en "Hi PSV-supporter,"
+ * worden "Hi {VOORNAAM}", met het groetwoord uit de brief ("Hoi", "Hallo", …);
+ * zonder aanhef in de brief "Hi {VOORNAAM}". De reserve "PSV-fan" voor wie
+ * geen voornaam heeft, zet het template (`template-vullen.ts`, `html.ts`).
+ */
+export function fanAanhef(aanhef: string | undefined): string {
+  if (aanhef && /\{(VOORNAAM|VOLLEDIGE NAAM)\}/.test(aanhef)) return aanhef;
+  // Een andere plek ("Hoi <naam kind>,") is nog in te vullen: die blijft, de controle op placeholders meldt hem.
+  if (aanhef && /&lt;|[<[({]/.test(aanhef)) return aanhef;
+  const groet = aanhef?.match(GROET)?.[1] ?? "Hi";
+  return `${groet} {VOORNAAM}`;
+}
+
+/** Tekst uit HTML die PSV Tools zelf escapete (zoals de aanhef), voor in een melding. */
+function zonderHtml(html: string): string {
+  return html.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+}
 /**
  * De voornaam in de aanhef: "(voornaam)", "[voornaam]", "{voornaam}", of
  * "John" / "John Doe", de testpersoon uit het voorbeeld van Maileon, die
@@ -483,7 +508,7 @@ function knopIn(regels: string[], i: number): Knop | null {
   const zonderVet = regel.replace(/[-]/g, "").trim();
 
   // Een link met eigen tekst, eventueel na "Button:" of "Knop:".
-  const link = zonderVet.match(/^(?:(?:button|knop|cta)\s*:\s*)?[\s→>»-]*([^]*)([^]*)[\s.!]*$/i);
+  const link = zonderVet.match(/^(?:(?:button|knop|cta)(?:\s*\d{1,2})?\s*:\s*)?[\s→>»-]*([^]*)([^]*)[\s.!]*$/i);
   if (link) {
     const tekst = link[2].trim().replace(/[:\s]+$/, "");
     return tekst && !isAdres(tekst) ? { label: tekst, url: schoonAdres(link[1]), regels: 1 } : null;
@@ -525,8 +550,10 @@ function knopIn(regels: string[], i: number): Knop | null {
 
   const los = plat.match(KNOP_LOS);
   if (los) {
-    const volgende = regels[i + 1] !== undefined ? zonderOpmaak(regels[i + 1]).match(KNOP_LINK) : null;
+    const onder = regels[i + 1] !== undefined ? zonderOpmaak(regels[i + 1]).trim() : "";
+    const volgende = onder.match(KNOP_LINK);
     if (volgende && isAdres(volgende[1])) return { label: los[1], url: schoonAdres(volgende[1]), regels: 2 };
+    if (KNOP_LINK_PLEK.test(onder) && alleLinks(onder).length === 0) return { label: los[1], url: "", plek: onder, regels: 2 };
     return { label: los[1], url: "", regels: 1 };
   }
   return null;
@@ -1264,8 +1291,9 @@ export function briefNaarMail(
   // Een header als bijlage (header.jpg) haalt `zetBeelden` weg; deze melding gaat dan weg.
   if (velden.header) letOp(HEADER_LINK_PUNT);
 
+  // Een knop zonder link komt er toch in (de link van het template, of "#"): de link kan later.
   for (const knop of copy.knoppenZonderLink) {
-    nodig(`Knop "${knop}" heeft geen link. Zet de link achter "Link / URL CTA", of op de regel onder de knop ("Link: …").`);
+    letOp(`Knop "${knop}" heeft nog geen link. Zet de link achter de knop ("Button: ${knop}: https://…") of achter "Link / URL CTA".`);
   }
   for (const knop of copy.knoppenMetPlek) {
     letOp(`Knop "${knop.label}" had als link "${knop.plek}" en heeft de link uit "Link / URL CTA" gekregen (${knop.url}). Klopt dat niet, zet de juiste link achter de knop ("Button: ${knop.label}: https://…").`);
@@ -1277,7 +1305,19 @@ export function briefNaarMail(
   for (const veld of copy.teControlerenVelden) letOp(`Dynamisch veld "${veld}": controleer de naam in Maileon.`);
   // Pre-match en PSV Play hebben geen aanhef.
   const zonderAanhef = keuze && ["prematch", "prematchvrouwen", "psvplay"].includes(keuze.template);
-  if (velden.copy && !copy.aanhef && !zonderAanhef) letOp("Geen aanhef in de copy; de standaardaanhef van het template staat erin.");
+  // Een fanmail (alles behalve Business) begint altijd met de voornaam, met "PSV-fan" als die er niet is.
+  const fanmail = Boolean(keuze && !zonderAanhef && keuze.template !== "business" && velden.copy);
+  const aanhef = fanmail ? fanAanhef(copy.aanhef) : copy.aanhef;
+  if (fanmail && aanhef && aanhef !== copy.aanhef) {
+    const nieuw = `"${aanhef.replace("{VOORNAAM}", "[voornaam]")}"`;
+    punten.push({
+      soort: "verbeterd",
+      tekst: copy.aanhef
+        ? `Aanhef met de voornaam uit Maileon, en "PSV-fan" als die er niet is: "${zonderHtml(copy.aanhef)}" werd ${nieuw}`
+        : `Aanhef met de voornaam uit Maileon, en "PSV-fan" als die er niet is: ${nieuw} staat boven de mail`,
+    });
+  }
+  if (velden.copy && !aanhef && !zonderAanhef) letOp("Geen aanhef in de copy; de standaardaanhef van het template staat erin.");
   if (velden.copy && !copy.blocks.some((b) => b.heeftCta)) letOp("Geen knop gevonden in de copy (een regel als \"Button: TEKST: link\").");
   if (lijktEngels(copy.tekst)) {
     letOp("De copy is Engels, maar de vaste teksten van het template (boven en onder de mail) zijn Nederlands. Controleer de mail in Maileon.");
@@ -1304,7 +1344,7 @@ export function briefNaarMail(
       utmCampaign: dmid ? dmid.toLowerCase() : "",
       ...(velden.ctaLink && { heroLink: velden.ctaLink }),
       ...(heroAlt && { heroAlt }),
-      ...(copy.aanhef && { aanhefText: copy.aanhef }),
+      ...(aanhef && { aanhefText: aanhef }),
       heeftAfsluitRegel: Boolean(copy.afsluiting),
       afsluitRegel: copy.afsluiting ?? "",
       ...(footer && { disclaimerTekst: footer }),

@@ -324,12 +324,14 @@ test("briefNaarMail (opmaak): FANclub MM, knop tussen punthaken en een voetnoot"
   assert.match(mailUitOpzet(u.opzet!).html, /Tot ziens bij PSV - Telstar!/);
 });
 
-test("briefNaarMail (opmaak): Flash sale, vet blijft vet, [SHOP NU] zonder link is nodig", () => {
+test("briefNaarMail (opmaak): Flash sale, vet blijft vet, [SHOP NU] zonder link is een knop met een let op", () => {
   const u = briefNaarMail(kaartverkoop(FLASH_SALE), { test: true, vandaag: VANDAAG });
   assert.equal(u.velden.snippet, "1 dag eerder toegang. Profiteer nu al van 25% korting op geselecteerde trainingsitems.");
   assert.match(u.opzet!.blocks[0].content, /<b>25% korting op geselecteerde items uit de trainingscollectie<\/b>/);
   assert.equal(u.opzet!.blocks[0].ctaLabel, "SHOP NU");
-  assert.ok(nodig(u).some((t) => /Knop "SHOP NU" heeft geen link/.test(t)));
+  // Een knop zonder link komt er toch in: de link kan later.
+  assert.ok(soorten(u.punten, "let-op").some((t) => /Knop "SHOP NU" heeft nog geen link/.test(t)));
+  assert.ok(!nodig(u).some((t) => /SHOP NU/.test(t)));
   // De CTA uit de Creative Brief (voor B&D) is geen knop in de mail.
   assert.ok(!u.opzet!.blocks.some((b) => /Profiteer als eerste/.test(b.ctaLabel)));
 });
@@ -491,7 +493,9 @@ test("briefNaarMail (testrun): een plek voor een zin of een link is nog in te vu
   const zonderCta = briefNaarMail(zienWeJeMorgen(copy, "Link naar enquete"), { test: true, vandaag: "2026-12-08" });
   const punten = nodig(zonderCta).join("\n");
   assert.match(punten, /Nog in te vullen: \(\.\.\.\. zin over uitslag wedstrijd\), \(link enquete\)\./);
-  assert.match(punten, /Knop "LAAT JE MENING HOREN!" heeft geen link/);
+  // De knop zelf houdt niets tegen: een "let op".
+  assert.doesNotMatch(punten, /Knop "LAAT JE MENING HOREN!"/);
+  assert.match(soorten(zonderCta.punten, "let-op").join("\n"), /Knop "LAAT JE MENING HOREN!" heeft nog geen link/);
 
   // Met een link achter "Link / URL CTA" krijgt de knop die, met een "let op".
   const metCta = briefNaarMail(zienWeJeMorgen(copy, "https://psv.nl/enquete"), { test: true, vandaag: "2026-12-08" });
@@ -527,6 +531,62 @@ test("briefNaarMail (testrun): een andere plek in de aanhef is nog in te vullen 
   const u = briefNaarMail(zienWeJeMorgen("Hoi &lt;naam kind&gt;,\n\nTot morgen!"), { test: true, vandaag: "2026-12-08" });
   assert.equal(u.opzet!.aanhefText, "Hoi &lt;naam kind&gt;");
   assert.match(nodig(u).join("\n"), /Nog in te vullen: <naam kind>/);
+});
+
+test("briefNaarMail (testbord): Button 1: en Button 2 : worden allebei een knop", () => {
+  const twente = "https://www.psv.nl/ticketinfo/veelgestelde-vragen/informatie-psv-fc-twente-14022027";
+  const plus = "https://acties.psv.nl/psv-plus-launch";
+  const u = briefNaarMail(
+    zienWeJeMorgen(
+      "Hi PSV-supporter,\n\nKlik hieronder om jouw persoonlijke verkoopmoment te lezen.\n\n" +
+        `<strong>Button 1:</strong> Bekijk verkoopmomenten: <a href="${twente}">${twente}</a>\n\n` +
+        "Word member van Mijn PSV+ en profiteer van voorrang bij de ticketverkoop.\n\n" +
+        `<strong>Button 2</strong> : Word member: <a href="${plus}">${plus}</a>\n\n` +
+        "Tot ziens in het Philips Stadion!",
+      "FAQ FC Twente (linkje volgt)"
+    ),
+    { test: true, vandaag: "2026-12-08" }
+  );
+  const knoppen = u.opzet!.blocks.filter((b) => b.heeftCta).map((b) => [b.ctaLabel, b.ctaUrl]);
+  assert.deepEqual(knoppen, [
+    ["BEKIJK VERKOOPMOMENTEN", twente],
+    ["WORD MEMBER", plus],
+  ]);
+  assert.doesNotMatch(u.opzet!.blocks.map((b) => b.content).join(""), /Button/);
+  assert.ok(!u.punten.some((p) => /Geen knop gevonden/.test(p.tekst)));
+});
+
+test("briefNaarMail (testbord): Button 1: zonder link krijgt de link van Link / URL CTA; LINK FAQ eronder is geen tekst", () => {
+  const faq = "https://www.psv.nl/ticketinfo/veelgestelde-vragen/informatie-psv-fc-twente-14022027";
+  const u = briefNaarMail(
+    zienWeJeMorgen(
+      "Hi PSV-supporter,\n\nKlik hieronder om alle verkoopinformatie te lezen.\n\nButton 1: Bekijk verkoopmomenten\nLINK FAQ &gt;  FC Twente\n\nTot ziens in het Philips Stadion!",
+      `FAQ FC Twente\n\n<a href="${faq}">${faq}</a>`
+    ),
+    { test: true, vandaag: "2026-12-08" }
+  );
+  const knop = u.opzet!.blocks.find((b) => b.heeftCta)!;
+  assert.equal(knop.ctaLabel, "BEKIJK VERKOOPMOMENTEN");
+  assert.equal(knop.ctaUrl, faq);
+  assert.ok(!u.opzet!.blocks.some((b) => b.titel?.includes("Button")));
+  assert.doesNotMatch(u.opzet!.blocks.map((b) => b.content).join(""), /LINK FAQ/);
+  assert.match(soorten(u.punten, "let-op").join("\n"), /Knop "BEKIJK VERKOOPMOMENTEN" had als link "LINK FAQ > FC Twente"/);
+});
+
+test("briefNaarMail (testbord): een fanmail begint altijd met de voornaam, Business volgt de brief", () => {
+  const met = (copy: string, template = "PSV Kaartverkoop") => {
+    const taak = zienWeJeMorgen(`${copy}\n\nTot morgen in het Philips Stadion!`);
+    return briefNaarMail({ ...taak, notes: taak.notes.replace("Template: PSV Kaartverkoop", `Template: ${template}`) }, { test: true, vandaag: "2026-12-08" });
+  };
+  assert.equal(met("Hi,\n\nWe zien je graag.").opzet!.aanhefText, "Hi {VOORNAAM}");
+  const supporter = met("Hi PSV-supporter,\n\nWe zien je graag.");
+  assert.equal(supporter.opzet!.aanhefText, "Hi {VOORNAAM}");
+  assert.ok(supporter.punten.some((p) => p.soort === "verbeterd" && /"Hi PSV-supporter" werd "Hi \[voornaam\]"/.test(p.tekst)));
+  assert.equal(met("Hoi John,\n\nWe zien je graag.").opzet!.aanhefText, "Hoi {VOORNAAM}");
+  assert.equal(met("Hi PSV-supporter,\n\nWe zien je graag.", "PSV Partnerships").opzet!.aanhefText, "Hi {VOORNAAM}");
+  const business = met("Beste relatie,\n\nWe zien je graag.", "PSV Business");
+  assert.equal(business.opzet!.template, "business");
+  assert.equal(business.opzet!.aanhefText, "Beste relatie");
 });
 
 test("fotosVoorBd: alleen de beelden in de rij Beeld van de Creative Brief", () => {
@@ -604,10 +664,13 @@ test("briefNaarMail: taalfouten uit de brief verbeterd in de mail, en gemeld", (
   assert.equal(u.opzet.disclaimerTekst, "Je ontvangt deze e-mail omdat je hebt aangegeven dat je interesse hebt in PSV Kaartverkoop.");
 
   assert.deepEqual(soorten(u.punten, "verbeterd"), [
+    'Aanhef met de voornaam uit Maileon, en "PSV-fan" als die er niet is: "Hi [voornaam]" staat boven de mail',
     'Spatie rond een emoji (onderwerp, copy): "…de Eurojackpot KNVB Beker! 🏆" en "Morgen start ons bekeravontuur! 🏆 We nemen het om…"',
     'Bedrag zoals in het Rood-Witte Boekje (copy): "…jouw tickets al vanaf € 15."',
     'Punt aan het eind (footer): "…hebt in PSV Kaartverkoop."',
   ]);
+  // Geen aanhef in de brief: een fanmail krijgt er toch een met de voornaam.
+  assert.equal(u.opzet.aanhefText, "Hi {VOORNAAM}");
   // Een verbetering houdt het concept niet tegen.
   assert.deepEqual(soorten(u.punten, "nodig"), []);
 });
