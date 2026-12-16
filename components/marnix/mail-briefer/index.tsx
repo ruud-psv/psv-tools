@@ -5,16 +5,17 @@ import { ArrowLeft, ArrowRight, Check, PenLine, RotateCcw, Sparkles } from "luci
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { LEGE_BRIEFING, ontbreekt, templateVoor, type Briefing } from "@/lib/mail-briefer/brief";
+import { LEGE_BRIEFING, heeftBlokBeelden, ontbreekt, templateVoor, type Briefing } from "@/lib/mail-briefer/brief";
 import type { GemaakteTaak } from "@/lib/mail-briefer/asana";
+import { keuzeVoorSoort, type TemplateKeuze } from "@/lib/mail-briefer/templates";
 import { cn } from "@/lib/utils";
 
 import { CopyGenerator } from "./generator";
 import { StapCampagne } from "./stap-campagne";
 import { StapPreview } from "./stap-preview";
 import { StapVersturen } from "./stap-versturen";
-import { CopyVelden, HeaderVeld, TemplateVeld } from "./velden";
-import { leesJson, type Opties, type Voorbeeld } from "./types";
+import { BlokBeelden, CopyVelden, HeaderVeld, TemplateVeld, type TemplateBron } from "./velden";
+import { leesJson, type Opties, type Voorbeeld, type Voorstel } from "./types";
 
 /**
  * De Mail Briefer (test): in vier stappen van idee naar een complete
@@ -39,6 +40,9 @@ export function MailBriefer() {
   const [voorbeeld, setVoorbeeld] = useState<Voorbeeld | null>(null);
   const [voorbeeldLaden, setVoorbeeldLaden] = useState(false);
   const [taak, setTaak] = useState<GemaakteTaak | null>(null);
+  const [voorstel, setVoorstel] = useState<Voorstel | null>(null);
+  // De omschrijving waarvoor de tekst al vanzelf is geschreven: niet nog een keer bij terugkomen in stap 2.
+  const [automatischVoor, setAutomatischVoor] = useState<string | null>(null);
 
   const zet = useCallback((deel: Partial<Briefing>) => setBriefing((b) => ({ ...b, ...deel })), []);
 
@@ -55,11 +59,19 @@ export function MailBriefer() {
     })();
   }, []);
 
-  // Het template volgt de exploitatie en de titel, tot de collega er zelf een kiest.
+  // Het template komt uit het voorstel, of anders uit de exploitatie en de naam, tot de collega er zelf een kiest.
   const afgeleid = templateVoor(briefing);
+  const automatisch = useMemo((): { keuze: TemplateKeuze; bron: TemplateBron } | null => {
+    const lijst = opties?.templates ?? [];
+    const uitVoorstel = voorstel?.templateNaam ? lijst.find((t) => t.naam === voorstel.templateNaam) : undefined;
+    if (uitVoorstel) return { keuze: uitVoorstel, bron: "voorstel" };
+    const uitRegels = keuzeVoorSoort(lijst, afgeleid);
+    return uitRegels ? { keuze: uitRegels, bron: "exploitatie" } : null;
+  }, [opties, voorstel, afgeleid]);
   useEffect(() => {
-    if (!templateHandmatig) zet({ template: afgeleid ?? "" });
-  }, [afgeleid, templateHandmatig, zet]);
+    if (!templateHandmatig) zet({ template: automatisch?.keuze.template ?? "", templateNaam: automatisch?.keuze.naam ?? "" });
+  }, [automatisch, templateHandmatig, zet]);
+  const templateBron: TemplateBron = templateHandmatig ? "zelf" : (automatisch?.bron ?? null);
 
   // Het voorbeeld vanaf stap 2, kort na de laatste wijziging.
   useEffect(() => {
@@ -93,7 +105,7 @@ export function MailBriefer() {
   }, [briefing, stap, taak]);
 
   // Niet per ongeluk weg: de briefing wordt (nog) niet bewaard.
-  const begonnen = Boolean(briefing.titel || briefing.tekst) && !taak;
+  const begonnen = Boolean(briefing.omschrijving || briefing.titel || briefing.tekst) && !taak;
   useEffect(() => {
     if (!begonnen) return;
     const waarschuw = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -112,6 +124,8 @@ export function MailBriefer() {
   function opnieuw() {
     setBriefing(LEGE_BRIEFING);
     setTemplateHandmatig(false);
+    setVoorstel(null);
+    setAutomatischVoor(null);
     setVoorbeeld(null);
     setTaak(null);
     setStap(0);
@@ -163,12 +177,22 @@ export function MailBriefer() {
 
       <Card>
         <CardContent className="pt-6">
-          {stap === 0 && <StapCampagne briefing={briefing} zet={zet} opties={opties} vandaag={vandaag} />}
+          {stap === 0 && (
+            <StapCampagne briefing={briefing} zet={zet} opties={opties} vandaag={vandaag} voorstel={voorstel} onVoorstel={setVoorstel} />
+          )}
 
           {stap === 1 && (
             <div className="max-w-3xl space-y-8">
-              <TemplateVeld briefing={briefing} zet={zet} onHandmatig={() => setTemplateHandmatig(true)} />
-              <HeaderVeld header={briefing.header} onHeader={(header) => zet({ header })} zoekterm={briefing.titel} />
+              <TemplateVeld
+                briefing={briefing}
+                opties={opties}
+                bron={templateBron}
+                onKies={(keuze) => {
+                  setTemplateHandmatig(true);
+                  zet({ template: keuze?.template ?? "", templateNaam: keuze?.naam ?? "" });
+                }}
+              />
+              <HeaderVeld header={briefing.header} onHeader={(header) => zet({ header })} />
               <section className="space-y-4">
                 <h2 className="text-xl">Copy</h2>
                 <div className="inline-flex rounded-md border border-border p-1" role="tablist" aria-label="Hoe maak je de tekst?">
@@ -193,9 +217,19 @@ export function MailBriefer() {
                     </button>
                   ))}
                 </div>
-                {schrijfwijze === "generator" && <CopyGenerator briefing={briefing} zet={zet} />}
+                {schrijfwijze === "generator" && (
+                  <CopyGenerator
+                    briefing={briefing}
+                    zet={zet}
+                    automatisch={
+                      !briefing.tekst.trim() && !briefing.onderwerp.trim() && briefing.omschrijving.trim().length >= 10 && automatischVoor !== briefing.omschrijving.trim()
+                    }
+                    onAutomatisch={() => setAutomatischVoor(briefing.omschrijving.trim())}
+                  />
+                )}
                 <CopyVelden briefing={briefing} zet={zet} />
               </section>
+              {heeftBlokBeelden(briefing.template) && <BlokBeelden briefing={briefing} zet={zet} blokken={voorbeeld?.blokken ?? []} />}
             </div>
           )}
 

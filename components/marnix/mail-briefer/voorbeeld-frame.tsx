@@ -8,8 +8,9 @@ import type { VeldId } from "./types";
 
 /**
  * Het voorbeeld van de mail in een iframe zonder scripts. Klik je op een stuk
- * van de mail, dan zegt `onKies` welk veld daarbij hoort: de header, een
- * knop, de afsluiting of de tekst. Links in het voorbeeld openen niet.
+ * van de mail, dan zegt `onKies` welk veld daarbij hoort: de header, het
+ * beeld van een blok (Pre-match), een knop, de afsluiting of de tekst. Links
+ * in het voorbeeld openen niet.
  *
  * De iframe heeft `allow-same-origin` (geen `allow-scripts`): de mail zelf
  * draait niets, maar deze pagina kan de klikken erin wel zien.
@@ -17,23 +18,28 @@ import type { VeldId } from "./types";
 export function VoorbeeldFrame({
   html,
   briefing,
+  blokken = [],
   onKies,
   hoogte = 900,
 }: {
   html: string;
   briefing: Pick<Briefing, "knoppen" | "afsluiting" | "header">;
+  /** Pre-match: het beeld van elk blok in het voorbeeld (`src`). */
+  blokken?: { src: string }[];
   onKies?: (veld: VeldId) => void;
   hoogte?: number;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   // De laatste waarden, zodat de luisteraars in de iframe niet bij elke toetsaanslag opnieuw hoeven.
-  const stand = useRef({ briefing, onKies });
-  stand.current = { briefing, onKies };
+  const stand = useRef({ briefing, blokken, onKies });
+  stand.current = { briefing, blokken, onKies };
 
   const veldVan = useCallback((doel: Element, doc: Document): VeldId => {
-    const { briefing: b } = stand.current;
+    const { briefing: b, blokken: bl } = stand.current;
     const beeld = doel.closest("img");
     if (beeld) {
+      const blok = bl.findIndex((x) => x.src && beeld.getAttribute("src") === x.src);
+      if (blok >= 0) return `blok-${blok + 1}`;
       const grote = [...doc.images].find((img) => img.getBoundingClientRect().width >= 300);
       if (beeld === grote || (b.header && beeld.getAttribute("src") === b.header.url)) return "header";
     }

@@ -487,6 +487,11 @@ Kaartverkoop, FANstore en Soccer School.
   Maileon voor (`templateNaam` in de opzet; varianten in `VARIANTEN` en
   `TEMPLATE_NAMEN` in `lib/asana/brief.ts`). Staat de variant niet in
   Maileon, dan het template zelf, met een "let op".
+- **Naam uit Maileon in de brief** (zo schrijft de Mail Briefer hem):
+  `Template: TEMPLATE - Pre-match - PSV 1` of `Template: TEMPLATE - Business -
+  Business-update`. Staan alle woorden van een soort die PSV Tools kan vullen
+  in de naam, dan is het die soort (`templateUitMaileonNaam`); staan er meer
+  woorden in, dan is het een variant, zonder dat hij in `VARIANTEN` hoeft.
 - **Alleen wat PSV Tools kan vullen** (`TE_VULLEN` in
   `lib/maileon/template-naam.ts`): Kaartverkoop, Pre-match (PSV 1 en
   Vrouwen), FANstore, Business, Partnerships, Soccer School, Tours en FC PSV

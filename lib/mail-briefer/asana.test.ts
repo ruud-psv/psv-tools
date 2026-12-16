@@ -41,7 +41,7 @@ function nepAsana(opties: { secties?: { gid: string; name: string }[]; uploadFaa
 test("maakt de taak in het testproject, zet de header erbij en pas daarna in Nieuwe aanvraag", async () => {
   const { verzoeken, doeFetch } = nepAsana();
   const taak = await maakBriefTaak({ token: "x", briefing: BRIEFING, door: "Test Collega", header: { data: new Uint8Array([1, 2, 3]), soort: "jpg" }, doeFetch });
-  assert.deepEqual(taak, { gid: "999", naam: "TEST | TICKETING | Kaartverkoop PSV - Ajax | E-mail", url: "https://app.asana.com/0/1/999", header: true });
+  assert.deepEqual(taak, { gid: "999", naam: "TEST | TICKETING | Kaartverkoop PSV - Ajax | E-mail", url: "https://app.asana.com/0/1/999", header: true, blokkenMislukt: [] });
 
   assert.deepEqual(verzoeken.map((v) => `${v.methode} ${v.pad}`), [
     `GET /projects/${TESTPROJECT}/sections`,
@@ -57,6 +57,17 @@ test("maakt de taak in het testproject, zet de header erbij en pas daarna in Nie
   const form = verzoeken[2].body as FormData;
   assert.equal(form.get("parent"), "999");
   assert.equal((form.get("file") as File).name, "header.jpg");
+});
+
+test("Pre-match: de blokbeelden als blok-1, blok-2, … (de namen die de automaat kent), vóór Nieuwe aanvraag", async () => {
+  const { verzoeken, doeFetch } = nepAsana();
+  const beeld = { data: new Uint8Array([1]), soort: "jpg" as const };
+  const taak = await maakBriefTaak({ token: "x", briefing: { ...BRIEFING, template: "prematch" }, header: null, blokBeelden: [beeld, null, { ...beeld, soort: "png" }], doeFetch });
+  assert.deepEqual(taak.blokkenMislukt, []);
+  assert.equal(taak.header, null);
+  const namen = verzoeken.filter((v) => v.pad === "/attachments").map((v) => ((v.body as FormData).get("file") as File).name);
+  assert.deepEqual(namen, ["blok-1.jpg", "blok-3.png"]);
+  assert.equal(verzoeken.at(-1)?.pad, "/sections/22/addTask");
 });
 
 test("mislukt de header, dan staat de taak er toch, met header: false", async () => {

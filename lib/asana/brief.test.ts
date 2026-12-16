@@ -7,6 +7,7 @@ import {
   dmidVan,
   fotosVoorBd,
   kiesTemplate,
+  templateUitMaileonNaam,
   leesBrief,
   lijktEngels,
   maakMailnaam,
@@ -713,4 +714,23 @@ test("copyNaarBlokken: een punt achter een gewone alinea, niet achter titel, kno
   );
   assert.equal(u.afsluiting, "Tot ziens in het Philips Stadion");
   assert.equal(u.verbeteringen.length, 4);
+});
+
+test("templateUitMaileonNaam: de soort bij een naam uit Maileon, en of het een variant is", () => {
+  assert.deepEqual(templateUitMaileonNaam("TEMPLATE - Kaartverkoop"), { template: "kaartverkoop", variant: false });
+  assert.deepEqual(templateUitMaileonNaam("TEMPLATE - Kaartverkoop Vrouwen"), { template: "kaartverkoop", variant: true });
+  assert.deepEqual(templateUitMaileonNaam("TEMPLATE - Pre-match - PSV 1"), { template: "prematch", variant: false });
+  assert.deepEqual(templateUitMaileonNaam("TEMPLATE - Pre-match - PSV Vrouwen"), { template: "prematchvrouwen", variant: false });
+  assert.deepEqual(templateUitMaileonNaam("TEMPLATE - PSV Business - Business-update"), { template: "business", variant: true });
+  // PSV Play vult PSV Tools niet uit Maileon; een losse naam hoort nergens bij.
+  assert.equal(templateUitMaileonNaam("TEMPLATE - PSV Play"), null);
+  assert.equal(templateUitMaileonNaam("Nieuwsbrief"), null);
+});
+
+test("kiesTemplate: een naam uit Maileon in de regel Template, met de variant als templateNaam", () => {
+  assert.equal(kiesTemplate({ naam: "Iets", notes: "MAIL BRIEFER: Exploitatie: PSV1 | Template: TEMPLATE - Pre-match - PSV 1 | Aangevraagd" })?.template, "prematch");
+  const variant = kiesTemplate({ naam: "Iets", notes: "Template: TEMPLATE - Business - Business-update" });
+  assert.deepEqual([variant?.template, variant?.naam], ["business", "TEMPLATE - Business - Business-update"]);
+  // Een andere naam voor de soort zelf blijft gewoon die soort.
+  assert.equal(kiesTemplate({ naam: "Iets", notes: "Template: Ticketing" })?.template, "kaartverkoop");
 });

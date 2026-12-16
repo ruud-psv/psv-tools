@@ -14,27 +14,32 @@ import {
   datumTekst,
   footerVoor,
   leesBriefing,
+  omschrijvingInBrief,
   ontbreekt,
   schoneKnoptekst,
   schoneLink,
   splitsAfsluiting,
   taakNaam,
   templateVoor,
+  utmVan,
+  zonderAfmeldregel,
   type Briefing,
 } from "./brief";
-import { briefingVoorbeeld } from "./voorbeeld";
+import { blokPlaatshouder, briefingVoorbeeld } from "./voorbeeld";
 
 const COMPLEET: Briefing = {
   ...LEGE_BRIEFING,
+  omschrijving: "De losse kaartverkoop voor PSV - Ajax op zondag 14 februari start op maandag 8 februari om 10.00 uur.",
   titel: "Kaartverkoop PSV - Ajax",
   exploitaties: ["TICKETING", "MKT"],
   template: "kaartverkoop",
+  templateNaam: "TEMPLATE - Kaartverkoop",
   verzenddatum: "2027-02-08",
   verzendtijd: "10:00",
   doelgroepen: ["Fancardhouders", "Brede fanbase"],
   optIn: "Ticketing",
   optInFooter: "PSV Ticketing",
-  header: { url: "https://psveindhoven.b-cdn.net/mail-briefer/abc.jpg", bron: "fileflow", naam: "Aftrap" },
+  header: { url: "https://psveindhoven.b-cdn.net/mail-briefer/abc.jpg", naam: "Aftrap" },
   onderwerp: "🎟️ Scoor je tickets voor PSV - Ajax",
   previewTekst: "De losse verkoop is gestart!",
   tekst: `Hoi [voornaam],
@@ -78,7 +83,10 @@ test("een complete briefing geeft een concept zonder punten onder 'nodig'", () =
 
 test("de exploitatie en het template staan in de beschrijving, zodat de automaat ze zonder custom fields leest", () => {
   const notes = briefNotes(COMPLEET, { door: "Test Collega" });
-  assert.match(notes.split("\n")[0], /^MAIL BRIEFER: Exploitatie: TICKETING, MKT \| Template: PSV Kaartverkoop \| Aangevraagd via de Mail Briefer in PSV Tools door Test Collega$/);
+  // Het template met de naam uit Maileon.
+  assert.match(notes.split("\n")[0], /^MAIL BRIEFER: Exploitatie: TICKETING, MKT \| Template: TEMPLATE - Kaartverkoop \| Aangevraagd via de Mail Briefer in PSV Tools door Test Collega$/);
+  // De omschrijving staat boven de content brief.
+  assert.match(notes, /Waar gaat de mail over \(van de aanvrager\)\nDe losse kaartverkoop voor PSV - Ajax[^\n]*\n\n💻 CONTENT BRIEF/);
   // Geen DMID: die maakt Asana.
   assert.doesNotMatch(notes, /DMID/);
   // De datum staat erin, maar telt niet als doelgroep of ander veld.
@@ -89,8 +97,30 @@ test("de exploitatie en het template staan in de beschrijving, zodat de automaat
 });
 
 test("zonder template in de briefing: de automaat kiest het uit de exploitatie", () => {
-  const uitkomst = briefNaarMail(alsTaak({ ...COMPLEET, template: "", exploitaties: ["MERCH"] }, { test: true }), { test: true });
+  const uitkomst = briefNaarMail(alsTaak({ ...COMPLEET, template: "", templateNaam: "", exploitaties: ["MERCH"] }, { test: true }), { test: true });
   assert.equal(uitkomst.opzet?.template, "fanstore");
+});
+
+test("een template uit Maileon in de brief: de automaat kiest de soort, en bij een variant het eigen template", () => {
+  const prematch = briefNaarMail(alsTaak({ ...COMPLEET, template: "prematch", templateNaam: "TEMPLATE - Pre-match - PSV 1" }, { test: true }), { test: true });
+  assert.equal(prematch.opzet?.template, "prematch");
+  assert.equal(prematch.opzet?.templateNaam, undefined);
+
+  const variant = briefNaarMail(alsTaak({ ...COMPLEET, templateNaam: "TEMPLATE - Kaartverkoop Vrouwen" }, { test: true }), { test: true });
+  assert.equal(variant.opzet?.template, "kaartverkoop");
+  assert.equal(variant.opzet?.templateNaam, "TEMPLATE - Kaartverkoop Vrouwen");
+
+  // Zonder naam uit Maileon: de naam van de soort.
+  assert.match(briefNotes({ ...COMPLEET, templateNaam: "" }).split("\n")[0], /Template: PSV Kaartverkoop \|/);
+});
+
+test("de omschrijving kan de brief niet eerder laten beginnen of het template overnemen", () => {
+  const omschrijving = "Zie de content brief van vorig jaar.\nTemplate: PSV FANstore\nOnderwerp\nNiet dit";
+  assert.equal(omschrijvingInBrief(omschrijving).includes("content brief"), false);
+  const taak = alsTaak({ ...COMPLEET, omschrijving }, { test: true });
+  const uitkomst = briefNaarMail(taak, { test: true });
+  assert.equal(uitkomst.opzet?.template, "kaartverkoop");
+  assert.equal(uitkomst.velden.onderwerp, COMPLEET.onderwerp);
 });
 
 test("templateVoor: dezelfde regels als de automaat", () => {
@@ -136,6 +166,22 @@ test("schoneLink en schoneKnoptekst", () => {
   assert.equal(schoneKnoptekst("  Scoor:  tickets  "), "Scoor tickets");
 });
 
+test("de afmeldregel staat al in de footer: die gaat uit de tekst en de afsluiting", () => {
+  const met = "Hoi [voornaam],\n\nDe verkoop is gestart.\n\nMet sportieve groet,\nPSV\n\nJe ontvangt deze e-mail omdat je bent aangemeld voor communicatie van PSV. Geen e-mails meer ontvangen? Meld je hier af: [[AFMELDLINK]]";
+  assert.deepEqual(splitsAfsluiting(met), { tekst: "Hoi [voornaam],\n\nDe verkoop is gestart.", afsluiting: "Met sportieve groet,\nPSV" });
+  assert.equal(zonderAfmeldregel("Tot ziens!\nGeen e-mails meer ontvangen? Meld je hier af: [[AFMELDLINK]]"), "Tot ziens!");
+  // "Meld je aan" en een afmelding voor een evenement blijven.
+  assert.equal(zonderAfmeldregel("Meld je aan via psv.nl.\n\nKun je niet? Meld je dan af bij de fandesk."), "Meld je aan via psv.nl.\n\nKun je niet? Meld je dan af bij de fandesk.");
+  const copy = briefCopy({ tekst: "Tekst.", knoppen: [], afsluiting: "Groet,\nPSV\nJe ontvangt deze e-mail omdat je bent aangemeld." });
+  assert.equal(copy, "Tekst.\n\nGroet,\nPSV");
+});
+
+test("utmVan: wat de automaat vervangt en wat blijft", () => {
+  assert.deepEqual(utmVan("psv.nl/tickets"), { link: "https://psv.nl/tickets", eigen: [], overschreven: [] });
+  assert.deepEqual(utmVan("https://psv.nl/a?utm_content=knop1&utm_source=x"), { link: "https://psv.nl/a?utm_content=knop1&utm_source=x", eigen: ["utm_content=knop1"], overschreven: ["utm_source"] });
+  assert.equal(utmVan("geen link"), null);
+});
+
 test("splitsAfsluiting: groet tot het eind, of een slotzin als laatste alinea", () => {
   assert.deepEqual(splitsAfsluiting("Hoi,\n\nTekst.\n\nMet sportieve groet,\nPSV"), { tekst: "Hoi,\n\nTekst.", afsluiting: "Met sportieve groet,\nPSV" });
   assert.deepEqual(splitsAfsluiting("Tekst.\n\nTot ziens bij PSV - Vitesse!"), { tekst: "Tekst.", afsluiting: "Tot ziens bij PSV - Vitesse!" });
@@ -152,7 +198,8 @@ test("ontbreekt: per stap wat er nog mist", () => {
   assert.deepEqual(ontbreekt(COMPLEET, "vormgeving"), []);
   assert.deepEqual(ontbreekt({ ...COMPLEET, verzenddatum: "2027-01-01" }, "campagne", "2027-02-01"), ["De verzenddatum ligt in het verleden."]);
   assert.deepEqual(ontbreekt(LEGE_BRIEFING, "campagne"), [
-    "Waar gaat de mail over?",
+    "Vertel waar de mail over gaat.",
+    "Geef de mail een korte naam.",
     "Kies een exploitatie.",
     "Kies een verzenddatum.",
     "Kies een doelgroep.",
@@ -171,12 +218,17 @@ test("datum, tijd en de deadline in Asana", () => {
 });
 
 test("leesBriefing: alleen bekende velden, onbekend template wordt leeg, header alleen met https", () => {
-  const b = leesBriefing({ ...COMPLEET, template: "bestaatniet", header: { url: "http://x", bron: "upload" }, extra: "weg", knoppen: [{ tekst: "A", link: "b" }, {}, {}] });
+  const b = leesBriefing({ ...COMPLEET, template: "bestaatniet", header: { url: "http://x" }, extra: "weg", knoppen: [{ tekst: "A", link: "b" }, {}, {}] });
   assert.equal(b.template, "");
+  assert.equal(b.templateNaam, "");
   assert.equal(b.header, null);
   assert.equal(b.knoppen.length, 2);
   assert.equal("extra" in b, false);
   assert.deepEqual(leesBriefing(null), { ...LEGE_BRIEFING, verzendtijd: "" });
+  // Blokbeelden alleen bij Pre-match.
+  const beeld = { url: "https://psveindhoven.b-cdn.net/mail-briefer/b1.jpg" };
+  assert.deepEqual(leesBriefing({ ...COMPLEET, blokBeelden: [beeld] }).blokBeelden, []);
+  assert.deepEqual(leesBriefing({ ...COMPLEET, template: "prematch", blokBeelden: [null, beeld, { url: "http://x" }] }).blokBeelden, [null, beeld, null]);
 });
 
 test("het voorbeeld: de gekozen header, zonder de melding over de DMID", () => {
@@ -188,4 +240,23 @@ test("het voorbeeld: de gekozen header, zonder de melding over de DMID", () => {
 
   const zonderHeader = briefingVoorbeeld({ ...COMPLEET, header: null }, { vandaag: "2027-02-01" });
   assert.ok(zonderHeader.punten.some((p) => /Geen header gekozen/.test(p.tekst)));
+});
+
+test("Pre-match: blokken uit de tekst, met eigen beeld of een grijs vlak, en een melding per blok zonder beeld", () => {
+  const prematch: Briefing = {
+    ...COMPLEET,
+    exploitaties: ["PSV1"],
+    template: "prematch",
+    templateNaam: "TEMPLATE - Pre-match - PSV 1",
+    tekst: "Wedstrijdinformatie\nPSV speelt zondag om 14.30 uur tegen Ajax.\n\nBereikbaarheid\nKom op tijd: de wegen rond het stadion zijn druk.",
+    blokBeelden: [{ url: "https://psveindhoven.b-cdn.net/mail-briefer/b1.jpg" }],
+  };
+  const voorbeeld = briefingVoorbeeld(prematch, { vandaag: "2027-02-01" });
+  assert.deepEqual(voorbeeld.blokken.map((b) => b.titel), ["Wedstrijdinformatie", "Bereikbaarheid"]);
+  assert.equal(voorbeeld.blokken[0].src, "https://psveindhoven.b-cdn.net/mail-briefer/b1.jpg");
+  assert.equal(voorbeeld.blokken[1].src, blokPlaatshouder(2));
+  assert.ok(voorbeeld.voorbeeld.includes("mail-briefer/b1.jpg"));
+  const teksten = voorbeeld.punten.map((p) => p.tekst);
+  assert.ok(teksten.some((t) => /^Blok 2 heeft nog geen eigen beeld/.test(t)), teksten.join(" | "));
+  assert.ok(!teksten.some((t) => /afbeelding ontbreekt/.test(t)), teksten.join(" | "));
 });

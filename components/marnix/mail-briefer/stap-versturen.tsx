@@ -4,8 +4,7 @@ import { useState } from "react";
 import { CheckCircle2, ExternalLink, Loader2, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { TEMPLATES } from "@/lib/asana/brief";
-import { datumTekst, tijdTekst, type Briefing } from "@/lib/mail-briefer/brief";
+import { datumTekst, heeftBlokBeelden, templateInBrief, tijdTekst, type Briefing } from "@/lib/mail-briefer/brief";
 import type { GemaakteTaak } from "@/lib/mail-briefer/asana";
 
 import { Inbox, Punten } from "./stap-preview";
@@ -60,6 +59,12 @@ export function StapVersturen({
         {taak.header === false && (
           <div className="alert alert--warning mb-0">De header kon niet als bijlage bij de taak. Zet hem er in Asana bij, met de naam header.jpg.</div>
         )}
+        {taak.blokkenMislukt.length > 0 && (
+          <div className="alert alert--warning mb-0">
+            Het beeld van blok {taak.blokkenMislukt.join(", ")} kon niet als bijlage bij de taak. Zet het er in Asana bij, met de naam{" "}
+            {taak.blokkenMislukt.map((n) => `blok-${n}.jpg`).join(", ")}.
+          </div>
+        )}
         <a href={taak.url} target="_blank" rel="noopener noreferrer" className="btn inline-flex items-center gap-2">
           Open in Asana <ExternalLink className="h-4 w-4" />
         </a>
@@ -68,14 +73,19 @@ export function StapVersturen({
     );
   }
 
+  const blokBeelden = briefing.blokBeelden.filter(Boolean).length;
   const rijen: [string, string][] = [
-    ["Waarover", briefing.titel],
+    ["Naam", briefing.titel],
+    ["Waarover", briefing.omschrijving.trim().length > 160 ? `${briefing.omschrijving.trim().slice(0, 160)}…` : briefing.omschrijving.trim()],
     ["Exploitatie", briefing.exploitaties.join(", ")],
-    ["Template", briefing.template ? TEMPLATES[briefing.template].label : ""],
+    ["Template", templateInBrief(briefing)],
     ["Verzending", [datumTekst(briefing.verzenddatum), tijdTekst(briefing.verzendtijd)].filter(Boolean).join(", ")],
     ["Doelgroep", briefing.doelgroepen.join(", ")],
     ["Opt-in", briefing.optIn],
-    ["Header", briefing.header ? (briefing.header.naam ?? "Gekozen") : "Standaardheader van het template"],
+    ["Header", briefing.header ? (briefing.header.naam ?? "Eigen beeld") : "Standaardheader van het template"],
+    ...(heeftBlokBeelden(briefing.template)
+      ? ([["Blokbeelden", blokBeelden ? `${blokBeelden} eigen ${blokBeelden === 1 ? "beeld" : "beelden"}` : "Voorbeeldbeelden van het template"]] as [string, string][])
+      : []),
     ["Knoppen", briefing.knoppen.map((k) => k.tekst).join(", ") || "Geen"],
   ];
 

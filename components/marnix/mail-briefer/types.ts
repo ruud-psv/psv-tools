@@ -2,15 +2,24 @@ import type { Punt } from "@/lib/asana/brief";
 import type { Doelgroep } from "@/lib/contactdruk/instellingen";
 import type { DrukCheck } from "@/lib/mail-briefer/contactdruk";
 import type { OptIn } from "@/lib/mail-briefer/opties";
+import type { TemplateKeuze } from "@/lib/mail-briefer/templates";
+import type { Voorstel } from "@/lib/mail-briefer/voorstel";
 import type { Template } from "@/lib/mail-builder/html";
 
 /** Wat `/api/marnix/mail-briefer/opties` geeft. */
 export interface Opties {
   exploitaties: string[];
   optIns: (OptIn & { footer: string })[];
+  /** De templates uit Maileon (of de reserve, als `templatesUitMaileon` false is). */
+  templates: TemplateKeuze[];
+  templatesUitMaileon: boolean;
+  /** In de map in Maileon, maar niet te vullen door de automaat. */
+  templatesOverig: string[];
   doelgroepen: Doelgroep[];
   meldingen: string[];
 }
+
+export type { Voorstel };
 
 /** Wat `/api/marnix/mail-briefer/voorbeeld` geeft. */
 export interface Voorbeeld {
@@ -20,6 +29,8 @@ export interface Voorbeeld {
   onderwerp: string;
   previewTekst: string;
   punten: Punt[];
+  /** Pre-match: de blokken met het beeld in het voorbeeld. */
+  blokken: { titel: string; src: string }[];
 }
 
 export interface DrukAntwoord {
@@ -28,7 +39,7 @@ export interface DrukAntwoord {
 }
 
 /** Een veld van de briefing dat je in het voorbeeld kunt aanklikken. */
-export type VeldId = "header" | "onderwerp" | "tekst" | "afsluiting" | `knop-${number}`;
+export type VeldId = "header" | "onderwerp" | "tekst" | "afsluiting" | `knop-${number}` | `blok-${number}`;
 
 export function veldElementId(veld: VeldId): string {
   return `mb-veld-${veld}`;

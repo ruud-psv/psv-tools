@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Loader2, Search, Trophy } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, Loader2, Search, Sparkles, Trophy } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { FAN_GRENZEN, type FanDruk } from "@/lib/contactdruk/per-fan";
-import { MAX_TITEL, datumTekst, isDag, type Briefing } from "@/lib/mail-briefer/brief";
+import { MAX_OMSCHRIJVING, MAX_TITEL, datumTekst, isDag, type Briefing } from "@/lib/mail-briefer/brief";
 import { cn } from "@/lib/utils";
 
-import { SELECT_KLASSEN, leesJson, type DrukAntwoord, type Opties } from "./types";
+import { VoorstelHint } from "./velden";
+import { SELECT_KLASSEN, leesJson, type DrukAntwoord, type Opties, type Voorstel } from "./types";
+
+/** Vanaf zoveel tekens doet de briefer vanzelf een voorstel als je het tekstvak verlaat. */
+const VOORSTEL_VANAF = 40;
 
 const DRUK_KLASSEN: Record<FanDruk, string> = {
   geen: "bg-muted text-muted-foreground",
@@ -74,18 +80,31 @@ function wissel(lijst: string[], waarde: string): string[] {
   return lijst.includes(waarde) ? lijst.filter((x) => x !== waarde) : [...lijst, waarde];
 }
 
+/** Twee lijsten met dezelfde waarden, in welke volgorde ook. */
+function zelfde(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
 export function StapCampagne({
   briefing,
   zet,
   opties,
   vandaag,
+  voorstel,
+  onVoorstel,
 }: {
   briefing: Briefing;
   zet: (deel: Partial<Briefing>) => void;
   opties: Opties | null;
   vandaag: string;
+  voorstel: Voorstel | null;
+  onVoorstel: (voorstel: Voorstel) => void;
 }) {
   const [zoek, setZoek] = useState("");
+  const [voorstelBezig, setVoorstelBezig] = useState(false);
+  const [voorstelFout, setVoorstelFout] = useState<string | null>(null);
+  // De omschrijving waarvoor het laatste voorstel is gevraagd: niet twee keer voor dezelfde tekst.
+  const gevraagdVoor = useRef<string | null>(null);
   const exploitaties = useMemo(() => {
     const alle = opties?.exploitaties ?? [];
     const z = zoek.trim().toLowerCase();
@@ -94,11 +113,79 @@ export function StapCampagne({
   }, [opties, zoek, briefing.exploitaties]);
   const uitleg = useMemo(() => Object.fromEntries((opties?.doelgroepen ?? []).map((d) => [d.naam, d.uitleg])), [opties]);
   const optIns = opties?.optIns ?? [];
+  const footerVan = (naam: string) => optIns.find((o) => o.naam === naam)?.footer ?? naam;
+
+  async function vraagVoorstel() {
+    const omschrijving = briefing.omschrijving.trim();
+    if (!opties || omschrijving.length < 10) return;
+    gevraagdVoor.current = omschrijving;
+    setVoorstelBezig(true);
+    setVoorstelFout(null);
+    try {
+      const res = await fetch("/api/marnix/mail-briefer/voorstel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          omschrijving,
+          exploitaties: opties.exploitaties,
+          optIns: optIns.map((o) => ({ naam: o.naam, omschrijving: o.omschrijving })),
+          templates: opties.templates.map((t) => t.naam),
+        }),
+      });
+      const data = await leesJson<{ voorstel: Voorstel }>(res);
+      if (!res.ok || !data.voorstel) throw new Error(data.error ?? "Het voorstel is mislukt.");
+      const v = data.voorstel;
+      // Alleen lege velden vullen; wat de collega al koos, blijft staan (met het voorstel eronder).
+      const deel: Partial<Briefing> = {};
+      if (!briefing.titel.trim() && v.titel) deel.titel = v.titel;
+      if (!briefing.exploitaties.length && v.exploitaties.length) deel.exploitaties = v.exploitaties;
+      if (!briefing.optIn.trim() && v.optIn) Object.assign(deel, { optIn: v.optIn, optInFooter: footerVan(v.optIn) });
+      zet(deel);
+      onVoorstel(v);
+    } catch (err) {
+      setVoorstelFout(err instanceof Error ? err.message : "Het voorstel is mislukt.");
+    } finally {
+      setVoorstelBezig(false);
+    }
+  }
+
+  function bijVerlaten() {
+    const omschrijving = briefing.omschrijving.trim();
+    const leegVeld = !briefing.titel.trim() || !briefing.exploitaties.length || !briefing.optIn.trim();
+    if (omschrijving.length >= VOORSTEL_VANAF && leegVeld && gevraagdVoor.current !== omschrijving && !voorstelBezig) void vraagVoorstel();
+  }
 
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Label htmlFor="mb-titel">Waar gaat de mail over?</Label>
+        <Label htmlFor="mb-omschrijving">Waar gaat de mail over?</Label>
+        <Textarea
+          id="mb-omschrijving"
+          rows={7}
+          maxLength={MAX_OMSCHRIJVING}
+          value={briefing.omschrijving}
+          onChange={(e) => zet({ omschrijving: e.target.value })}
+          onBlur={bijVerlaten}
+          placeholder={
+            "Vertel het zoals je het aan een collega zou uitleggen. Bijvoorbeeld:\n\nDe losse kaartverkoop voor PSV - Ajax op zondag 14 februari start op maandag 8 februari om 10.00 uur. Eerst voor seizoenkaarthouders, daarna vrije verkoop. Tickets via psv.nl/tickets, vanaf € 35."
+          }
+        />
+        <p className="form-hint">
+          Wat er te melden is, voor wie, welke datum en link erbij horen. Hieruit komen de voorstellen hieronder en in stap 2 de tekst van de mail.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" size="sm" onClick={() => void vraagVoorstel()} disabled={!opties || voorstelBezig || briefing.omschrijving.trim().length < 10}>
+            {voorstelBezig ? <Loader2 className="animate-spin" /> : <Sparkles />}
+            {voorstel ? "Opnieuw voorstellen" : "Stel exploitatie, opt-in en template voor"}
+          </Button>
+          {voorstelBezig && <span className="text-sm text-muted-foreground">Even lezen…</span>}
+          {!voorstelBezig && voorstel?.uitleg && <span className="text-sm text-muted-foreground">{voorstel.uitleg}</span>}
+        </div>
+        {voorstelFout && <div className="alert alert--warning mb-0">{voorstelFout}</div>}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="mb-titel">Korte naam</Label>
         <Input
           id="mb-titel"
           value={briefing.titel}
@@ -106,6 +193,7 @@ export function StapCampagne({
           placeholder="Bijvoorbeeld: Kaartverkoop PSV - Ajax"
           onChange={(e) => zet({ titel: e.target.value })}
         />
+        <VoorstelHint voorstel={voorstel?.titel ?? ""} huidig={briefing.titel.trim()} onGebruik={() => zet({ titel: voorstel!.titel })} />
         <p className="form-hint">Een paar woorden. Dit wordt de naam van de aanvraag in Asana.</p>
       </div>
 
@@ -120,8 +208,23 @@ export function StapCampagne({
         ) : (
           <p className="text-sm text-muted-foreground">Exploitaties laden…</p>
         )}
+        {voorstel && voorstel.exploitaties.length > 0 && (
+          <VoorstelHint
+            voorstel={voorstel.exploitaties.join(", ")}
+            huidig={zelfde(voorstel.exploitaties, briefing.exploitaties) ? voorstel.exploitaties.join(", ") : briefing.exploitaties.join(", ")}
+            onGebruik={() => zet({ exploitaties: voorstel.exploitaties })}
+          />
+        )}
         <p className="form-hint">Uit het veld PSV | Exploitatie in Asana. Je mag er meer dan één kiezen.</p>
       </div>
+
+      <OptInVeld
+        briefing={briefing}
+        zet={zet}
+        opties={opties}
+        voorstel={voorstel}
+        onGebruik={(naam) => zet({ optIn: naam, optInFooter: footerVan(naam) })}
+      />
 
       <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
         <div className="space-y-2">
@@ -145,41 +248,59 @@ export function StapCampagne({
       </div>
 
       <DrukPaneel briefing={briefing} vandaag={vandaag} onKiesDag={(dag) => zet({ verzenddatum: dag })} />
+    </div>
+  );
+}
 
-      <div className="space-y-2">
-        <Label htmlFor="mb-optin">Opt-in</Label>
-        {optIns.length ? (
-          <select
-            id="mb-optin"
-            className={SELECT_KLASSEN}
-            value={briefing.optIn}
-            onChange={(e) => {
-              const keuze = optIns.find((o) => o.naam === e.target.value);
-              zet({ optIn: e.target.value, optInFooter: keuze?.footer ?? e.target.value });
-            }}
-          >
-            <option value="">Kies een opt-in</option>
-            {optIns.map((o) => (
-              <option key={`${o.categorie}/${o.naam}`} value={o.naam}>
-                {o.omschrijving && o.omschrijving !== o.naam ? `${o.naam}: ${o.omschrijving}` : o.naam}
-                {o.categorie ? ` (${o.categorie})` : ""}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <Input
-            id="mb-optin"
-            value={briefing.optIn}
-            placeholder={opties ? "Bijvoorbeeld: PSV Ticketing" : "Opt-ins laden…"}
-            disabled={!opties}
-            onChange={(e) => zet({ optIn: e.target.value, optInFooter: e.target.value })}
-          />
-        )}
-        <p className="form-hint">
-          Uit de voorkeuren in Maileon. De footer van de mail volgt hieruit
-          {briefing.optInFooter ? `: "… interesse hebt in ${briefing.optInFooter}".` : "."}
-        </p>
-      </div>
+function OptInVeld({
+  briefing,
+  zet,
+  opties,
+  voorstel,
+  onGebruik,
+}: {
+  briefing: Briefing;
+  zet: (deel: Partial<Briefing>) => void;
+  opties: Opties | null;
+  voorstel: Voorstel | null;
+  onGebruik: (naam: string) => void;
+}) {
+  const optIns = opties?.optIns ?? [];
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="mb-optin">Opt-in</Label>
+      {optIns.length ? (
+        <select
+          id="mb-optin"
+          className={SELECT_KLASSEN}
+          value={briefing.optIn}
+          onChange={(e) => {
+            const keuze = optIns.find((o) => o.naam === e.target.value);
+            zet({ optIn: e.target.value, optInFooter: keuze?.footer ?? e.target.value });
+          }}
+        >
+          <option value="">Kies een opt-in</option>
+          {optIns.map((o) => (
+            <option key={`${o.categorie}/${o.naam}`} value={o.naam}>
+              {o.omschrijving && o.omschrijving !== o.naam ? `${o.naam}: ${o.omschrijving}` : o.naam}
+              {o.categorie ? ` (${o.categorie})` : ""}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Input
+          id="mb-optin"
+          value={briefing.optIn}
+          placeholder={opties ? "Bijvoorbeeld: PSV Ticketing" : "Opt-ins laden…"}
+          disabled={!opties}
+          onChange={(e) => zet({ optIn: e.target.value, optInFooter: e.target.value })}
+        />
+      )}
+      <VoorstelHint voorstel={voorstel?.optIn ?? ""} huidig={briefing.optIn} onGebruik={() => onGebruik(voorstel!.optIn)} />
+      <p className="form-hint">
+        Uit de voorkeuren in Maileon. De footer van de mail volgt hieruit
+        {briefing.optInFooter ? `: "… interesse hebt in ${briefing.optInFooter}".` : "."}
+      </p>
     </div>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Link2, Loader2, MousePointerClick } from "lucide-react";
+import { Check, Copy, ExternalLink, Link2, Loader2, MousePointerClick } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { Punt } from "@/lib/asana/brief";
-import type { Briefing } from "@/lib/mail-briefer/brief";
+import { heeftBlokBeelden, utmVan, type Briefing } from "@/lib/mail-briefer/brief";
 
-import { CopyVelden, HeaderVeld } from "./velden";
+import { BlokBeelden, CopyVelden, HeaderVeld } from "./velden";
 import { VoorbeeldFrame } from "./voorbeeld-frame";
 import { leesJson, veldElementId, type VeldId, type Voorbeeld } from "./types";
 
@@ -47,6 +47,50 @@ export function Inbox({ onderwerp, previewTekst }: { onderwerp: string; previewT
     <div className="rounded-md border border-border bg-muted/40 px-4 py-3 text-sm">
       <p className="font-bold">{onderwerp || "(nog geen onderwerp)"}</p>
       <p className="truncate text-muted-foreground">{previewTekst || "(nog geen preview-tekst)"}</p>
+    </div>
+  );
+}
+
+/**
+ * Hoe de links getagd worden. Dat doet de automaat zelf, net als de Mail
+ * Builder: utm_source maileon, utm_medium email en utm_campaign de DMID die
+ * Asana later maakt. Andere tags in de link (zoals utm_content uit de UTM
+ * Builder) blijven staan.
+ */
+export function UtmLinks({ briefing }: { briefing: Briefing }) {
+  const links = (briefing.knoppen.length ? briefing.knoppen.map((k, i) => ({ naam: k.tekst.trim() || `Knop ${i + 1}`, link: k.link })) : [{ naam: "Header", link: briefing.headerLink }])
+    .map((l) => ({ ...l, utm: utmVan(l.link) }))
+    .filter((l) => l.utm);
+  return (
+    <div className="space-y-2 rounded-md border border-border p-4">
+      <p className="font-heading text-sm uppercase tracking-wide">Links en UTM</p>
+      <p className="text-sm text-muted-foreground">
+        De automaat zet de UTM-tags er zelf achter: <code>utm_source=maileon</code>, <code>utm_medium=email</code> en <code>utm_campaign</code> met de DMID die
+        Asana maakt. Daar hoef je niets voor te doen.
+      </p>
+      {links.length ? (
+        <ul className="space-y-2 text-sm">
+          {links.map((l, i) => (
+            <li key={i} className="break-all">
+              <span className="font-bold">{l.naam}</span>: {l.utm!.link}
+              <span className="text-muted-foreground">{l.utm!.link.includes("?") ? "&" : "?"}utm_source=maileon&amp;utm_medium=email&amp;utm_campaign=[DMID]</span>
+              {l.utm!.eigen.length > 0 && <span className="block text-xs text-muted-foreground">Blijft staan: {l.utm!.eigen.join(", ")}</span>}
+              {l.utm!.overschreven.length > 0 && (
+                <span className="block text-xs text-warning">{l.utm!.overschreven.join(", ")} in deze link vervangt de automaat door de vaste waarden.</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">Nog geen link: vul de link van een knop in.</p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Wil je per link meer meten, zoals welke knop werkt? Maak de link met de{" "}
+        <a href="/dashboard/utm-builder" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
+          UTM Builder <ExternalLink className="h-3 w-3" />
+        </a>{" "}
+        en plak hem bij de knop; utm_content en utm_term blijven dan staan.
+      </p>
     </div>
   );
 }
@@ -106,8 +150,10 @@ export function StapPreview({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="space-y-6">
-        <HeaderVeld header={briefing.header} onHeader={(header) => zet({ header })} zoekterm={briefing.titel} />
+        <HeaderVeld header={briefing.header} onHeader={(header) => zet({ header })} />
+        {heeftBlokBeelden(briefing.template) && <BlokBeelden briefing={briefing} zet={zet} blokken={voorbeeld?.blokken ?? []} />}
         <CopyVelden briefing={briefing} zet={zet} compact />
+        <UtmLinks briefing={briefing} />
       </div>
 
       <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
@@ -117,7 +163,7 @@ export function StapPreview({
         </div>
         <Inbox onderwerp={briefing.onderwerp} previewTekst={briefing.previewTekst} />
         {voorbeeld?.voorbeeld ? (
-          <VoorbeeldFrame html={voorbeeld.voorbeeld} briefing={briefing} onKies={springNaar} />
+          <VoorbeeldFrame html={voorbeeld.voorbeeld} briefing={briefing} blokken={voorbeeld.blokken} onKies={springNaar} />
         ) : (
           <div className="flex h-64 items-center justify-center rounded-md border border-dashed border-border text-sm text-muted-foreground">
             {laden ? "Voorbeeld maken…" : "Nog geen voorbeeld: kies een template en vul de tekst in."}

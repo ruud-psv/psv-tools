@@ -1,139 +1,221 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ImagePlus, Images, Loader2, Plus, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, Sparkles, Trash2, X } from "lucide-react";
 
-import { FileflowKiezer } from "@/components/stuk/fileflow-kiezer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { TEMPLATES } from "@/lib/asana/brief";
-import { MAX_KNOPPEN, MAX_KNOPTEKST, templateVoor, type Briefing, type Header } from "@/lib/mail-briefer/brief";
-import type { Template } from "@/lib/mail-builder/html";
+import { MAX_BLOKKEN, MAX_KNOPPEN, MAX_KNOPTEKST, type Beeld, type Briefing } from "@/lib/mail-briefer/brief";
+import type { TemplateKeuze } from "@/lib/mail-briefer/templates";
 import { cn } from "@/lib/utils";
 
-import { SELECT_KLASSEN, leesJson, veldElementId } from "./types";
+import { SELECT_KLASSEN, leesJson, veldElementId, type Opties, type VeldId } from "./types";
 
 /** Op mobiel zie je ongeveer 40 tot 50 tekens van het onderwerp (zoals de automaat meldt). */
 const ONDERWERP_MOBIEL = 50;
 
+/** Waar het template vandaan komt, voor de uitleg onder de keuzelijst. */
+export type TemplateBron = "voorstel" | "exploitatie" | "zelf" | null;
+
 export function TemplateVeld({
   briefing,
-  zet,
-  onHandmatig,
+  opties,
+  bron,
+  onKies,
 }: {
   briefing: Briefing;
-  zet: (deel: Partial<Briefing>) => void;
-  onHandmatig: () => void;
+  opties: Opties | null;
+  bron: TemplateBron;
+  onKies: (keuze: TemplateKeuze | null) => void;
 }) {
-  const afgeleid = templateVoor(briefing);
+  const templates = opties?.templates ?? [];
   return (
     <div className="space-y-2">
       <Label htmlFor="mb-template">Template</Label>
       <select
         id="mb-template"
         className={SELECT_KLASSEN}
-        value={briefing.template}
-        onChange={(e) => {
-          onHandmatig();
-          zet({ template: e.target.value as Template | "" });
-        }}
+        value={briefing.template ? briefing.templateNaam : ""}
+        disabled={!opties}
+        onChange={(e) => onKies(templates.find((t) => t.naam === e.target.value) ?? null)}
       >
-        <option value="">Kies een template</option>
-        {(Object.keys(TEMPLATES) as Template[]).map((t) => (
-          <option key={t} value={t}>
-            {TEMPLATES[t].label}
+        <option value="">{opties ? "Kies een template" : "Templates laden…"}</option>
+        {templates.map((t) => (
+          <option key={t.naam} value={t.naam}>
+            {t.naam}
           </option>
         ))}
       </select>
       <p className="form-hint">
-        {afgeleid
-          ? `Volgt uit de exploitatie: ${TEMPLATES[afgeleid].label}.`
-          : "Bij deze exploitatie hoort geen vast template: kies er zelf een."}
+        {opties?.templatesUitMaileon !== false
+          ? "Uit Maileon: Saved Templates, map Templates - Mail Builder. De automaat bouwt het concept op dit template."
+          : "De soorten die de automaat kent; de lijst uit Maileon was er niet."}
+        {briefing.template && bron === "voorstel" && " Voorgesteld uit je omschrijving."}
+        {briefing.template && bron === "exploitatie" && " Volgt uit de exploitatie."}
       </p>
+      {(opties?.templatesOverig.length ?? 0) > 0 && (
+        <p className="form-hint">Ook in die map, maar (nog) niet te vullen door de automaat: {opties!.templatesOverig.join(", ")}.</p>
+      )}
     </div>
   );
 }
 
-export function HeaderVeld({ header, onHeader, zoekterm }: { header: Header | null; onHeader: (h: Header | null) => void; zoekterm: string }) {
-  const [kiezer, setKiezer] = useState(false);
+/** Een eigen beeld uploaden: de header of het beeld van een blok. */
+function BeeldVeld({
+  veld,
+  label,
+  beeld,
+  onBeeld,
+  leeg,
+  hint,
+}: {
+  veld: VeldId;
+  label: string;
+  beeld: Beeld | null;
+  onBeeld: (b: Beeld | null) => void;
+  leeg: string;
+  hint?: string;
+}) {
   const [bezig, setBezig] = useState(false);
   const [fout, setFout] = useState<string | null>(null);
   const bestand = useRef<HTMLInputElement>(null);
 
-  async function stuur(form: FormData) {
+  async function stuur(f: File) {
     setBezig(true);
     setFout(null);
     try {
-      const res = await fetch("/api/marnix/mail-briefer/header", { method: "POST", body: form });
-      const data = await leesJson<{ header: Header }>(res);
-      if (!res.ok || !data.header) throw new Error(data.error ?? "De header kon niet worden opgeslagen.");
-      onHeader(data.header);
+      const form = new FormData();
+      form.set("bestand", f);
+      const res = await fetch("/api/marnix/mail-briefer/beeld", { method: "POST", body: form });
+      const data = await leesJson<{ beeld: Beeld }>(res);
+      if (!res.ok || !data.beeld) throw new Error(data.error ?? "Het beeld kon niet worden opgeslagen.");
+      onBeeld(data.beeld);
     } catch (err) {
-      setFout(err instanceof Error ? err.message : "De header kon niet worden opgeslagen.");
+      setFout(err instanceof Error ? err.message : "Het beeld kon niet worden opgeslagen.");
     } finally {
       setBezig(false);
     }
   }
 
   return (
-    <div id={veldElementId("header")} className="space-y-2 scroll-mt-24">
-      <Label>Header</Label>
-      {header ? (
+    <div id={veldElementId(veld)} className="space-y-2 scroll-mt-24">
+      <Label>{label}</Label>
+      {beeld ? (
         <div className="overflow-hidden rounded-md border border-border">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={header.url} alt="" className="max-h-48 w-full object-cover" />
+          <img src={beeld.url} alt="" className="max-h-48 w-full object-cover" />
           <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-            <span className="truncate text-muted-foreground">
-              {header.bron === "fileflow" ? "FileFlow" : "Eigen beeld"}
-              {header.naam ? `: ${header.naam}` : ""}
-            </span>
-            <button type="button" onClick={() => onHeader(null)} className="flex items-center gap-1 text-muted-foreground hover:text-psv-red-primary">
+            <span className="truncate text-muted-foreground">{beeld.naam ?? "Eigen beeld"}</span>
+            <button type="button" onClick={() => onBeeld(null)} className="flex items-center gap-1 text-muted-foreground hover:text-psv-red-primary">
               <X className="h-4 w-4" /> Weghalen
             </button>
           </div>
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Nog geen header: dan blijft de standaardheader van het template staan.</p>
+        <p className="text-sm text-muted-foreground">{leeg}</p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => setKiezer(true)} disabled={bezig}>
-          <Images /> {header ? "Andere uit FileFlow" : "Kies uit FileFlow"}
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => bestand.current?.click()} disabled={bezig}>
-          {bezig ? <Loader2 className="animate-spin" /> : <ImagePlus />} Eigen beeld uploaden
-        </Button>
-        <input
-          ref={bestand}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (!f) return;
-            const form = new FormData();
-            form.set("bestand", f);
-            void stuur(form);
-          }}
-        />
-      </div>
-      <p className="form-hint">JPG, PNG of WebP. PSV Tools maakt hem zo breed als de mail; hij wordt niet bijgesneden.</p>
+      <Button type="button" variant="outline" size="sm" onClick={() => bestand.current?.click()} disabled={bezig}>
+        {bezig ? <Loader2 className="animate-spin" /> : <ImagePlus />} {beeld ? "Ander beeld uploaden" : "Eigen beeld uploaden"}
+      </Button>
+      <input
+        ref={bestand}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        aria-label={`${label}: beeld uploaden`}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void stuur(f);
+        }}
+      />
+      {hint && <p className="form-hint">{hint}</p>}
       {fout && <div className="alert alert--error mb-0">{fout}</div>}
-      {kiezer && (
-        <FileflowKiezer
-          wens={zoekterm}
-          onSluit={() => setKiezer(false)}
-          onKies={(beeld) => {
-            setKiezer(false);
-            const form = new FormData();
-            form.set("fileflowId", String(beeld.id));
-            void stuur(form);
-          }}
-        />
-      )}
     </div>
+  );
+}
+
+export function HeaderVeld({ header, onHeader }: { header: Beeld | null; onHeader: (h: Beeld | null) => void }) {
+  return (
+    <BeeldVeld
+      veld="header"
+      label="Header"
+      beeld={header}
+      onBeeld={onHeader}
+      leeg="Nog geen header: dan blijft de standaardheader van het template staan."
+      hint="JPG, PNG of WebP, hooguit 4 MB. PSV Tools maakt hem zo breed als de mail; hij wordt niet bijgesneden."
+    />
+  );
+}
+
+/**
+ * Pre-match heeft blokken met elk een eigen beeld. De blokken volgen uit de
+ * tekst (een kopje met een alinea eronder), zoals de automaat ze leest; het
+ * voorbeeld geeft ze.
+ */
+export function BlokBeelden({
+  briefing,
+  zet,
+  blokken,
+}: {
+  briefing: Briefing;
+  zet: (deel: Partial<Briefing>) => void;
+  blokken: { titel: string }[];
+}) {
+  const zetBeeld = (i: number, beeld: Beeld | null) => {
+    const lijst = Array.from({ length: Math.max(briefing.blokBeelden.length, i + 1) }, (_, j) => briefing.blokBeelden[j] ?? null);
+    lijst[i] = beeld;
+    while (lijst.length && !lijst[lijst.length - 1]) lijst.pop();
+    zet({ blokBeelden: lijst });
+  };
+  return (
+    <section className="space-y-4">
+      <div>
+        <h3 className="text-lg">Beelden per blok</h3>
+        <p className="form-hint">
+          Pre-match heeft onder de header blokken met elk een beeld, een titel en tekst. Elk kopje in de tekst met een alinea eronder is een blok. Zonder eigen
+          beeld blijft het voorbeeldbeeld van het template staan.
+        </p>
+      </div>
+      {blokken.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nog geen blokken: zet in de tekst een kopje (een korte regel zonder punt) boven elke alinea.</p>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          {blokken.slice(0, MAX_BLOKKEN).map((blok, i) => (
+            <BeeldVeld
+              key={i}
+              veld={`blok-${i + 1}`}
+              label={`Blok ${i + 1}${blok.titel ? `: ${blok.titel}` : ""}`}
+              beeld={briefing.blokBeelden[i] ?? null}
+              onBeeld={(beeld) => zetBeeld(i, beeld)}
+              leeg="Voorbeeldbeeld van het template."
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Een voorstel uit de omschrijving onder een veld: "Voorgesteld" als het al zo staat, anders met een knop. */
+export function VoorstelHint({ voorstel, huidig, onGebruik }: { voorstel: string; huidig: string; onGebruik: () => void }) {
+  if (!voorstel) return null;
+  if (voorstel === huidig) {
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Sparkles className="h-3.5 w-3.5 text-psv-gold" /> Voorgesteld uit je omschrijving.
+      </p>
+    );
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <Sparkles className="h-3.5 w-3.5 text-psv-gold" /> Voorstel: <span className="font-bold text-foreground">{voorstel}</span>
+      <button type="button" onClick={onGebruik} className="underline hover:text-psv-red-primary">
+        Gebruik dit
+      </button>
+    </p>
   );
 }
 

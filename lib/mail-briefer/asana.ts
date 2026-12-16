@@ -4,7 +4,9 @@ import { amsterdamNaarUtc, briefNotes, taakNaam, type Briefing } from "./brief";
 
 /**
  * Stap 4 van de Mail Briefer: de briefing als taak in Asana, met de content
- * brief in de beschrijving en de header als bijlage `header.jpg`. De
+ * brief in de beschrijving, de header als bijlage `header.jpg` en bij
+ * Pre-match de blokbeelden als `blok-1.jpg`, `blok-2.jpg`, … (die namen kent
+ * de automaat, `lib/asana/beelden.ts`). De
  * automaat (`lib/asana/automaat.ts`) pakt de taak daarna op zoals elke
  * andere aanvraag: concept in Maileon, reactie met de voorbeeldlink.
  *
@@ -17,7 +19,7 @@ import { amsterdamNaarUtc, briefNotes, taakNaam, type Briefing } from "./brief";
 export const BRIEFER_PROJECT = TESTPROJECT;
 const NIEUWE_AANVRAAG = "nieuwe aanvraag";
 
-export interface HeaderBestand {
+export interface BeeldBestand {
   data: Uint8Array;
   soort: "jpg" | "png" | "webp";
 }
@@ -28,9 +30,11 @@ export interface GemaakteTaak {
   url: string;
   /** Lukte het om de header als bijlage te zetten? Zonder header: `null`. */
   header: boolean | null;
+  /** De blokken (1, 2, …) waarvan het beeld niet als bijlage lukte. */
+  blokkenMislukt: number[];
 }
 
-const CONTENT_TYPE: Record<HeaderBestand["soort"], string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const CONTENT_TYPE: Record<BeeldBestand["soort"], string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
 function melding(tekst: string): string {
   try {
@@ -42,15 +46,17 @@ function melding(tekst: string): string {
 }
 
 /**
- * Maakt de taak in het testproject. Volgorde: taak maken, header erbij, dan
- * pas naar "Nieuwe aanvraag", zodat de automaat de taak niet zonder header
+ * Maakt de taak in het testproject. Volgorde: taak maken, beelden erbij, dan
+ * pas naar "Nieuwe aanvraag", zodat de automaat de taak niet zonder beelden
  * oppakt.
  */
 export async function maakBriefTaak(args: {
   token: string;
   briefing: Briefing;
   door?: string;
-  header: HeaderBestand | null;
+  header: BeeldBestand | null;
+  /** Pre-match: het beeld per blok (plek 0 is blok 1); `null` = geen eigen beeld. */
+  blokBeelden?: (BeeldBestand | null)[];
   doeFetch?: typeof fetch;
 }): Promise<GemaakteTaak> {
   const doeFetch = args.doeFetch ?? fetch;
@@ -81,21 +87,26 @@ export async function maakBriefTaak(args: {
   const taak = (JSON.parse(tekst) as { data?: { gid?: string; permalink_url?: string } }).data;
   if (!taak?.gid) throw new AsanaFout("Asana gaf geen ID voor de nieuwe taak.", 502);
 
-  let header: boolean | null = null;
-  if (args.header) {
+  const bijlage = async (beeld: BeeldBestand, naam: string): Promise<boolean> => {
     try {
       const form = new FormData();
-      form.set("parent", taak.gid);
-      form.set("file", new Blob([new Uint8Array(args.header.data)], { type: CONTENT_TYPE[args.header.soort] }), `header.${args.header.soort}`);
+      form.set("parent", taak.gid!);
+      form.set("file", new Blob([new Uint8Array(beeld.data)], { type: CONTENT_TYPE[beeld.soort] }), `${naam}.${beeld.soort}`);
       const upload = await doeFetch(`${ASANA_API}/attachments`, { method: "POST", headers: auth, body: form, cache: "no-store" });
       if (!upload.ok) throw new Error(`${upload.status} ${melding(await upload.text())}`);
-      header = true;
+      return true;
     } catch (err) {
-      console.error(`[mail-briefer] header bij taak ${taak.gid} mislukt:`, err instanceof Error ? err.message : err);
-      header = false;
+      console.error(`[mail-briefer] ${naam} bij taak ${taak.gid} mislukt:`, err instanceof Error ? err.message : err);
+      return false;
     }
+  };
+
+  const header = args.header ? await bijlage(args.header, "header") : null;
+  const blokkenMislukt: number[] = [];
+  for (const [i, beeld] of (args.blokBeelden ?? []).entries()) {
+    if (beeld && !(await bijlage(beeld, `blok-${i + 1}`))) blokkenMislukt.push(i + 1);
   }
 
   await api.naarSectie(sectie.gid, taak.gid);
-  return { gid: taak.gid, naam, url: taak.permalink_url ?? `https://app.asana.com/0/${BRIEFER_PROJECT}/${taak.gid}`, header };
+  return { gid: taak.gid, naam, url: taak.permalink_url ?? `https://app.asana.com/0/${BRIEFER_PROJECT}/${taak.gid}`, header, blokkenMislukt };
 }
