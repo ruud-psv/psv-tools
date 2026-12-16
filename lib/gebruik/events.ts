@@ -134,6 +134,7 @@ export const EVENTS_PER_TOOL: Record<string, readonly EventNaam[]> = {
   "/dashboard/paid-ads": ["vraag_beantwoord", "doel_opgeslagen", "periode_gewijzigd"],
   "/dashboard/ticketing-stadion": ["export_gedownload", "deellink_gemaakt", "vraag_beantwoord"],
   "/dashboard/ticketing-herdgang": ["bezetting_bekeken"],
+  "/dashboard/memberships": ["product_bekeken", "periode_gewijzigd", "export_gedownload"],
   "/dashboard/dm-performance": ["analyse_gemaakt", "vraag_beantwoord", "deellink_gemaakt"],
   "/dashboard/web-verkeer": ["analyse_gemaakt", "periode_gewijzigd"],
   "/dashboard/landingspaginas": ["campagne_bekeken", "analyse_gemaakt", "vraag_beantwoord"],

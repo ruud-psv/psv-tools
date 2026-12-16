@@ -5,6 +5,9 @@ import { runSalesIngest, type SalesIngestResult } from "@/lib/ringside/sales-ing
 import { summarizeResaleProbe } from "@/lib/ringside/sales-series";
 import { isLocked, readState, writeState } from "@/lib/ringside/store";
 import { isPaused } from "@/lib/beheer/cron-control";
+import { runLockedMembershipIngest, type MembershipRunResult } from "@/lib/memberships/ingest";
+import { membershipStatus } from "@/lib/memberships/status";
+import { readMembershipState } from "@/lib/memberships/store";
 
 /**
  * Leest de verkoop per dag in uit Ringside (zie `lib/ringside/sales-ingest.ts`).
@@ -18,6 +21,12 @@ import { isPaused } from "@/lib/beheer/cron-control";
  * - `?chain=50` maakt de ketting langer, `?chain=0` zet hem uit.
  * - `?force=1` negeert het slot van een run die vastligt.
  * - `?status=1` start niets en toont alleen de voortgang, ook als er een run loopt.
+ *
+ * Na de verkoop leest dezelfde run de memberships bij (`lib/memberships/ingest.ts`),
+ * met wat er van het budget over is. Die hebben een eigen cursor op `/v1/sales`:
+ * ze hebben één keer de hele historie nodig, en zo kan die eerste vulling nooit
+ * aan de verkoopcijfers komen. Daarna leest ook die alleen de nieuwe regels.
+ * `?restartMemberships=1` begint de memberships opnieuw.
  */
 
 export const dynamic = "force-dynamic";
@@ -30,6 +39,9 @@ const MAX_CHAIN = 400;
 
 /** Hoeveel runs een aanroep standaard achter elkaar zet: ruim een uur werk. */
 const DEFAULT_CHAIN = 20;
+
+/** Minder tijd over dan dit na de verkoop: de memberships wachten op de volgende run. */
+const MIN_MEMBERSHIP_MS = 20_000;
 
 /**
  * Toegang: de cron met het gedeelde geheim, of een ingelogde gebruiker. Dat
@@ -60,6 +72,7 @@ async function startNextRun(req: NextRequest, remaining: number): Promise<boolea
   const url = new URL(req.url);
   url.searchParams.set("chain", String(remaining));
   url.searchParams.delete("restart");
+  url.searchParams.delete("restartMemberships");
 
   const headers: Record<string, string> = {};
   const cronSecret = process.env.CRON_SECRET;
@@ -89,7 +102,7 @@ export async function GET(req: NextRequest) {
   }
   // Alleen kijken: start niets, ook niet als er een run loopt.
   if (new URL(req.url).searchParams.get("status") === "1") {
-    const state = await readState();
+    const [state, memberships] = await Promise.all([readState(), readMembershipState()]);
     return NextResponse.json(
       {
         running: isLocked(state),
@@ -112,6 +125,7 @@ export async function GET(req: NextRequest) {
           removed: state.check.removed ?? 0,
           registryMismatch: state.check.registryMismatch ?? 0,
         },
+        memberships: membershipStatus(memberships),
       },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
@@ -167,10 +181,28 @@ export async function GET(req: NextRequest) {
   state.runningUntil = null;
   await writeState(state);
 
+  // De memberships, met wat er van het budget over is. Een fout daar raakt de
+  // verkoop niet: die is al opgeslagen.
+  let memberships: MembershipRunResult | null = null;
+  let membershipsSkipped: string | null = null;
+  if (deadline - Date.now() >= MIN_MEMBERSHIP_MS) {
+    const outcome = await runLockedMembershipIngest(deadline - Date.now(), {
+      restart: searchParams.get("restartMemberships") === "1",
+      force: searchParams.get("force") === "1",
+    });
+    if (outcome.ran) memberships = outcome.result;
+    else membershipsSkipped = "Er loopt al een run voor de memberships.";
+  } else {
+    membershipsSkipped = "Geen tijd meer over in deze run.";
+  }
+  const membershipsPending = !memberships?.done;
+  const membershipsProgressed = Boolean(memberships && memberships.productsRead + memberships.salesRead > 0);
+
   const done = Boolean(result?.caughtUp);
   // Alleen doorpakken zolang er vooruitgang is: een run die niets las en geen
   // fout gaf, zou de ketting anders laten doorlopen zonder iets te bereiken.
-  const progressed = Boolean(result && (result.productsRead > 0 || result.salesRead > 0 || result.reset));
+  const progressed =
+    Boolean(result && (result.productsRead > 0 || result.salesRead > 0 || result.reset)) || membershipsProgressed;
   // `chain=0` zet de ketting uit; niet op falsy testen, anders valt juist die
   // stand terug op de standaard.
   const rawChain = searchParams.get("chain");
@@ -179,8 +211,14 @@ export async function GET(req: NextRequest) {
     ? Math.min(Math.max(requestedChain, 0), MAX_CHAIN)
     : DEFAULT_CHAIN;
   // Opnieuw kijken: de pauze kan tijdens deze run gezet zijn.
+  // Doorpakken zolang de verkoop of de memberships nog niet bij zijn. Een fout
+  // in de verkoop stopt de ketting; een run zonder vooruitgang ook.
   const chainNext =
-    !done && chainRemaining > 0 && progressed && !state.lastError && !(await isPaused("ringside-verkoop"));
+    (!done || membershipsPending) &&
+    chainRemaining > 0 &&
+    progressed &&
+    !state.lastError &&
+    !(await isPaused("ringside-verkoop"));
   const chained = chainNext ? await startNextRun(req, chainRemaining - 1) : false;
 
   return NextResponse.json(
@@ -214,6 +252,16 @@ export async function GET(req: NextRequest) {
         resale: state.mode === "live" && state.resaleSummary ? state.resaleSummary : summarizeResaleProbe(state.resaleProbe),
       },
       lastError: state.lastError,
+      memberships: {
+        done: Boolean(memberships?.done),
+        skipped: membershipsSkipped,
+        productsRead: memberships?.productsRead ?? 0,
+        salesRead: memberships?.salesRead ?? 0,
+        summarized: Boolean(memberships?.summarized),
+        reset: Boolean(memberships?.reset),
+        error: memberships?.error ?? null,
+        status: membershipStatus(await readMembershipState()),
+      },
       note: result?.reset
         ? "SeatGeek heeft de dataset ververst. De doorloop begint opnieuw; de pagina's houden de oude cijfers tot hij klaar is."
         : done
