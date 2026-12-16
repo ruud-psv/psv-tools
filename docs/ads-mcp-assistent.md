@@ -228,13 +228,47 @@ Het tabblad **Vandaag** (`components/yves/vandaag.tsx`) is het startpunt:
 De regels voor de werklijst (de actie, CPA tegenover doel, trend, links naar
 Ads Manager) staan in `lib/yves/werklijst.ts` (met tests).
 
+## Planning: einddatums
+
+Voor advertenties die op een bepaald moment uit moeten, zoals in een
+vakantie. Het tabblad **Planning** toont alle advertentiesets die aan staan
+(`effective_status` ACTIVE, ook die nog moeten beginnen), met einddatum en
+budget: eerst wat binnenkort stopt, dan wat geen einddatum heeft, en wat al
+is afgelopen onderaan. Zoeken op naam en filteren op "zonder einddatum" kan.
+
+Vink één of meer advertentiesets aan, kies een datum en tijd (Nederlandse
+tijd) en klik **Einddatum instellen**. Na bevestigen zet PSV Tools per
+advertentieset `end_time` met `ads_update_entity`, zonder model ertussen, en
+schrijft elke wijziging in het logboek (bron Planning). Meta zet de
+advertentieset op dat moment zelf uit; daar is PSV Tools niet meer bij
+nodig.
+
+Grenzen, op de server (`controleerEinde` in `lib/yves/planning.ts`, met
+tests), op de stand bij Meta zelf:
+
+- alleen advertentiesets die aan staan;
+- geen nieuwe einddatum voor een advertentieset die al is afgelopen: die zou
+  dan weer gaan lopen, en aanzetten doet het Paid Team zelf in Ads Manager;
+- het tijdstip ligt minstens een kwartier en hoogstens een jaar vooruit, en
+  na de start;
+- de argumenten gaan langs dezelfde harde grens als Doorvoeren
+  (`controleerToolArgumenten`).
+
+Een einddatum verplaatsen (eerder of later) kan. Bij een looptijdbudget
+verdeelt Meta het resterende budget over de nieuwe looptijd; de pagina zegt
+dat erbij. Na de vakantie weer aanzetten: in Ads Manager een nieuwe
+einddatum kiezen. De lijst leest Meta met de koppeling van het Paid
+Ads-dashboard (`fetchMetaAdSetPlanning`); de chat wijst voor meerdere
+advertentiesets tegelijk naar dit tabblad.
+
 ## Logboek
 
 Elke wijziging via de pagina komt in het logboek (`lib/yves/logboek.ts`,
 opslag in `lib/yves/opslag.ts`):
 
 - uit de chat: concepten aanmaken (`ads_create_*`);
-- doorgevoerde voorstellen uit de chat en aanbevelingen uit de analyse.
+- doorgevoerde voorstellen uit de chat en aanbevelingen uit de analyse;
+- einddatums uit de planning.
 
 Per regel: wanneer, wie, via de chat of een aanbeveling, wat, de invoer voor
 Meta, en wat Meta teruggaf. Ook wat mislukte. Wijzigingen die mensen in Ads
@@ -392,6 +426,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
+| Planning (einddatums) | `components/yves/planning.tsx`, `app/api/yves/paid-ads/planning/route.ts`, `lib/yves/planning.ts` (met tests), `fetchMetaAdSetPlanning` in `lib/paid-ads/connectors/meta.ts` |
 | Analyse maken (knop en ochtend) | `lib/yves/analyse-maken.ts`, `app/api/yves/paid-ads/analyse/route.ts`, `app/api/yves/paid-ads/dagelijks/route.ts`, `lib/yves/dagelijks.ts` (met tests) |
 | Melding in Teams | `lib/notify/sources/paid-ads.ts` (met tests), `lib/notify/sources/index.ts` |
 | Besluiten | `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |

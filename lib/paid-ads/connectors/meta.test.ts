@@ -2,6 +2,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   fetchMetaAdSetInstellingen,
+  fetchMetaAdSetPlanning,
   fetchMetaAdSetTotaal,
   fetchMetaCreativeImageUrls,
   fetchMetaKern,
@@ -446,4 +447,28 @@ test("eigen resultaat: zonder campagne van Museum & Tours geen extra aanvraag", 
   await metaConnector.fetchAll(WINDOW);
   await fetchMetaKern(WINDOW);
   assert.ok(calls.every((c) => !c.pathname.endsWith("/customconversions")));
+});
+
+test("planning: de advertentiesets die aan staan, met einddatum en budget, alle pagina's", async () => {
+  const urls: URL[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    urls.push(url);
+    if (url.searchParams.get("after") === "p2") {
+      return json({ data: [{ id: "2002", name: "Kerst", end_time: "2026-12-26T23:59:00+0100", campaign: { id: "c1", name: "Campagne" } }] });
+    }
+    return json({
+      data: [{ id: "2001", name: "Altijd", daily_budget: "5000", campaign: { id: "c1", name: "Campagne" } }],
+      paging: { next: `https://graph.facebook.com/v21.0/act_123/adsets?after=p2` },
+    });
+  }) as typeof fetch;
+
+  const lijst = await fetchMetaAdSetPlanning();
+  assert.deepEqual(lijst.map((s) => s.id), ["2001", "2002"]);
+  assert.equal(lijst[1].end_time, "2026-12-26T23:59:00+0100");
+  assert.match(urls[0].pathname, /\/act_123\/adsets$/);
+  assert.deepEqual(JSON.parse(urls[0].searchParams.get("filtering")!), [
+    { field: "effective_status", operator: "IN", value: ["ACTIVE"] },
+  ]);
+  assert.match(urls[0].searchParams.get("fields") ?? "", /name.*start_time,end_time.*campaign\{id,name/);
 });
