@@ -56,6 +56,8 @@ export interface MonthPoint {
   verlengd: number;
   /** Periodes die deze maand afliepen, en wat er daarna gebeurde. */
   einde: Outcomes;
+  /** Waarvan betaalde periodes; de rest was gratis. Ontbreekt in een samenvatting van vóór 16 december 2026. */
+  eindePaid?: Outcomes;
 }
 
 export interface SeasonPoint {
@@ -202,10 +204,11 @@ interface Bucket {
   terug: number;
   verlengd: number;
   einde: Outcomes;
+  eindePaid: Outcomes;
 }
 
 function emptyBucket(): Bucket {
-  return { nieuw: 0, nieuwPaid: 0, terug: 0, verlengd: 0, einde: emptyOutcomes() };
+  return { nieuw: 0, nieuwPaid: 0, terug: 0, verlengd: 0, einde: emptyOutcomes(), eindePaid: emptyOutcomes() };
 }
 
 function bucket(map: Map<string | number, Bucket>, key: string | number): Bucket {
@@ -250,7 +253,9 @@ export function analyzeGroup(periods: readonly Period[], today: number): Omit<Me
 
   const ended = (end: number, paid: boolean, outcome: keyof Outcomes) => {
     if (end >= today) return;
-    bucket(months, monthOf(end)).einde[outcome]++;
+    const month = bucket(months, monthOf(end));
+    month.einde[outcome]++;
+    if (paid) month.eindePaid[outcome]++;
     bucket(seasons, seasonYear(end)).einde[outcome]++;
     if (end > today - 365) {
       renewal12[outcome]++;
@@ -336,6 +341,7 @@ export function analyzeGroup(periods: readonly Period[], today: number): Omit<Me
       terug: b.terug,
       verlengd: b.verlengd,
       einde: b.einde,
+      eindePaid: b.eindePaid,
     };
   });
 

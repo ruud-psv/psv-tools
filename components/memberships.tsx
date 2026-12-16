@@ -7,6 +7,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -18,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime, number, percent, share, Stat } from "@/components/ticketing-stadion-parts";
 import { track } from "@/lib/gebruik/client";
-import type { MembershipGroupSummary, MembershipSummary, MonthPoint, RenewalStats } from "@/lib/memberships/analysis";
+import type { MembershipGroupSummary, MembershipSummary, MonthPoint, Outcomes, RenewalStats } from "@/lib/memberships/analysis";
 import type { MembershipStatus } from "@/lib/memberships/status";
 
 /**
@@ -151,46 +153,122 @@ function IntakeChart({ months }: { months: MonthPoint[] }) {
   );
 }
 
-function RenewalChart({ months }: { months: MonthPoint[] }) {
-  const rows = months.map((m) => ({ month: m.month, ...m.einde }));
+/** Minder beslist dan dit in een maand: geen punt, want een paar mensen geven dan grote sprongen. */
+const MIN_DECIDED = 100;
+
+function minus(a: Outcomes, b: Outcomes): Outcomes {
+  return { verlengd: a.verlengd - b.verlengd, gestopt: a.gestopt - b.gestopt, open: a.open - b.open };
+}
+
+function decidedRate(o: Outcomes): number | null {
+  const decided = o.verlengd + o.gestopt;
+  return decided >= MIN_DECIDED ? o.verlengd / decided : null;
+}
+
+/**
+ * Het verlengpercentage per maand van aflopen: van wat in die maand afliep en
+ * waarover beslist is, welk deel verlengde. Betaald en gratis apart, omdat
+ * gratis periodes vaak vanzelf opnieuw worden uitgedeeld. Een samenvatting van
+ * vóór de splitsing (zonder `eindePaid`) toont één lijn voor alles samen.
+ */
+/**
+ * Of voor iedereen die in deze maand afliep de termijn om te verlengen om is.
+ * Daarvoor telt wie al verlengde wel mee en wie gaat stoppen nog niet: het
+ * percentage zou dan te hoog uitvallen.
+ */
+function settled(month: string, today: string, graceDays: number): boolean {
+  const [year, m] = month.split("-").map(Number);
+  const lastDay = Date.UTC(year, m, 0);
+  return lastDay + graceDays * 86_400_000 < Date.parse(`${today}T00:00:00Z`);
+}
+
+function RenewalChart({ months, today, graceDays }: { months: MonthPoint[]; today: string; graceDays: number }) {
+  const split = months.every((m) => m.eindePaid);
+  const rows = months.map((m) => {
+    const paid = m.eindePaid ?? null;
+    const free = paid ? minus(m.einde, paid) : null;
+    const done = settled(m.month, today, graceDays);
+    return {
+      month: m.month,
+      einde: m.einde,
+      done,
+      paid,
+      free,
+      paidRate: done && paid ? decidedRate(paid) : null,
+      freeRate: done && free ? decidedRate(free) : null,
+      allRate: done ? decidedRate(m.einde) : null,
+    };
+  });
+  const hasFree = rows.some((r) => r.freeRate !== null);
+  const series = split
+    ? [
+        { key: "paidRate", label: "Na een betaalde periode", color: RED },
+        ...(hasFree ? [{ key: "freeRate", label: "Na een gratis periode", color: GRAY }] : []),
+      ]
+    : [{ key: "allRate", label: "Alle periodes", color: RED }];
+  const outcomeLine = (label: string, o: Outcomes, color: string) => {
+    const decided = o.verlengd + o.gestopt;
+    const open = o.open ? `, ${number.format(o.open)} nog open` : "";
+    return {
+      label,
+      value: decided
+        ? `${share(o.verlengd, decided)} (${number.format(o.verlengd)} van ${number.format(decided)}${open})`
+        : o.open
+          ? `${number.format(o.open)} nog open`
+          : "niets afgelopen",
+      color,
+    };
+  };
   return (
     <div className="space-y-2">
-      <Legend
-        items={[
-          { label: "Verlengd", color: RED },
-          { label: "Gestopt", color: GRAY },
-          { label: "Nog open", color: GRAY_LIGHT },
-        ]}
-      />
+      {series.length > 1 && <Legend items={series} />}
       <div className="h-56">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <LineChart data={rows} margin={{ top: 24, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid stroke="hsl(var(--border))" strokeOpacity={0.6} vertical={false} />
             <XAxis dataKey="month" tickFormatter={(m: string) => monthLabel(m)} minTickGap={24} tickLine={false} axisLine={{ stroke: "hsl(var(--border))" }} tick={AXIS_TICK} />
-            <YAxis allowDecimals={false} width={56} tickLine={false} axisLine={false} tick={AXIS_TICK} tickFormatter={(v: number) => number.format(v)} />
+            <YAxis domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} width={56} tickLine={false} axisLine={false} tick={AXIS_TICK} tickFormatter={(v: number) => percent.format(v)} />
             <Tooltip
-              cursor={{ fill: "hsl(var(--muted))", fillOpacity: 0.5 }}
               content={({ active, payload }) => {
                 const row = active ? (payload?.[0]?.payload as (typeof rows)[number] | undefined) : undefined;
                 if (!row) return null;
-                const decided = row.verlengd + row.gestopt;
+                const lines =
+                  row.paid && row.free
+                    ? [outcomeLine("Betaald", row.paid, RED), ...(hasFree ? [outcomeLine("Gratis", row.free, GRAY)] : [])]
+                    : [outcomeLine("Verlengd", row.einde, RED)];
                 return (
                   <ChartTooltip
                     title={`Afgelopen in ${monthLabel(row.month, true)}`}
-                    lines={[
-                      { label: "Verlengd", value: number.format(row.verlengd), color: RED },
-                      { label: "Gestopt", value: number.format(row.gestopt), color: GRAY },
-                      ...(row.open ? [{ label: "Nog open", value: number.format(row.open), color: GRAY_LIGHT }] : []),
-                      { label: "Verlengd van wat beslist is", value: decided ? share(row.verlengd, decided) : "–" },
-                    ]}
+                    lines={row.done ? lines : [...lines, { label: "Let op", value: "nog niet compleet, staat niet in de lijn" }]}
                   />
                 );
               }}
             />
-            <Bar dataKey="verlengd" stackId="einde" fill={RED} {...GAP} maxBarSize={28} isAnimationActive={false} />
-            <Bar dataKey="gestopt" stackId="einde" fill={GRAY} {...GAP} maxBarSize={28} isAnimationActive={false} />
-            <Bar dataKey="open" stackId="einde" fill={GRAY_LIGHT} {...GAP} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-          </BarChart>
+            {series.map((item) => (
+              <Line
+                key={item.key}
+                type="monotone"
+                dataKey={item.key}
+                stroke={item.color}
+                strokeWidth={2}
+                dot={{ r: 4, fill: item.color, stroke: "hsl(var(--card))", strokeWidth: 2 }}
+                activeDot={{ r: 5, stroke: "hsl(var(--card))", strokeWidth: 2 }}
+                connectNulls
+                isAnimationActive={false}
+                label={
+                  rows.filter((r) => r[item.key as "paidRate"] !== null).length <= 12
+                    ? {
+                        position: "top",
+                        offset: 10,
+                        fontSize: 11,
+                        fill: "hsl(var(--foreground))",
+                        formatter: (v: unknown) => (typeof v === "number" ? percent.format(v) : ""),
+                      }
+                    : false
+                }
+              />
+            ))}
+          </LineChart>
         </ResponsiveContainer>
       </div>
     </div>
@@ -229,9 +307,13 @@ function downloadCsv(group: MembershipGroupSummary) {
     "afgelopen: verlengd",
     "afgelopen: gestopt",
     "afgelopen: nog open",
+    "afgelopen betaald: verlengd",
+    "afgelopen betaald: gestopt",
+    "afgelopen betaald: nog open",
   ];
   const lines = group.months.map((m) =>
-    [m.month, m.active, m.activePaid, m.nieuw, m.nieuwPaid, m.terug, m.verlengd, m.einde.verlengd, m.einde.gestopt, m.einde.open].join(";")
+    [m.month, m.active, m.activePaid, m.nieuw, m.nieuwPaid, m.terug, m.verlengd, m.einde.verlengd, m.einde.gestopt, m.einde.open,
+      m.eindePaid?.verlengd ?? "", m.eindePaid?.gestopt ?? "", m.eindePaid?.open ?? ""].join(";")
   );
   const blob = new Blob([`﻿${[head.join(";"), ...lines].join("\r\n")}`], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -243,7 +325,7 @@ function downloadCsv(group: MembershipGroupSummary) {
   track("export_gedownload");
 }
 
-function GroupView({ group, graceDays }: { group: MembershipGroupSummary; graceDays: number }) {
+function GroupView({ group, graceDays, today }: { group: MembershipGroupSummary; graceDays: number; today: string }) {
   const [range, setRange] = useState<Range>("24");
   const { kpis } = group;
   const months = range === "24" ? group.months.slice(-24) : group.months;
@@ -332,20 +414,30 @@ function GroupView({ group, graceDays }: { group: MembershipGroupSummary; graceD
           <div className="space-y-2">
             <h4 className="font-heading text-sm uppercase tracking-wide">Leden aan het eind van de maand</h4>
             <ActiveChart months={months} />
-            <p className="text-xs text-muted-foreground">De lopende maand telt tot vandaag.</p>
+            <p className="text-xs text-muted-foreground">
+              Hoeveel leden er op de laatste dag van elke maand waren. De lopende maand telt tot vandaag.
+            </p>
           </div>
           <div className="space-y-2">
             <h4 className="font-heading text-sm uppercase tracking-wide">Aanwas per maand</h4>
             <IntakeChart months={months} />
+            <p className="text-xs text-muted-foreground">
+              Hoeveel mensen er per maand lid werden: rood wie nog nooit lid was, lichtrood wie na meer dan {graceDays} dagen
+              terugkwam. Verlengingen tellen hier niet mee.
+            </p>
           </div>
           {!group.openEnded && (
             <div className="space-y-2">
-              <h4 className="font-heading text-sm uppercase tracking-wide">Verlengen of stoppen, per maand van aflopen</h4>
-              <RenewalChart months={months} />
+              <h4 className="font-heading text-sm uppercase tracking-wide">Verlengpercentage, per maand van aflopen</h4>
+              <RenewalChart months={months} today={today} graceDays={graceDays} />
               <p className="text-xs text-muted-foreground">
-                In de afgelopen 12 maanden verlengde {rateText(kpis.renewal12Paid)} na een betaalde periode en{" "}
-                {rateText(kpis.renewal12Free)} na een gratis periode. Nog open: afgelopen, maar de {graceDays} dagen om te
-                verlengen zijn nog niet om.
+                Van de lidmaatschappen die in een maand afliepen: welk deel verlengde. Een maand staat erin zodra de{" "}
+                {graceDays} dagen om te verlengen voor iedereen om zijn; maanden waarin minder dan {MIN_DECIDED}{" "}
+                lidmaatschappen afliepen, slaan we over. In de afgelopen 12 maanden verlengde {rateText(kpis.renewal12Paid)} na een betaalde periode
+                {kpis.renewal12Free.verlengd + kpis.renewal12Free.gestopt >= MIN_DECIDED && (
+                  <> en {rateText(kpis.renewal12Free)} na een gratis periode</>
+                )}
+                .
               </p>
             </div>
           )}
@@ -440,6 +532,7 @@ function GroupView({ group, graceDays }: { group: MembershipGroupSummary; graceD
                   <th className="py-1 text-right font-normal">Verlengd</th>
                   <th className="py-1 text-right font-normal">Gestopt</th>
                   <th className="py-1 text-right font-normal">Nog open</th>
+                  <th className="py-1 text-right font-normal">Verlengd % betaald</th>
                 </tr>
               </thead>
               <tbody>
@@ -453,6 +546,11 @@ function GroupView({ group, graceDays }: { group: MembershipGroupSummary; graceD
                     <td className="py-1 text-right tabular-nums">{number.format(m.einde.verlengd)}</td>
                     <td className="py-1 text-right tabular-nums">{number.format(m.einde.gestopt)}</td>
                     <td className="py-1 text-right tabular-nums">{number.format(m.einde.open)}</td>
+                    <td className="py-1 text-right tabular-nums">
+                      {m.eindePaid && m.eindePaid.verlengd + m.eindePaid.gestopt > 0
+                        ? share(m.eindePaid.verlengd, m.eindePaid.verlengd + m.eindePaid.gestopt)
+                        : "–"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -560,7 +658,7 @@ export function Memberships() {
               </Button>
             ))}
           </div>
-          <GroupView key={group.id} group={group} graceDays={summary.graceDays} />
+          <GroupView key={group.id} group={group} graceDays={summary.graceDays} today={summary.today} />
           <p className="text-xs text-muted-foreground">
             Bijgewerkt tot {formatDateTime(payload?.status.salesCaughtUpAt ?? summary.builtAt)}. Cijfers van {dayLabel(summary.today)}.
           </p>
