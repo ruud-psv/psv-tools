@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  fetchMetaAdPlanning,
   fetchMetaAdSetInstellingen,
   fetchMetaAdSetPlanning,
+  fetchMetaAdsOpId,
   fetchMetaAdSetTotaal,
   fetchMetaCreativeImageUrls,
   fetchMetaKern,
@@ -471,4 +473,30 @@ test("planning: de advertentiesets die aan staan, met einddatum en budget, alle 
     { field: "effective_status", operator: "IN", value: ["ACTIVE"] },
   ]);
   assert.match(urls[0].searchParams.get("fields") ?? "", /name.*start_time,end_time.*campaign\{id,name/);
+});
+
+test("planning: de advertenties die aan staan, en losse advertenties op id", async () => {
+  const urls: URL[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    urls.push(url);
+    const filter = JSON.parse(url.searchParams.get("filtering")!) as { field: string; value: string[] }[];
+    if (filter[0].field === "id") {
+      return json({ data: filter[0].value.filter((id) => id !== "9").map((id) => ({ id, name: `Ad ${id}`, status: "PAUSED", adset_id: "s1" })) });
+    }
+    return json({ data: [{ id: "1", name: "Video", status: "ACTIVE", effective_status: "ACTIVE", adset_id: "s1", campaign_id: "c1" }] });
+  }) as typeof fetch;
+
+  const aan = await fetchMetaAdPlanning();
+  assert.deepEqual(aan.map((a) => [a.id, a.adset_id]), [["1", "s1"]]);
+  assert.match(urls[0].pathname, /\/act_123\/ads$/);
+  assert.deepEqual(JSON.parse(urls[0].searchParams.get("filtering")!), [
+    { field: "effective_status", operator: "IN", value: ["ACTIVE"] },
+  ]);
+  assert.match(urls[0].searchParams.get("fields") ?? "", /name,status,effective_status,adset_id,campaign_id/);
+
+  const opId = await fetchMetaAdsOpId(["1", "9"]);
+  assert.equal(opId.get("1")?.status, "PAUSED");
+  assert.equal(opId.has("9"), false);
+  assert.equal((await fetchMetaAdsOpId([])).size, 0);
 });

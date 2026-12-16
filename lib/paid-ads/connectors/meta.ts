@@ -1448,6 +1448,40 @@ export interface MetaAdSetPlanning {
   campaign?: { id?: string; name?: string; daily_budget?: string; lifetime_budget?: string };
 }
 
+/** Een advertentie die aan staat, met zijn advertentieset en campagne. */
+export interface MetaAdPlanning {
+  id: string;
+  name?: string;
+  status?: string;
+  effective_status?: string;
+  adset_id?: string;
+  campaign_id?: string;
+}
+
+const AD_PLANNING_FIELDS = "name,status,effective_status,adset_id,campaign_id";
+
+/** Alle advertenties van het account die aan staan. Voor de planning op `/yves/paid-ads`. */
+export async function fetchMetaAdPlanning(signal?: AbortSignal): Promise<MetaAdPlanning[]> {
+  const config = getConfig();
+  const nodes = await fetchAccountList<MetaAdPlanning>(
+    config,
+    "ads",
+    AD_PLANNING_FIELDS,
+    [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
+    PAGE_SIZE,
+    signal
+  );
+  return [...nodes.values()];
+}
+
+/** Deze advertenties, wat hun stand ook is; een verwijderde ontbreekt. */
+export async function fetchMetaAdsOpId(ids: string[], signal?: AbortSignal): Promise<Map<string, MetaAdPlanning>> {
+  if (!ids.length) return new Map();
+  const result = await fetchFromAccount<MetaAdPlanning>(getConfig(), "ads", ids, AD_PLANNING_FIELDS, signal);
+  if (result.error) throw result.error;
+  return result.nodes;
+}
+
 /**
  * Alle advertentiesets van het account die aan staan (ook die nog moeten
  * beginnen), met start, einde en budget. Voor de planning op `/yves/paid-ads`.

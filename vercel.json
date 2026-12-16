@@ -33,6 +33,10 @@
       "schedule": "35 5 * * *"
     },
     {
+      "path": "/api/yves/paid-ads/planning/uitvoeren",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/gebruik",
       "schedule": "*/15 * * * *"
     },

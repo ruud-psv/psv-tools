@@ -2,16 +2,34 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  afgehandeld,
   amsterdamTijdstip,
-  controleerEinde,
-  eindArgumenten,
-  eindTekst,
-  isAfgelopen,
-  planningRegels,
-  wijzigingTekst,
+  annuleer,
+  controleerMoment,
+  momentTekst,
+  opschonen,
+  pauzeArgumenten,
+  plan,
+  planningOverzicht,
+  teDoen,
+  zichtbaar,
+  type GeplandeUitzet,
+  type PlanningAdvertentie,
 } from "./planning";
 
 const NU = new Date("2026-12-16T09:00:00.000Z"); // 10:00 in Nederland
+
+const ad = (id: string, naam = `Advertentie ${id}`): PlanningAdvertentie => ({
+  id,
+  naam,
+  advertentiesetId: "s1",
+  advertentieset: "Museum | Kerstvakantie",
+  campagneId: "c1",
+  campagne: "PSV | Museum | Conversie | Kerst",
+});
+
+let teller = 0;
+const nieuwId = () => `id${++teller}`;
 
 test("amsterdamTijdstip: Nederlandse tijd, in de winter en in de zomer", () => {
   assert.equal(amsterdamTijdstip("2026-12-24", "18:00"), "2026-12-24T18:00:00+0100");
@@ -26,65 +44,115 @@ test("amsterdamTijdstip: Nederlandse tijd, in de winter en in de zomer", () => {
   assert.equal(amsterdamTijdstip("24-12-2026", "18:00"), null);
 });
 
-test("controleerEinde: alleen wat aan staat, nog niet afgelopen, en een tijdstip dat kan", () => {
-  const aan = { effective_status: "ACTIVE", start_time: "2026-12-01T10:00:00+0100" };
-  assert.equal(controleerEinde("2026-12-24T18:00:00+0100", aan, NU), null);
-  // Een einddatum verplaatsen mag, ook naar later.
-  assert.equal(controleerEinde("2027-01-06T09:00:00+0100", { ...aan, end_time: "2026-12-24T18:00:00+0100" }, NU), null);
-
-  assert.match(controleerEinde("2026-12-24T18:00:00+0100", { ...aan, effective_status: "PAUSED" }, NU) ?? "", /staat niet aan/);
-  assert.match(
-    controleerEinde("2026-12-24T18:00:00+0100", { ...aan, end_time: "2026-12-15T23:59:00+0100" }, NU) ?? "",
-    /al afgelopen/
-  );
-  assert.match(controleerEinde("2026-12-16T10:05:00+0100", aan, NU) ?? "", /kwartier/);
-  assert.match(controleerEinde("2028-01-01T10:00:00+0100", aan, NU) ?? "", /binnen een jaar/);
-  assert.match(
-    controleerEinde("2026-12-20T10:00:00+0100", { ...aan, start_time: "2026-12-21T00:00:00+0100" }, NU) ?? "",
-    /na de start/
-  );
-  assert.match(controleerEinde("onzin", aan, NU) ?? "", /geen geldig tijdstip/);
+test("controleerMoment: minstens tien minuten en hoogstens een jaar vooruit", () => {
+  assert.equal(controleerMoment("2026-12-24T18:00:00+0100", NU), null);
+  assert.match(controleerMoment("2026-12-16T10:05:00+0100", NU) ?? "", /tien minuten/);
+  assert.match(controleerMoment("2028-01-01T10:00:00+0100", NU) ?? "", /binnen een jaar/);
+  assert.match(controleerMoment("onzin", NU) ?? "", /geen geldig tijdstip/);
 });
 
-test("eindArgumenten: entity_id en fields, langs de harde grens van de knop", () => {
-  const uit = eindArgumenten("120200000000001", "2026-12-24T18:00:00+0100", null);
-  assert.deepEqual(uit, { ok: true, argumenten: { entity_id: "120200000000001", fields: { end_time: "2026-12-24T18:00:00+0100" } } });
-
-  // Vraagt Meta om fields als tekst, dan als JSON-tekst.
-  const tekst = eindArgumenten("120200000000001", "2026-12-24T18:00:00+0100", { properties: { fields: { type: "string" } } });
-  assert.ok(tekst.ok);
-  if (tekst.ok) assert.equal(tekst.argumenten.fields, '{"end_time":"2026-12-24T18:00:00+0100"}');
-
-  assert.equal(eindArgumenten("Museum", "2026-12-24T18:00:00+0100", null).ok, false);
-});
-
-test("planningRegels: eerst wat binnenkort stopt, dan zonder einddatum, afgelopen onderaan", () => {
-  const regels = planningRegels(
+test("planningOverzicht: per advertentieset de advertenties die aan staan", () => {
+  const sets = planningOverzicht(
     [
-      { id: "1", name: "Zonder einde", campaign: { id: "c1", name: "PSV | Museum | Conversie | Tours" }, daily_budget: "5000" },
-      { id: "2", name: "Kerst", end_time: "2026-12-26T23:59:00+0100", campaign: { id: "c1", name: "B" } },
-      { id: "3", name: "Afgelopen", end_time: "2026-12-10T23:59:00+0100", campaign: { id: "c1", name: "A" } },
-      { id: "4", name: "Morgen", end_time: "2026-12-17T18:00:00+0100", campaign: { id: "c2", name: "C", daily_budget: "10000" } },
+      { id: "s1", name: "Museum | Kerstvakantie", end_time: "2026-12-31T23:59:00+0100", campaign: { id: "c1", name: "B" } },
+      { id: "s2", name: "Zonder advertenties", campaign: { id: "c1", name: "B" } },
+      { id: "s3", name: "Tours", campaign: { id: "c2", name: "A" } },
     ],
-    NU
+    [
+      { id: "a2", name: "Video", adset_id: "s1", effective_status: "ACTIVE" },
+      { id: "a1", name: "Carrousel", adset_id: "s1", effective_status: "ACTIVE" },
+      { id: "a3", name: "Beeld", adset_id: "s3", effective_status: "ACTIVE" },
+      { id: "a4", name: "Zonder set" },
+    ]
   );
-  assert.deepEqual(regels.map((r) => r.id), ["4", "2", "1", "3"]);
-  assert.deepEqual(regels[2].budget, { niveau: "advertentieset", soort: "dag", euro: 50, entityId: "1" });
-  assert.deepEqual(regels[0].budget, { niveau: "campagne", soort: "dag", euro: 100, entityId: "c2" });
-  assert.equal(regels[2].campagne, "PSV | Museum | Conversie | Tours");
-  assert.ok(isAfgelopen(regels[3].eind, NU));
+  assert.deepEqual(sets.map((s) => s.id), ["s3", "s1"]);
+  assert.deepEqual(sets[1].advertenties.map((a) => a.naam), ["Carrousel", "Video"]);
+  assert.equal(sets[1].eind, "2026-12-31T23:59:00+0100");
+  assert.deepEqual(sets[1].advertenties[0], {
+    id: "a1",
+    naam: "Carrousel",
+    advertentiesetId: "s1",
+    advertentieset: "Museum | Kerstvakantie",
+    campagneId: "c1",
+    campagne: "B",
+  });
 });
 
-test("eindTekst en wijzigingTekst: zoals het Paid Team het leest", () => {
-  assert.deepEqual(eindTekst(null, NU), { tekst: "Geen einddatum", nog: null, toon: "geen" });
-  assert.deepEqual(eindTekst("2026-12-16T18:00:00+0100", NU), { tekst: "16 december 18:00", nog: "vandaag", toon: "binnenkort" });
-  assert.deepEqual(eindTekst("2026-12-17T09:00:00+0100", NU), { tekst: "17 december 09:00", nog: "morgen", toon: "binnenkort" });
-  assert.deepEqual(eindTekst("2026-12-24T18:00:00+0100", NU), { tekst: "24 december 18:00", nog: "over 8 dagen", toon: "later" });
-  assert.equal(eindTekst("2026-12-10T23:59:00+0100", NU).toon, "afgelopen");
+test("plan: nieuw inplannen, en een bestaand moment vervangen", () => {
+  const eerst = plan([], [ad("a1"), ad("a2")], "2026-12-24T18:00:00+0100", "yves@example.test", NU, nieuwId);
+  assert.equal(eerst.length, 2);
+  assert.ok(eerst.every((g) => g.status === "gepland" && g.op === "2026-12-24T18:00:00+0100"));
 
-  assert.equal(wijzigingTekst(null, "2026-12-24T18:00:00+0100"), "Einddatum → 24 december 18:00");
-  assert.equal(
-    wijzigingTekst("2026-12-31T23:59:00+0100", "2026-12-24T18:00:00+0100"),
-    "Einddatum 31 december 23:59 → 24 december 18:00"
-  );
+  const later = new Date("2026-12-17T09:00:00.000Z");
+  const daarna = plan(eerst, [ad("a1")], "2026-12-23T12:00:00+0100", "collega@example.test", later, nieuwId);
+  assert.equal(daarna.length, 2);
+  const a1 = daarna.find((g) => g.advertentieId === "a1")!;
+  assert.equal(a1.id, eerst[0].id);
+  assert.equal(a1.op, "2026-12-23T12:00:00+0100");
+  assert.equal(a1.door, "collega@example.test");
+});
+
+test("annuleer, teDoen en afgehandeld: alleen wat nog gepland staat", () => {
+  const items = plan([], [ad("a1"), ad("a2"), ad("a3")], "2026-12-16T09:30:00+0100", "y@example.test", NU, nieuwId);
+  items[2] = { ...items[2], op: "2026-12-24T18:00:00+0100" };
+
+  const na = annuleer(items, items[1].id, "c@example.test", NU)!;
+  assert.equal(na[1].status, "geannuleerd");
+  assert.equal(na[1].geannuleerdDoor, "c@example.test");
+  assert.equal(annuleer(na, items[1].id, "c@example.test", NU), null);
+
+  // Om 10:00 is alleen a1 aan de beurt: a2 is geannuleerd, a3 is later.
+  assert.deepEqual(teDoen(na, NU).map((g) => g.advertentieId), ["a1"]);
+
+  const klaar = afgehandeld(na, items[0].id, { status: "uitgezet", melding: "Bijgewerkt." }, NU);
+  assert.equal(klaar[0].status, "uitgezet");
+  assert.equal(klaar[0].afgehandeld, NU.toISOString());
+  // Een geannuleerde blijft geannuleerd.
+  assert.equal(afgehandeld(klaar, items[1].id, { status: "uitgezet", melding: "" }, NU)[1].status, "geannuleerd");
+  assert.deepEqual(teDoen(klaar, NU), []);
+});
+
+test("zichtbaar en opschonen: gepland op volgorde, recent een week, bewaard twee maanden", () => {
+  const basis: GeplandeUitzet = {
+    id: "x",
+    advertentieId: "a",
+    advertentie: "A",
+    advertentiesetId: "s",
+    advertentieset: "S",
+    campagneId: "c",
+    campagne: "C",
+    op: "2026-12-24T18:00:00+0100",
+    door: "y@example.test",
+    gemaakt: "2026-12-01T10:00:00.000Z",
+    status: "gepland",
+  };
+  const items: GeplandeUitzet[] = [
+    { ...basis, id: "later" },
+    { ...basis, id: "eerder", op: "2026-12-20T09:00:00+0100" },
+    { ...basis, id: "gisteren", status: "uitgezet", afgehandeld: "2026-12-15T17:00:00.000Z" },
+    { ...basis, id: "oud", status: "mislukt", afgehandeld: "2026-12-01T17:00:00.000Z" },
+    { ...basis, id: "heel-oud", status: "geannuleerd", afgehandeld: "2026-09-01T17:00:00.000Z" },
+  ];
+  const z = zichtbaar(items, NU);
+  assert.deepEqual(z.gepland.map((g) => g.id), ["eerder", "later"]);
+  assert.deepEqual(z.recent.map((g) => g.id), ["gisteren"]);
+  assert.deepEqual(opschonen(items, NU).map((g) => g.id), ["later", "eerder", "gisteren", "oud"]);
+});
+
+test("pauzeArgumenten: alleen pauzeren, langs de harde grens van de knop", () => {
+  assert.deepEqual(pauzeArgumenten("120200000000777", null), {
+    ok: true,
+    argumenten: { entity_id: "120200000000777", fields: { status: "PAUSED" } },
+  });
+  const tekst = pauzeArgumenten("120200000000777", { properties: { fields: { type: "string" } } });
+  assert.ok(tekst.ok);
+  if (tekst.ok) assert.equal(tekst.argumenten.fields, '{"status":"PAUSED"}');
+  assert.equal(pauzeArgumenten("Video", null).ok, false);
+});
+
+test("momentTekst: zoals het Paid Team het leest", () => {
+  assert.deepEqual(momentTekst("2026-12-16T18:00:00+0100", NU), { tekst: "16 december 18:00", nog: "vandaag", binnenkort: true });
+  assert.deepEqual(momentTekst("2026-12-17T09:00:00+0100", NU), { tekst: "17 december 09:00", nog: "morgen", binnenkort: true });
+  assert.deepEqual(momentTekst("2026-12-24T18:00:00+0100", NU), { tekst: "24 december 18:00", nog: "over 8 dagen", binnenkort: false });
+  assert.equal(momentTekst("2026-12-10T23:59:00+0100", NU).nog, "voorbij");
 });

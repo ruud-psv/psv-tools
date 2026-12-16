@@ -1,51 +1,63 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ExternalLink, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { Ban, Check, Clock, ExternalLink, Loader2, RefreshCw, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { euro } from "@/lib/yves/advertentiesets";
-import { amsterdamTijdstip, eindTekst, isAfgelopen, wijzigingTekst, type EindToon, type PlanningRegel } from "@/lib/yves/planning";
+import {
+  amsterdamTijdstip,
+  momentTekst,
+  tijdKort,
+  tijdstip,
+  type GeplandeUitzet,
+  type PlanningAdvertentie,
+  type PlanningSet,
+} from "@/lib/yves/planning";
 import { adsManagerLink } from "@/lib/yves/werklijst";
 import { cn } from "@/lib/utils";
 
-type Stand = { status: "laden" } | { status: "fout"; fout: string } | { status: "klaar"; regels: PlanningRegel[] };
-type Uitkomst = { gelukt: boolean; melding: string };
+type Stand =
+  | { status: "laden" }
+  | { status: "fout"; fout: string }
+  | { status: "klaar"; sets: PlanningSet[]; gepland: GeplandeUitzet[]; recent: GeplandeUitzet[] };
 
-const TOON: Record<EindToon, string> = {
-  geen: "text-muted-foreground",
-  later: "",
-  binnenkort: "text-warning",
-  afgelopen: "text-muted-foreground",
-};
-
-/** Zoveel advertentiesets noemt het bevestigingsvenster bij naam. */
+/** Zoveel advertenties noemt het bevestigingsvenster bij naam. */
 const MAX_IN_VENSTER = 12;
 
-function budgetTekst(r: PlanningRegel): string {
-  const b = r.budget;
-  if (!b) return "";
-  const bedrag = Number.isInteger(b.euro) ? `€ ${new Intl.NumberFormat("nl-NL").format(b.euro)}` : euro(b.euro);
-  return `${bedrag} ${b.soort === "dag" ? "per dag" : "looptijd"}${b.niveau === "campagne" ? " (campagne)" : ""}`;
+const STATUS: Record<Exclude<GeplandeUitzet["status"], "gepland">, { label: string; klasse: string }> = {
+  uitgezet: { label: "Uitgezet", klasse: "text-success" },
+  mislukt: { label: "Mislukt", klasse: "text-error" },
+  geannuleerd: { label: "Geannuleerd", klasse: "text-muted-foreground" },
+};
+
+const wie = (email: string) => email.split("@")[0];
+
+function Moment({ op, nu }: { op: string; nu: Date }) {
+  const m = momentTekst(op, nu);
+  return (
+    <span className={cn(m.binnenkort && "text-warning")}>
+      {m.tekst}
+      {m.nog && <span className="text-xs"> · {m.nog}</span>}
+    </span>
+  );
 }
 
 /**
- * De planning: de advertentiesets die aan staan, met hun einddatum. Vink er
- * één of meer aan en geef ze een einddatum, bijvoorbeeld voor een vakantie;
- * Meta zet ze op dat moment zelf uit. Weer aanzetten doet het Paid Team zelf
- * in Ads Manager.
+ * De planning: advertenties op een vast moment uitzetten, bijvoorbeeld als een
+ * vakantie begint. Per advertentieset de advertenties die aan staan; vink ze
+ * aan, kies een datum en tijd, en PSV Tools zet ze op dat moment op pauze.
+ * Weer aanzetten doet het Paid Team zelf in Ads Manager.
  */
 export function Planning() {
   const [stand, setStand] = useState<Stand>({ status: "laden" });
+  const [laadt, setLaadt] = useState(false);
   const [zoek, setZoek] = useState("");
-  const [alleenZonder, setAlleenZonder] = useState(false);
   const [gekozen, setGekozen] = useState<Set<string>>(new Set());
   const [datum, setDatum] = useState("");
-  const [tijd, setTijd] = useState("23:59");
-  const [bezig, setBezig] = useState<string | null>(null);
-  const [uitkomsten, setUitkomsten] = useState<Record<string, Uitkomst>>({});
-  const [laadt, setLaadt] = useState(false);
+  const [tijd, setTijd] = useState("18:00");
+  const [bezig, setBezig] = useState(false);
+  const [bericht, setBericht] = useState<{ goed: boolean; tekst: string } | null>(null);
 
   const haalOp = useCallback(async () => {
     // Bij vernieuwen blijft de lijst staan tot de nieuwe er is.
@@ -53,10 +65,10 @@ export function Planning() {
     try {
       const res = await fetch("/api/yves/paid-ads/planning", { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || "De advertentiesets konden niet worden opgehaald.");
-      setStand({ status: "klaar", regels: body.regels ?? [] });
+      if (!res.ok) throw new Error(body.error || "De advertenties konden niet worden opgehaald.");
+      setStand({ status: "klaar", sets: body.sets ?? [], gepland: body.gepland ?? [], recent: body.recent ?? [] });
     } catch (err) {
-      setStand({ status: "fout", fout: err instanceof Error ? err.message : "De advertentiesets konden niet worden opgehaald." });
+      setStand({ status: "fout", fout: err instanceof Error ? err.message : "De advertenties konden niet worden opgehaald." });
     } finally {
       setLaadt(false);
     }
@@ -67,80 +79,101 @@ export function Planning() {
   }, [haalOp]);
 
   const nu = new Date();
-  const regels = stand.status === "klaar" ? stand.regels : [];
+  const sets = stand.status === "klaar" ? stand.sets : [];
+  const gepland = stand.status === "klaar" ? stand.gepland : [];
+  const recent = stand.status === "klaar" ? stand.recent : [];
+  const geplandPer = useMemo(() => new Map(gepland.map((g) => [g.advertentieId, g])), [gepland]);
+
   const zichtbaar = useMemo(() => {
     const z = zoek.trim().toLowerCase();
-    return regels.filter(
-      (r) => (!alleenZonder || r.eind === null) && (!z || `${r.naam} ${r.campagne}`.toLowerCase().includes(z))
-    );
-  }, [regels, zoek, alleenZonder]);
-  const kiesbaar = zichtbaar.filter((r) => !isAfgelopen(r.eind, nu));
-  const keuze = regels.filter((r) => gekozen.has(r.id) && !isAfgelopen(r.eind, nu));
-  const eind = datum ? amsterdamTijdstip(datum, tijd) : null;
-  const zonderEinde = regels.filter((r) => r.eind === null).length;
-  const binnenkort = regels.filter((r) => eindTekst(r.eind, nu).toon === "binnenkort").length;
-  const looptijd = keuze.filter((r) => r.budget?.soort === "looptijd").length;
+    if (!z) return sets;
+    return sets
+      .map((s) =>
+        `${s.naam} ${s.campagne}`.toLowerCase().includes(z)
+          ? s
+          : { ...s, advertenties: s.advertenties.filter((a) => a.naam.toLowerCase().includes(z)) }
+      )
+      .filter((s) => s.advertenties.length > 0);
+  }, [sets, zoek]);
 
-  function wissel(id: string) {
+  const alleAds = useMemo(() => new Map(sets.flatMap((s) => s.advertenties.map((a) => [a.id, a] as const))), [sets]);
+  const keuze = [...gekozen].map((id) => alleAds.get(id)).filter((a): a is PlanningAdvertentie => Boolean(a));
+  const op = datum ? amsterdamTijdstip(datum, tijd) : null;
+  const alGepland = keuze.filter((a) => geplandPer.has(a.id)).length;
+  const aantalAds = alleAds.size;
+
+  function zet(ids: string[], aan: boolean) {
     setGekozen((g) => {
       const n = new Set(g);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  }
-
-  function wisselAlles() {
-    const allesGekozen = kiesbaar.length > 0 && kiesbaar.every((r) => gekozen.has(r.id));
-    setGekozen((g) => {
-      const n = new Set(g);
-      for (const r of kiesbaar) {
-        if (allesGekozen) n.delete(r.id);
-        else n.add(r.id);
+      for (const id of ids) {
+        if (aan) n.add(id);
+        else n.delete(id);
       }
       return n;
     });
   }
 
-  async function stelIn() {
-    if (!eind || !keuze.length) return;
-    const regelsTekst = keuze.slice(0, MAX_IN_VENSTER).map((r) => `- ${r.naam}: ${wijzigingTekst(r.eind, eind)}`);
-    if (keuze.length > MAX_IN_VENSTER) regelsTekst.push(`- en nog ${keuze.length - MAX_IN_VENSTER}`);
+  function verwerk(body: { gepland?: GeplandeUitzet[]; recent?: GeplandeUitzet[] }) {
+    setStand((s) => (s.status === "klaar" ? { ...s, gepland: body.gepland ?? s.gepland, recent: body.recent ?? s.recent } : s));
+  }
+
+  async function plan() {
+    if (!op || !keuze.length) return;
+    const t = tijdstip(op);
+    const wanneer = t === null ? op : tijdKort(t);
+    const regels = keuze.slice(0, MAX_IN_VENSTER).map((a) => `- ${a.naam} (${a.advertentieset})`);
+    if (keuze.length > MAX_IN_VENSTER) regels.push(`- en nog ${keuze.length - MAX_IN_VENSTER}`);
     const tekst = [
-      keuze.length === 1 ? "Deze einddatum instellen in Meta?" : `Deze ${keuze.length} einddatums instellen in Meta?`,
-      ...regelsTekst,
-      "Meta zet de advertentiesets op dat moment zelf uit. Weer aanzetten doe je in Ads Manager.",
-      ...(looptijd ? ["Bij een looptijdbudget verdeelt Meta het resterende budget over de nieuwe looptijd."] : []),
+      keuze.length === 1 ? `Deze advertentie uitzetten op ${wanneer}?` : `Deze ${keuze.length} advertenties uitzetten op ${wanneer}?`,
+      ...regels,
+      "Er verandert nu nog niets bij Meta. PSV Tools zet ze op dat moment op pauze (binnen vijf minuten). Weer aanzetten doe je in Ads Manager.",
+      ...(alGepland ? [`${alGepland} ${alGepland === 1 ? "had" : "hadden"} al een moment; dat wordt vervangen.`] : []),
     ].join("\n");
     if (!window.confirm(tekst)) return;
 
-    for (const r of keuze) {
-      setBezig(r.id);
-      let uitkomst: Uitkomst;
-      try {
-        const res = await fetch("/api/yves/paid-ads/planning", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: r.id, datum, tijd }),
-        });
-        const body = await res.json().catch(() => ({}));
-        uitkomst = res.ok
-          ? { gelukt: Boolean(body.gelukt), melding: body.gelukt ? wijzigingTekst(r.eind, eind) : `Meta gaf: ${body.melding}` }
-          : { gelukt: false, melding: body.error || "Instellen lukte niet." };
-      } catch {
-        uitkomst = { gelukt: false, melding: "Geen verbinding. Probeer het opnieuw." };
-      }
-      setUitkomsten((u) => ({ ...u, [r.id]: uitkomst }));
-      if (uitkomst.gelukt) {
-        setGekozen((g) => {
-          const n = new Set(g);
-          n.delete(r.id);
-          return n;
-        });
-      }
+    setBezig(true);
+    setBericht(null);
+    try {
+      const res = await fetch("/api/yves/paid-ads/planning", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ advertenties: keuze.map((a) => a.id), datum, tijd }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Inplannen lukte niet.");
+      verwerk(body);
+      setGekozen(new Set());
+      const overgeslagen: string[] = body.overgeslagen ?? [];
+      setBericht({
+        goed: true,
+        tekst:
+          `${body.ingepland} ${body.ingepland === 1 ? "advertentie gaat" : "advertenties gaan"} uit op ${wanneer}.` +
+          (overgeslagen.length ? ` Niet ingepland, want staat niet meer aan: ${overgeslagen.join(", ")}.` : ""),
+      });
+    } catch (err) {
+      setBericht({ goed: false, tekst: err instanceof Error ? err.message : "Inplannen lukte niet." });
+    } finally {
+      setBezig(false);
     }
-    setBezig(null);
-    await haalOp();
+  }
+
+  async function annuleer(g: GeplandeUitzet) {
+    setBezig(true);
+    setBericht(null);
+    try {
+      const res = await fetch("/api/yves/paid-ads/planning", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: g.id }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Annuleren lukte niet.");
+      verwerk(body);
+    } catch (err) {
+      setBericht({ goed: false, tekst: err instanceof Error ? err.message : "Annuleren lukte niet." });
+    } finally {
+      setBezig(false);
+    }
   }
 
   return (
@@ -149,26 +182,21 @@ export function Planning() {
         <div>
           <h2 className="font-heading text-lg uppercase leading-tight">Planning</h2>
           <p className="max-w-3xl text-xs text-muted-foreground">
-            De advertentiesets die nu aan staan, met hun einddatum. Moeten ze op een bepaald moment uit, bijvoorbeeld
-            in een vakantie? Vink ze aan en kies een einddatum: Meta zet ze dan zelf uit. Weer aanzetten doe je in Ads
-            Manager. Tijden zijn Nederlandse tijd.
+            Zet advertenties op een vast moment uit, bijvoorbeeld als een vakantie begint. Vink ze aan en kies een datum
+            en tijd: PSV Tools zet ze op dat moment op pauze, binnen vijf minuten. Weer aanzetten doe je in Ads Manager.
+            Tijden zijn Nederlandse tijd.
           </p>
-          {stand.status === "klaar" && regels.length > 0 && (
+          {stand.status === "klaar" && (
             <p className="mt-1 text-xs">
-              {regels.length} aan · {zonderEinde} zonder einddatum
-              {binnenkort > 0 && (
-                <span className="text-warning">
-                  {" "}
-                  · {binnenkort} {binnenkort === 1 ? "stopt" : "stoppen"} binnen 48 uur
-                </span>
-              )}
+              {aantalAds} {aantalAds === 1 ? "advertentie" : "advertenties"} aan in {sets.length}{" "}
+              {sets.length === 1 ? "advertentieset" : "advertentiesets"} · {gepland.length} ingepland
             </p>
           )}
         </div>
         <button
           type="button"
           onClick={haalOp}
-          disabled={laadt || bezig !== null}
+          disabled={laadt || bezig}
           className="inline-flex shrink-0 items-center gap-1.5 font-heading text-xs uppercase tracking-wide text-muted-foreground hover:text-foreground disabled:opacity-50"
         >
           <RefreshCw className={cn("h-3.5 w-3.5", laadt && "animate-spin")} />
@@ -179,141 +207,196 @@ export function Planning() {
       {stand.status === "fout" && <div className="alert alert--error mx-4 mb-4 text-sm sm:mx-5">{stand.fout}</div>}
       {stand.status === "laden" && (
         <p className="flex items-center gap-2 px-4 pb-5 text-sm text-muted-foreground sm:px-5">
-          <Loader2 className="h-4 w-4 animate-spin" /> Advertentiesets ophalen bij Meta…
+          <Loader2 className="h-4 w-4 animate-spin" /> Advertenties ophalen bij Meta…
         </p>
+      )}
+      {bericht && (
+        <div className={cn("alert mx-4 mb-4 text-sm sm:mx-5", bericht.goed ? "alert--success" : "alert--error")}>{bericht.tekst}</div>
       )}
 
       {stand.status === "klaar" && (
         <>
-          <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 sm:px-5">
-            <label className="relative min-w-[14rem] flex-1">
+          {(gepland.length > 0 || recent.length > 0) && (
+            <div className="border-t border-border px-4 py-3 sm:px-5">
+              <h3 className="font-heading text-sm uppercase tracking-wide">Ingepland</h3>
+              {gepland.length === 0 && <p className="mt-1 text-sm text-muted-foreground">Niets ingepland.</p>}
+              <ul className="mt-1 divide-y divide-border">
+                {gepland.map((g) => (
+                  <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
+                    <span className="flex basis-full items-center gap-1.5 sm:w-60 sm:basis-auto sm:shrink-0">
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <Moment op={g.op} nu={nu} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{g.advertentie}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {g.advertentieset} · ingepland door {wie(g.door)}
+                      </span>
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => annuleer(g)} disabled={bezig}>
+                      <Ban />
+                      Annuleren
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {recent.length > 0 && (
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer text-xs text-muted-foreground">Afgelopen week ({recent.length})</summary>
+                  <ul className="mt-1 divide-y divide-border">
+                    {recent.map((g) => {
+                      const s = STATUS[g.status as keyof typeof STATUS];
+                      return (
+                        <li key={g.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2">
+                          <span className={cn("basis-full font-bold sm:w-28 sm:basis-auto sm:shrink-0", s?.klasse)}>{s?.label}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{g.advertentie}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {g.status === "geannuleerd"
+                                ? `Was gepland op ${tijdKort(tijdstip(g.op) ?? 0)}; geannuleerd door ${wie(g.geannuleerdDoor ?? "")}`
+                                : `${tijdKort(Date.parse(g.afgehandeld ?? g.op))}${g.melding ? ` · ${g.melding}` : ""}`}
+                            </span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
+
+          <div className="border-t border-border px-4 py-3 sm:px-5">
+            <label className="relative block">
               <span className="sr-only">Zoeken</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={zoek}
                 onChange={(e) => setZoek(e.target.value)}
-                placeholder="Zoek op campagne of advertentieset"
+                placeholder="Zoek op campagne, advertentieset of advertentie"
                 className="pl-9"
               />
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={alleenZonder}
-                onChange={(e) => setAlleenZonder(e.target.checked)}
-                className="h-4 w-4 accent-[hsl(var(--primary))]"
-              />
-              Alleen zonder einddatum
             </label>
           </div>
 
           {zichtbaar.length === 0 ? (
             <p className="border-t border-border px-4 py-5 text-sm text-muted-foreground sm:px-5">
-              {regels.length === 0 ? "Er staan nu geen advertentiesets aan." : "Niets gevonden met dit filter."}
+              {sets.length === 0 ? "Er staan nu geen advertenties aan." : "Niets gevonden."}
             </p>
           ) : (
-            <>
-              <div className="hidden grid-cols-[1.5rem_minmax(0,1fr)_13rem_11rem_2.25rem] items-center gap-3 border-y border-border px-4 py-2 font-heading text-xs uppercase tracking-wide text-muted-foreground sm:px-5 md:grid">
-                <input
-                  type="checkbox"
-                  aria-label="Alles selecteren"
-                  checked={kiesbaar.length > 0 && kiesbaar.every((r) => gekozen.has(r.id))}
-                  onChange={wisselAlles}
-                  disabled={!kiesbaar.length || bezig !== null}
-                  className="h-4 w-4 accent-[hsl(var(--primary))]"
-                />
-                <span>Advertentieset</span>
-                <span>Einddatum</span>
-                <span>Budget</span>
-                <span />
-              </div>
-              <ul className="border-t border-border md:border-t-0">
-                {zichtbaar.map((r) => {
-                  const e = eindTekst(r.eind, nu);
-                  const afgelopen = e.toon === "afgelopen";
-                  const uitkomst = uitkomsten[r.id];
-                  return (
-                    <li key={r.id} className="border-b border-border last:border-0">
-                      <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm sm:px-5 md:grid-cols-[1.5rem_minmax(0,1fr)_13rem_11rem_2.25rem] md:items-center">
-                        <span className="pt-0.5 md:pt-0">
-                          {bezig === r.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
+            <ul className="border-t border-border">
+              {zichtbaar.map((s) => {
+                const ids = s.advertenties.map((a) => a.id);
+                const alles = ids.every((id) => gekozen.has(id));
+                const eind = s.eind ? momentTekst(s.eind, nu) : null;
+                return (
+                  <li key={s.id} className="border-b border-border last:border-0">
+                    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-center gap-x-3 bg-muted/40 px-4 py-2 sm:px-5">
+                      <input
+                        type="checkbox"
+                        aria-label={`Alle advertenties van ${s.naam} selecteren`}
+                        checked={alles}
+                        onChange={() => zet(ids, !alles)}
+                        disabled={bezig}
+                        className="h-4 w-4 accent-[hsl(var(--primary))]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold">{s.naam}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {s.campagne}
+                          {eind && ` · advertentieset stopt ${eind.tekst}`}
+                        </span>
+                      </span>
+                      <a
+                        href={adsManagerLink("advertentieset", s.id, { campagneId: s.campagneId || undefined })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Advertentieset openen in Ads Manager"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                    </div>
+                    <ul>
+                      {s.advertenties.map((a) => {
+                        const g = geplandPer.get(a.id);
+                        return (
+                          <li
+                            key={a.id}
+                            className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-1 border-t border-border/60 py-2 pl-8 pr-4 text-sm sm:pl-10 sm:pr-5 md:grid-cols-[1.5rem_minmax(0,1fr)_19rem_2.25rem]"
+                          >
                             <input
                               type="checkbox"
-                              aria-label={`${r.naam} selecteren`}
-                              checked={gekozen.has(r.id)}
-                              onChange={() => wissel(r.id)}
-                              disabled={afgelopen || bezig !== null}
-                              title={afgelopen ? "Al afgelopen: weer laten lopen doe je in Ads Manager" : undefined}
+                              aria-label={`${a.naam} selecteren`}
+                              checked={gekozen.has(a.id)}
+                              onChange={() => zet([a.id], !gekozen.has(a.id))}
+                              disabled={bezig}
                               className="h-4 w-4 accent-[hsl(var(--primary))]"
                             />
-                          )}
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate font-bold">{r.naam}</span>
-                          <span className="block truncate text-xs text-muted-foreground">{r.campagne}</span>
-                        </span>
-                        <span className={cn("col-start-2 text-xs md:col-start-auto md:text-sm", TOON[e.toon])}>
-                          {e.tekst}
-                          {e.nog && <span className="text-xs"> · {e.nog}</span>}
-                        </span>
-                        <span className="col-start-2 text-xs text-muted-foreground md:col-start-auto md:text-sm">{budgetTekst(r)}</span>
-                        <a
-                          href={adsManagerLink("advertentieset", r.id, { campagneId: r.campagneId || undefined })}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Openen in Ads Manager"
-                          className="col-start-3 row-start-1 inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:col-start-auto md:row-start-auto"
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                        </a>
-                      </div>
-                      {uitkomst && (
-                        <p
-                          className={cn(
-                            "flex items-start gap-1.5 px-4 pb-2.5 pl-[3.25rem] text-xs sm:px-5 sm:pl-[3.5rem]",
-                            uitkomst.gelukt ? "text-success" : "text-error"
-                          )}
-                        >
-                          {uitkomst.gelukt ? <Check className="h-3.5 w-3.5 shrink-0" /> : <X className="h-3.5 w-3.5 shrink-0" />}
-                          {uitkomst.melding}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
+                            <span className="truncate">{a.naam}</span>
+                            <span className="col-start-2 row-start-2 text-xs md:col-start-auto md:row-start-auto md:text-sm">
+                              {g ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Uit op <Moment op={g.op} nu={nu} />
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">Niet ingepland</span>
+                              )}
+                            </span>
+                            <a
+                              href={adsManagerLink("advertentie", a.id, {
+                                campagneId: a.campagneId || undefined,
+                                advertentiesetId: a.advertentiesetId,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Advertentie openen in Ads Manager"
+                              className="col-start-3 row-start-1 inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:col-start-auto md:row-start-auto"
+                            >
+                              <ExternalLink className="h-4 w-4" />
+                            </a>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
           )}
 
           {keuze.length > 0 && (
             <div className="sticky bottom-0 space-y-2 border-t border-border bg-card px-4 py-3 sm:px-5">
               <div className="flex flex-wrap items-end gap-3">
-                <span className="pb-2 text-sm">{keuze.length} geselecteerd</span>
+                <span className="pb-2 text-sm">
+                  {keuze.length} {keuze.length === 1 ? "advertentie" : "advertenties"} geselecteerd
+                </span>
                 <label className="space-y-1">
-                  <span className="label block font-heading text-xs uppercase tracking-wide">Einddatum</span>
+                  <span className="block font-heading text-xs uppercase tracking-wide">Uitzetten op</span>
                   <Input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} className="w-40" />
                 </label>
                 <label className="space-y-1">
-                  <span className="label block font-heading text-xs uppercase tracking-wide">Tijd</span>
+                  <span className="block font-heading text-xs uppercase tracking-wide">Tijd</span>
                   <Input type="time" value={tijd} onChange={(e) => setTijd(e.target.value)} className="w-28" />
                 </label>
                 <div className="ml-auto flex gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => setGekozen(new Set())} disabled={bezig !== null}>
+                  <Button size="sm" variant="ghost" onClick={() => setGekozen(new Set())} disabled={bezig}>
+                    <X />
                     Selectie wissen
                   </Button>
-                  <Button size="sm" onClick={stelIn} disabled={!eind || bezig !== null}>
+                  <Button size="sm" onClick={plan} disabled={!op || bezig}>
                     {bezig ? <Loader2 className="animate-spin" /> : <Check />}
-                    Einddatum instellen
+                    Uitzetten inplannen
                   </Button>
                 </div>
               </div>
-              {datum && !eind && <p className="text-xs text-error">Dit tijdstip bestaat niet. Kies een andere tijd.</p>}
-              {looptijd > 0 && (
+              {datum && !op && <p className="text-xs text-error">Dit tijdstip bestaat niet. Kies een andere tijd.</p>}
+              {alGepland > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  {looptijd === 1 ? "Eén advertentieset heeft" : `${looptijd} advertentiesets hebben`} een looptijdbudget: Meta
-                  verdeelt het resterende budget dan over de nieuwe looptijd.
+                  {alGepland} {alGepland === 1 ? "heeft" : "hebben"} al een moment; dat wordt vervangen.
                 </p>
               )}
             </div>

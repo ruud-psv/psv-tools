@@ -228,38 +228,49 @@ Het tabblad **Vandaag** (`components/yves/vandaag.tsx`) is het startpunt:
 De regels voor de werklijst (de actie, CPA tegenover doel, trend, links naar
 Ads Manager) staan in `lib/yves/werklijst.ts` (met tests).
 
-## Planning: einddatums
+## Planning: advertenties op een vast moment uit
 
-Voor advertenties die op een bepaald moment uit moeten, zoals in een
-vakantie. Het tabblad **Planning** toont alle advertentiesets die aan staan
-(`effective_status` ACTIVE, ook die nog moeten beginnen), met einddatum en
-budget: eerst wat binnenkort stopt, dan wat geen einddatum heeft, en wat al
-is afgelopen onderaan. Zoeken op naam en filteren op "zonder einddatum" kan.
+Voor advertenties die op een bepaald moment uit moeten, zoals als een
+vakantie begint, terwijl de advertentieset blijft lopen. Meta kent geen
+einddatum per advertentie (alleen per advertentieset en campagne), dus PSV
+Tools onthoudt het moment en zet de advertentie dan zelf op pauze.
 
-Vink één of meer advertentiesets aan, kies een datum en tijd (Nederlandse
-tijd) en klik **Einddatum instellen**. Na bevestigen zet PSV Tools per
-advertentieset `end_time` met `ads_update_entity`, zonder model ertussen, en
-schrijft elke wijziging in het logboek (bron Planning). Meta zet de
-advertentieset op dat moment zelf uit; daar is PSV Tools niet meer bij
-nodig.
+Het tabblad **Planning** toont per advertentieset (die aan staat) de
+advertenties die aan staan, met wat er per advertentie is ingepland, en
+bovenaan de lijst **Ingepland** (eerstvolgende eerst, met Annuleren) en wat
+de afgelopen week is uitgevoerd, mislukt of geannuleerd. Zoeken op
+campagne, advertentieset of advertentie kan.
 
-Grenzen, op de server (`controleerEinde` in `lib/yves/planning.ts`, met
-tests), op de stand bij Meta zelf:
+1. Vink advertenties aan (of een hele advertentieset), kies een datum en tijd
+   (Nederlandse tijd) en klik **Uitzetten inplannen**. Na bevestigen bewaart
+   de route (`app/api/yves/paid-ads/planning/route.ts`) het moment. Er
+   verandert dan nog niets bij Meta. Had een advertentie al een moment, dan
+   komt het nieuwe ervoor in de plaats.
+2. De cron `/api/yves/paid-ads/planning/uitvoeren` (`vercel.json`, elke vijf
+   minuten) pauzeert elke advertentie waarvan het moment voorbij is, met
+   `ads_update_entity` (`status: PAUSED`), zonder model ertussen. Hij slaat
+   over wat intussen is geannuleerd, en wat zelf al uit staat. Staat alleen
+   de advertentieset of campagne uit, dan pauzeert hij de advertentie toch,
+   zodat die uit blijft als de set weer aangaat. Elke uitvoering komt in het
+   logboek (bron Planning), op naam van wie hem inplande. Zijn er geen
+   momenten voorbij, dan leest hij alleen het planningsbestand.
 
-- alleen advertentiesets die aan staan;
-- geen nieuwe einddatum voor een advertentieset die al is afgelopen: die zou
-  dan weer gaan lopen, en aanzetten doet het Paid Team zelf in Ads Manager;
-- het tijdstip ligt minstens een kwartier en hoogstens een jaar vooruit, en
-  na de start;
-- de argumenten gaan langs dezelfde harde grens als Doorvoeren
-  (`controleerToolArgumenten`).
+Grenzen (`lib/yves/planning.ts`, met tests):
 
-Een einddatum verplaatsen (eerder of later) kan. Bij een looptijdbudget
-verdeelt Meta het resterende budget over de nieuwe looptijd; de pagina zegt
-dat erbij. Na de vakantie weer aanzetten: in Ads Manager een nieuwe
-einddatum kiezen. De lijst leest Meta met de koppeling van het Paid
-Ads-dashboard (`fetchMetaAdSetPlanning`); de chat wijst voor meerdere
-advertentiesets tegelijk naar dit tabblad.
+- alleen advertenties die nu aan staan, gecontroleerd bij Meta zelf;
+- het moment ligt minstens tien minuten en hoogstens een jaar vooruit;
+- alleen pauzeren, langs dezelfde harde grens als Doorvoeren
+  (`controleerToolArgumenten`). Weer aanzetten na de vakantie doet het Paid
+  Team zelf in Ads Manager;
+- hoogstens 50 advertenties per keer inplannen, 25 per cronronde uitvoeren.
+
+Opslag: `yves-paid-ads/planning.json` in Vercel Blob, één bestand. Wijzigen
+gaat met de ETag (`wijzigPlanning` in `lib/yves/opslag.ts`), zodat
+inplannen, annuleren en de cron elkaar niet overschrijven. Uitgevoerde en
+geannuleerde momenten blijven zestig dagen bewaard.
+
+Een hele advertentieset een einddatum geven kan in Ads Manager, of met een
+voorstel uit de chat.
 
 ## Logboek
 
@@ -268,7 +279,7 @@ opslag in `lib/yves/opslag.ts`):
 
 - uit de chat: concepten aanmaken (`ads_create_*`);
 - doorgevoerde voorstellen uit de chat en aanbevelingen uit de analyse;
-- einddatums uit de planning.
+- advertenties die de planning op hun moment uitzette.
 
 Per regel: wanneer, wie, via de chat of een aanbeveling, wat, de invoer voor
 Meta, en wat Meta teruggaf. Ook wat mislukte. Wijzigingen die mensen in Ads
@@ -426,7 +437,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
-| Planning (einddatums) | `components/yves/planning.tsx`, `app/api/yves/paid-ads/planning/route.ts`, `lib/yves/planning.ts` (met tests), `fetchMetaAdSetPlanning` in `lib/paid-ads/connectors/meta.ts` |
+| Planning (advertenties op een vast moment uit) | `components/yves/planning.tsx`, `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |
 | Analyse maken (knop en ochtend) | `lib/yves/analyse-maken.ts`, `app/api/yves/paid-ads/analyse/route.ts`, `app/api/yves/paid-ads/dagelijks/route.ts`, `lib/yves/dagelijks.ts` (met tests) |
 | Melding in Teams | `lib/notify/sources/paid-ads.ts` (met tests), `lib/notify/sources/index.ts` |
 | Besluiten | `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |

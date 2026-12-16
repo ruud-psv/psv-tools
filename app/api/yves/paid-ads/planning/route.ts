@@ -1,34 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import {
-  fetchMetaAdSetInstellingen,
+  fetchMetaAdPlanning,
   fetchMetaAdSetPlanning,
+  fetchMetaAdsOpId,
   isMetaConfigured,
   metaAccountPath,
 } from "@/lib/paid-ads/connectors/meta";
 import { alleenAdmins } from "@/lib/marnix/toegang";
-import { invoerTekst } from "@/lib/yves/logboek";
 import { AD_ACCOUNT_ID } from "@/lib/yves/meta-mcp";
-import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, voerDoor } from "@/lib/yves/meta-mcp-lijst";
-import { nieuwId, schrijfLogboek } from "@/lib/yves/opslag";
+import { leesPlanning, nieuwId, wijzigPlanning } from "@/lib/yves/opslag";
 import {
+  MAX_PER_KEER,
   amsterdamTijdstip,
-  controleerEinde,
-  eindArgumenten,
-  planningRegels,
-  wijzigingTekst,
+  annuleer,
+  controleerMoment,
+  plan,
+  planningOverzicht,
+  zichtbaar,
+  type PlanningAdvertentie,
 } from "@/lib/yves/planning";
 
 /**
- * De planning van `/yves/paid-ads`.
- * - GET: de advertentiesets die aan staan, met hun einddatum (gelezen met de
- *   koppeling van het Paid Ads-dashboard).
- * - POST `{ id, datum, tijd }`: één advertentieset krijgt die einddatum, in
- *   Nederlandse tijd. PSV Tools roept zelf `ads_update_entity` aan, zonder
- *   model ertussen, en schrijft het in het logboek. De pagina stuurt bij een
- *   selectie één aanvraag per advertentieset.
- * Nooit iets aanzetten: een advertentieset die al is afgelopen, krijgt geen
- * nieuwe einddatum (`controleerEinde`).
+ * De planning van `/yves/paid-ads`: advertenties op een vast moment uitzetten.
+ * - GET: de advertentiesets met hun advertenties die aan staan (gelezen met de
+ *   koppeling van het Paid Ads-dashboard), en wat er is ingepland.
+ * - POST `{ advertenties, datum, tijd }`: die advertenties gaan op dat moment
+ *   (Nederlandse tijd) uit. Er verandert nu nog niets bij Meta; de cron
+ *   `planning/uitvoeren` zet ze op het moment zelf op pauze.
+ * - DELETE `{ id }`: een planning annuleren die nog niet is uitgevoerd.
+ * Alleen uitzetten; aanzetten doet het Paid Team zelf in Ads Manager.
  */
 
 export const dynamic = "force-dynamic";
@@ -55,11 +56,11 @@ export async function GET(req: NextRequest) {
   const niet = accountFout();
   if (niet) return fout(niet, 503);
   try {
-    const nu = new Date();
-    return NextResponse.json({ regels: planningRegels(await fetchMetaAdSetPlanning(), nu), opgehaald: nu.toISOString() });
+    const [sets, ads, items] = await Promise.all([fetchMetaAdSetPlanning(), fetchMetaAdPlanning(), leesPlanning()]);
+    return NextResponse.json({ sets: planningOverzicht(sets, ads), ...zichtbaar(items, new Date()) });
   } catch (err) {
     console.error("[yves/paid-ads/planning]", err instanceof Error ? err.message : err);
-    return fout("De advertentiesets konden niet bij Meta worden opgehaald. Probeer het opnieuw.", 502);
+    return fout("De advertenties konden niet worden opgehaald. Probeer het opnieuw.", 502);
   }
 }
 
@@ -69,49 +70,69 @@ export async function POST(req: NextRequest) {
   const niet = accountFout();
   if (niet) return fout(niet, 503);
 
-  const body = (await req.json().catch(() => ({}))) as { id?: unknown; datum?: unknown; tijd?: unknown };
-  if (typeof body.id !== "string" || !ID.test(body.id)) return fout("Ongeldige advertentieset.", 400);
-  const eind = typeof body.datum === "string" && typeof body.tijd === "string" ? amsterdamTijdstip(body.datum, body.tijd) : null;
-  if (!eind) return fout("Kies een bestaande datum en tijd.", 400);
-
-  // Hoe de advertentieset er nu bij staat, bij Meta zelf; niet wat de pagina denkt.
-  const inst = (await fetchMetaAdSetInstellingen([body.id]).catch(() => new Map())).get(body.id);
-  if (!inst) return fout("Deze advertentieset is niet gevonden in het account.", 404);
+  const body = (await req.json().catch(() => ({}))) as { advertenties?: unknown; datum?: unknown; tijd?: unknown };
+  const ids = Array.isArray(body.advertenties) ? [...new Set(body.advertenties)] : [];
+  if (!ids.length || ids.length > MAX_PER_KEER || !ids.every((id) => typeof id === "string" && ID.test(id))) {
+    return fout(`Kies 1 tot ${MAX_PER_KEER} advertenties.`, 400);
+  }
+  const op = typeof body.datum === "string" && typeof body.tijd === "string" ? amsterdamTijdstip(body.datum, body.tijd) : null;
+  if (!op) return fout("Kies een bestaande datum en tijd.", 400);
   const nu = new Date();
-  const reden = controleerEinde(eind, inst, nu);
+  const reden = controleerMoment(op, nu);
   if (reden) return fout(reden, 409);
 
-  const schema = await doorvoerSchema().catch(() => null);
-  const args = eindArgumenten(body.id, eind, schema);
-  if (!args.ok) return fout(`Dit mag niet: ${args.reden}.`, 409);
-
-  let uitkomst: { gelukt: boolean; melding: string };
+  // Hoe de advertenties er nu bij staan, bij Meta zelf; niet wat de pagina denkt.
+  let advertenties: PlanningAdvertentie[];
+  const overgeslagen: string[] = [];
   try {
-    uitkomst = await voerDoor(args.argumenten);
+    const [stand, sets] = await Promise.all([fetchMetaAdsOpId(ids as string[]), fetchMetaAdSetPlanning()]);
+    const setNaar = new Map(sets.map((s) => [s.id, s]));
+    advertenties = [];
+    for (const id of ids as string[]) {
+      const ad = stand.get(id);
+      const set = ad?.adset_id ? setNaar.get(ad.adset_id) : undefined;
+      if (!ad || ad.effective_status !== "ACTIVE" || !set) {
+        overgeslagen.push(ad?.name ?? id);
+        continue;
+      }
+      advertenties.push({
+        id,
+        naam: ad.name ?? id,
+        advertentiesetId: set.id,
+        advertentieset: set.name ?? set.id,
+        campagneId: set.campaign?.id ?? ad.campaign_id ?? "",
+        campagne: set.campaign?.name ?? "",
+      });
+    }
   } catch (err) {
-    if (!(err instanceof MetaMcpConfigFout)) console.error("[yves/paid-ads/planning]", err instanceof Error ? err.message : err);
-    uitkomst = {
-      gelukt: false,
-      melding: err instanceof MetaMcpConfigFout ? err.message : "Meta was niet bereikbaar. Probeer het opnieuw.",
-    };
+    console.error("[yves/paid-ads/planning]", err instanceof Error ? err.message : err);
+    return fout("De advertenties konden niet bij Meta worden gecontroleerd. Probeer het opnieuw.", 502);
   }
+  if (!advertenties.length) return fout("Geen van deze advertenties staat nog aan.", 409);
 
-  const wijziging = wijzigingTekst(inst.end_time ?? null, eind);
-  const invoer = invoerTekst(args.argumenten);
-  console.info("[yves/paid-ads/planning]", sessie.email, DOORVOER_TOOL, uitkomst.gelukt ? "gelukt" : "mislukt", invoer);
-  await schrijfLogboek([
-    {
-      id: nieuwId(),
-      tijd: nu.toISOString(),
-      door: sessie.email,
-      bron: "planning",
-      tool: DOORVOER_TOOL,
-      wat: `${wijziging} (${inst.name ?? body.id})`.slice(0, 400),
-      invoer,
-      gelukt: uitkomst.gelukt,
-      melding: uitkomst.melding,
-    },
-  ]).catch((err) => console.error("[yves/paid-ads/planning] logboek schrijven mislukt:", err instanceof Error ? err.message : err));
+  try {
+    const items = await wijzigPlanning((huidig) => plan(huidig, advertenties, op, sessie.email, nu, nieuwId));
+    console.info("[yves/paid-ads/planning]", sessie.email, "ingepland", advertenties.length, op);
+    return NextResponse.json({ ingepland: advertenties.length, overgeslagen, ...zichtbaar(items ?? [], nu) });
+  } catch (err) {
+    console.error("[yves/paid-ads/planning] bewaren mislukt:", err instanceof Error ? err.message : err);
+    return fout(err instanceof Error && err.message.startsWith("De planning") ? err.message : "De planning kon niet worden bewaard.", 500);
+  }
+}
 
-  return NextResponse.json({ gelukt: uitkomst.gelukt, melding: uitkomst.melding, eind });
+export async function DELETE(req: NextRequest) {
+  const sessie = await alleenAdmins(req);
+  if ("error" in sessie) return sessie.error;
+  const body = (await req.json().catch(() => ({}))) as { id?: unknown };
+  if (typeof body.id !== "string" || !body.id) return fout("Ongeldige aanvraag.", 400);
+  const id = body.id;
+  const nu = new Date();
+  try {
+    const items = await wijzigPlanning((huidig) => annuleer(huidig, id, sessie.email, nu));
+    if (!items) return fout("Deze planning is al uitgevoerd of geannuleerd.", 409);
+    return NextResponse.json(zichtbaar(items, nu));
+  } catch (err) {
+    console.error("[yves/paid-ads/planning] annuleren mislukt:", err instanceof Error ? err.message : err);
+    return fout("Annuleren lukte niet. Probeer het opnieuw.", 500);
+  }
 }

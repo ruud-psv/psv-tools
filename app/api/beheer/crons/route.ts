@@ -65,6 +65,14 @@ const OTHER_JOBS = [
       "Maakt de analyse voor de werklijst op /yves/paid-ads: aanbevelingen per advertentieset en adviezen voor opdrachtgevers. Slaat over als er vandaag al een is.",
   },
   {
+    id: "paid-ads-planning",
+    name: "Paid Ads-planning",
+    path: "/api/yves/paid-ads/planning/uitvoeren",
+    schedule: "Elke 5 minuten",
+    description:
+      "Zet advertenties die op /yves/paid-ads zijn ingepland op hun moment op pauze. Leest alleen het planningsbestand als er niets te doen is.",
+  },
+  {
     id: "meldingen",
     name: "Meldingen naar Teams",
     path: "/api/cron/notify",
