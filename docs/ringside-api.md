@@ -551,7 +551,7 @@ Precies dát lost het oorspronkelijke probleem op — een gespeelde wedstrijd
 verdwijnt niet meer, want wij bewaren de rijen zelf. Maar het maakt de migratie
 groter dan het vervangen van de bron achter `/api/ticket-feed`: er moet opslag
 bij. Dit project gebruikt Vercel Blob (`lib/blob-snapshots.ts`); Postgres is er
-ooit uit gehaald en `lib/db.ts` is nog een lege stub.
+ooit uit gehaald.
 
 ## 4. Controleren of het werkt
 
