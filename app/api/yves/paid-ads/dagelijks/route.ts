@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { getAccess } from "@/lib/access-store";
-import { verifySession } from "@/lib/auth";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { AUTOMATISCH, maakAnalyse } from "@/lib/yves/analyse-maken";
+import { magCronDraaien } from "@/lib/yves/cron-toegang";
 import { alVanVandaag } from "@/lib/yves/dagelijks";
 import { leesLaatsteAnalyse } from "@/lib/yves/opslag";
 
@@ -21,19 +20,8 @@ import { leesLaatsteAnalyse } from "@/lib/yves/opslag";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-async function magDraaien(req: NextRequest): Promise<boolean> {
-  const geheim = process.env.CRON_SECRET;
-  if (geheim) {
-    if (req.headers.get("authorization") === `Bearer ${geheim}`) return true;
-    if (req.headers.get("x-cron-secret") === geheim) return true;
-  }
-  const cookie = req.cookies.get("psv_session")?.value;
-  const sessie = cookie ? verifySession(cookie) : null;
-  return Boolean(sessie && (await getAccess(sessie.email)).isAdmin);
-}
-
 export async function GET(req: NextRequest) {
-  if (!(await magDraaien(req))) return NextResponse.json({ error: "Geen toegang." }, { status: 401 });
+  if (!(await magCronDraaien(req))) return NextResponse.json({ error: "Geen toegang." }, { status: 401 });
 
   const vorige = await leesLaatsteAnalyse().catch(() => null);
   if (alVanVandaag(vorige, todayInAmsterdam())) {

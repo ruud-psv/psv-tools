@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-memberships",
+    datum: "2026-12-16",
+    soort: "nieuwe-tool",
+    titel: "Leden van Mijn PSV+ en de Fanclub volgen in Memberships",
+    tekst:
+      "Je ziet nu hoeveel leden Mijn PSV+, de PSV Fanclub en de Club Card hebben, hoeveel er per maand bijkomen en hoeveel er verlengen of stoppen. Handig als je wilt weten of een campagne leden oplevert en hoeveel leden binnenkort moeten verlengen.",
+    href: "/dashboard/memberships",
+  },
+  {
     id: "2026-12-paid-ads-fanclub",
     datum: "2026-12-15",
     soort: "verbeterd",

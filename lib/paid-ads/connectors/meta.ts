@@ -1284,17 +1284,29 @@ async function fetchFromAccount<T>(
 }
 
 /** Eén blok id's uit de lijst van het account, met alle pagina's. */
-async function fetchAccountBatch<T>(
+function fetchAccountBatch<T>(
   config: MetaConfig,
   edge: "adsets" | "ads",
   batch: string[],
   fields: string,
   signal?: AbortSignal
 ): Promise<Map<string, T>> {
+  return fetchAccountList<T>(config, edge, fields, [{ field: "id", operator: "IN", value: batch }], ACCOUNT_BATCH, signal);
+}
+
+/** De lijst van het account met een filter, met alle pagina's (tot `MAX_PAGES`). */
+async function fetchAccountList<T>(
+  config: MetaConfig,
+  edge: "adsets" | "ads",
+  fields: string,
+  filtering: { field: string; operator: string; value: string[] }[],
+  limit: number,
+  signal?: AbortSignal
+): Promise<Map<string, T>> {
   const url = new URL(`${GRAPH_HOST}/${config.apiVersion}/${config.accountPath}/${edge}`);
   url.searchParams.set("fields", `id,${fields}`);
-  url.searchParams.set("filtering", JSON.stringify([{ field: "id", operator: "IN", value: batch }]));
-  url.searchParams.set("limit", String(ACCOUNT_BATCH));
+  url.searchParams.set("filtering", JSON.stringify(filtering));
+  url.searchParams.set("limit", String(limit));
 
   const out = new Map<string, T>();
   let next: string | undefined = url.toString();
@@ -1393,6 +1405,7 @@ async function haalAangepasteConversies(config: MetaConfig, signal?: AbortSignal
 
 /** Instellingen van een advertentieset die niet in Insights staan. Budgetten in centen, als tekst. */
 export interface MetaAdSetInstellingen {
+  name?: string;
   status?: string;
   effective_status?: string;
   start_time?: string;
@@ -1416,11 +1429,74 @@ export async function fetchMetaAdSetInstellingen(
     config,
     "adsets",
     ids,
-    "status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy}",
+    "name,status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy}",
     signal
   );
   if (result.error) console.warn(`[paid-ads] meta instellingen: ${result.failed} van ${ids.length} niet opgehaald`, result.error);
   return result.nodes;
+}
+
+/** Een advertentieset die aan staat, met zijn planning. Budgetten in centen, als tekst. */
+export interface MetaAdSetPlanning {
+  id: string;
+  name?: string;
+  effective_status?: string;
+  start_time?: string;
+  end_time?: string;
+  daily_budget?: string;
+  lifetime_budget?: string;
+  campaign?: { id?: string; name?: string; daily_budget?: string; lifetime_budget?: string };
+}
+
+/** Een advertentie die aan staat, met zijn advertentieset en campagne. */
+export interface MetaAdPlanning {
+  id: string;
+  name?: string;
+  status?: string;
+  effective_status?: string;
+  adset_id?: string;
+  campaign_id?: string;
+}
+
+const AD_PLANNING_FIELDS = "name,status,effective_status,adset_id,campaign_id";
+
+/** Alle advertenties van het account die aan staan. Voor de planning op `/yves/paid-ads`. */
+export async function fetchMetaAdPlanning(signal?: AbortSignal): Promise<MetaAdPlanning[]> {
+  const config = getConfig();
+  const nodes = await fetchAccountList<MetaAdPlanning>(
+    config,
+    "ads",
+    AD_PLANNING_FIELDS,
+    [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
+    PAGE_SIZE,
+    signal
+  );
+  return [...nodes.values()];
+}
+
+/** Deze advertenties, wat hun stand ook is; een verwijderde ontbreekt. */
+export async function fetchMetaAdsOpId(ids: string[], signal?: AbortSignal): Promise<Map<string, MetaAdPlanning>> {
+  if (!ids.length) return new Map();
+  const result = await fetchFromAccount<MetaAdPlanning>(getConfig(), "ads", ids, AD_PLANNING_FIELDS, signal);
+  if (result.error) throw result.error;
+  return result.nodes;
+}
+
+/**
+ * Alle advertentiesets van het account die aan staan (ook die nog moeten
+ * beginnen), met start, einde en budget. Voor de planning op `/yves/paid-ads`.
+ */
+export async function fetchMetaAdSetPlanning(signal?: AbortSignal): Promise<MetaAdSetPlanning[]> {
+  const config = getConfig();
+  const nodes = await fetchAccountList<MetaAdSetPlanning>(
+    config,
+    "adsets",
+    "name,effective_status,start_time,end_time,daily_budget,lifetime_budget,campaign{id,name,daily_budget,lifetime_budget}",
+    [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
+    PAGE_SIZE,
+    signal
+  );
+  return [...nodes.values()];
 }
 
 /**

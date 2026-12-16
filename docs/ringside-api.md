@@ -361,7 +361,8 @@ De instroom op Ticketing Stadion gebruikt deze tabel; zie
 
 > **Vervangen (november 2026).** De ingest telt nu per kalenderdag en per soort ticket,
 > volgt de productenlijst en vangt een ververste dataset (HTTP 205) af. Zie
-> [ticketing-verloop.md](ticketing-verloop.md). Hieronder de oorspronkelijke opzet.
+> [ticketing-verloop.md](ticketing-verloop.md). Sinds december 2026 leest dezelfde run ook de
+> memberships in, zie [memberships.md](memberships.md). Hieronder de oorspronkelijke opzet.
 
 `/api/ringside/ingest` leest de verkoop in stappen in en draait als cron elk
 uur. Elke run werkt binnen een tijdsbudget, onthoudt met een cursor waar hij

@@ -1,0 +1,277 @@
+import type { MetaAdPlanning, MetaAdSetPlanning } from "@/lib/paid-ads/connectors/meta";
+
+import { controleerToolArgumenten } from "./analyse";
+
+/**
+ * De planning op `/yves/paid-ads`: advertenties op een vast moment uitzetten,
+ * bijvoorbeeld als een vakantie begint. Meta kent geen einddatum per
+ * advertentie (alleen per advertentieset), dus PSV Tools onthoudt het moment
+ * en zet de advertentie dan zelf op pauze: de cron
+ * `/api/yves/paid-ads/planning/uitvoeren` kijkt elke vijf minuten. Een
+ * tijdelijk budget per advertentieset staat in `./tijdelijk-budget.ts`.
+ *
+ * Alleen uitzetten. Weer aanzetten na de vakantie doet het Paid Team zelf in
+ * Ads Manager: deze pagina zet nooit iets aan.
+ *
+ * Puur; de opslag staat in `./opslag.ts`, ophalen en uitvoeren in
+ * `app/api/yves/paid-ads/planning`.
+ */
+
+export const TIJDZONE = "Europe/Amsterdam";
+
+/** Zo ver vooruit mag een moment hoogstens liggen. */
+const MAX_VOORUIT_MS = 366 * 86_400_000;
+/** Zo ver vooruit moet een moment minstens liggen. */
+const MIN_VOORUIT_MS = 10 * 60_000;
+/** Zo lang blijft een uitgevoerde of geannuleerde planning zichtbaar, en zo lang bewaard. */
+const ZICHTBAAR_MS = 7 * 86_400_000;
+const BEWAARD_MS = 60 * 86_400_000;
+/** Zoveel advertenties mogen in één keer worden ingepland. */
+export const MAX_PER_KEER = 50;
+
+export type UitzetStatus = "gepland" | "uitgezet" | "mislukt" | "geannuleerd";
+
+/** Eén advertentie die op een vast moment uit gaat. */
+export interface GeplandeUitzet {
+  id: string;
+  advertentieId: string;
+  advertentie: string;
+  advertentiesetId: string;
+  advertentieset: string;
+  campagneId: string;
+  campagne: string;
+  /** Wanneer, zoals Meta het schrijft: "2026-12-24T18:00:00+0100". */
+  op: string;
+  /** Wie het inplande (of het laatst verzette). */
+  door: string;
+  gemaakt: string;
+  status: UitzetStatus;
+  /** Wanneer het is uitgevoerd of geannuleerd. */
+  afgehandeld?: string;
+  /** Wat Meta teruggaf, of waarom het niet doorging. */
+  melding?: string;
+  /** Wie annuleerde. */
+  geannuleerdDoor?: string;
+}
+
+/** Een advertentie zoals de planning hem toont en inplant. */
+export interface PlanningAdvertentie {
+  id: string;
+  naam: string;
+  advertentiesetId: string;
+  advertentieset: string;
+  campagneId: string;
+  campagne: string;
+}
+
+/** Een advertentieset met de advertenties die aan staan. */
+export interface PlanningSet {
+  id: string;
+  naam: string;
+  campagne: string;
+  campagneId: string;
+  /** Einddatum van de advertentieset zelf, als die er is. */
+  eind: string | null;
+  /** Het eigen dagbudget in centen; `null` bij een looptijdbudget of een budget op de campagne. */
+  dagbudget: number | null;
+  /** Waar het budget staat; alleen bij "dag" kan een tijdelijk budget. */
+  budgetSoort: "dag" | "looptijd" | "campagne";
+  advertenties: PlanningAdvertentie[];
+}
+
+/** Meta schrijft "+0100"; `Date.parse` wil "+01:00". */
+export function tijdstip(v: string | null | undefined): number | null {
+  if (!v) return null;
+  const t = Date.parse(v.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+  return Number.isFinite(t) ? t : null;
+}
+
+function offsetMinuten(ms: number): number {
+  const naam =
+    new Intl.DateTimeFormat("en-US", { timeZone: TIJDZONE, timeZoneName: "longOffset" })
+      .formatToParts(new Date(ms))
+      .find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+  const m = /GMT([+-])(\d{2}):?(\d{2})?/.exec(naam);
+  if (!m) return 0;
+  const min = Number(m[2]) * 60 + Number(m[3] ?? 0);
+  return m[1] === "-" ? -min : min;
+}
+
+const twee = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Een datum en tijd in Nederlandse tijd als tijdstip:
+ * ("2026-12-24", "18:00") → "2026-12-24T18:00:00+0100". `null` als het geen
+ * bestaand tijdstip is, zoals 02:30 op de nacht dat de zomertijd ingaat.
+ */
+export function amsterdamTijdstip(datum: string, tijd: string): string | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datum);
+  const t = /^(\d{2}):(\d{2})$/.exec(tijd);
+  if (!d || !t || Number(t[1]) > 23 || Number(t[2]) > 59) return null;
+  const alsUtc = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+  const controle = new Date(alsUtc);
+  if (controle.getUTCMonth() !== Number(d[2]) - 1 || controle.getUTCDate() !== Number(d[3])) return null;
+
+  const offset = offsetMinuten(alsUtc - offsetMinuten(alsUtc) * 60_000);
+  if (offsetMinuten(alsUtc - offset * 60_000) !== offset) return null;
+  const abs = Math.abs(offset);
+  return `${datum}T${tijd}:00${offset < 0 ? "-" : "+"}${twee(Math.floor(abs / 60))}${twee(abs % 60)}`;
+}
+
+/** Mag er op dit moment iets worden ingepland? `null` als het mag, anders de reden. */
+export function controleerMoment(op: string, nu: Date): string | null {
+  const t = tijdstip(op);
+  if (t === null) return "Dit is geen geldig tijdstip.";
+  if (t < nu.getTime() + MIN_VOORUIT_MS) return "Kies een moment dat minstens tien minuten vanaf nu ligt.";
+  if (t > nu.getTime() + MAX_VOORUIT_MS) return "Kies een moment binnen een jaar.";
+  return null;
+}
+
+/**
+ * De advertentiesets met hun advertenties die aan staan. Advertentiesets
+ * zonder advertentie die aan staat vallen weg.
+ */
+export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning[]): PlanningSet[] {
+  const perSet = new Map<string, MetaAdPlanning[]>();
+  for (const ad of ads) {
+    if (!ad.adset_id) continue;
+    perSet.set(ad.adset_id, [...(perSet.get(ad.adset_id) ?? []), ad]);
+  }
+  return sets
+    .filter((s) => perSet.has(s.id))
+    .map((s): PlanningSet => {
+      const basis = {
+        advertentiesetId: s.id,
+        advertentieset: s.name ?? s.id,
+        campagneId: s.campaign?.id ?? "",
+        campagne: s.campaign?.name ?? "",
+      };
+      return {
+        id: s.id,
+        naam: basis.advertentieset,
+        campagne: basis.campagne,
+        campagneId: basis.campagneId,
+        eind: s.end_time ?? null,
+        dagbudget: Number(s.daily_budget) > 0 ? Number(s.daily_budget) : null,
+        budgetSoort: Number(s.daily_budget) > 0 ? "dag" : Number(s.lifetime_budget) > 0 ? "looptijd" : "campagne",
+        advertenties: (perSet.get(s.id) ?? [])
+          .map((ad) => ({ id: ad.id, naam: ad.name ?? ad.id, ...basis }))
+          .sort((a, b) => a.naam.localeCompare(b.naam, "nl")),
+      };
+    })
+    .sort((a, b) => a.campagne.localeCompare(b.campagne, "nl") || a.naam.localeCompare(b.naam, "nl"));
+}
+
+/**
+ * Plant de advertenties in. Had een advertentie al een moment, dan komt het
+ * nieuwe ervoor in de plaats.
+ */
+export function plan(
+  items: GeplandeUitzet[],
+  advertenties: PlanningAdvertentie[],
+  op: string,
+  door: string,
+  nu: Date,
+  nieuwId: () => string
+): GeplandeUitzet[] {
+  const uit = [...items];
+  for (const ad of advertenties) {
+    const bestaand = uit.findIndex((g) => g.advertentieId === ad.id && g.status === "gepland");
+    const basis = {
+      advertentieId: ad.id,
+      advertentie: ad.naam,
+      advertentiesetId: ad.advertentiesetId,
+      advertentieset: ad.advertentieset,
+      campagneId: ad.campagneId,
+      campagne: ad.campagne,
+      op,
+      door,
+      gemaakt: nu.toISOString(),
+    };
+    if (bestaand >= 0) uit[bestaand] = { ...uit[bestaand], ...basis };
+    else uit.push({ id: nieuwId(), ...basis, status: "gepland" });
+  }
+  return opschonen(uit, nu);
+}
+
+/** Annuleert een planning die nog niet is uitgevoerd. `null` als dat niet (meer) kan. */
+export function annuleer(items: GeplandeUitzet[], id: string, door: string, nu: Date): GeplandeUitzet[] | null {
+  const i = items.findIndex((g) => g.id === id);
+  if (i < 0 || items[i].status !== "gepland") return null;
+  const uit = [...items];
+  uit[i] = { ...uit[i], status: "geannuleerd", afgehandeld: nu.toISOString(), geannuleerdDoor: door };
+  return uit;
+}
+
+/** Wat nu aan de beurt is: ingepland en het moment is voorbij. Oudste eerst. */
+export function teDoen(items: GeplandeUitzet[], nu: Date): GeplandeUitzet[] {
+  return items
+    .filter((g) => g.status === "gepland" && (tijdstip(g.op) ?? Infinity) <= nu.getTime())
+    .sort((a, b) => (tijdstip(a.op) ?? 0) - (tijdstip(b.op) ?? 0));
+}
+
+/** Zet de uitkomst van één uitvoering in de lijst, als hij nog gepland stond. */
+export function afgehandeld(
+  items: GeplandeUitzet[],
+  id: string,
+  uitkomst: { status: "uitgezet" | "mislukt"; melding: string },
+  nu: Date
+): GeplandeUitzet[] {
+  return items.map((g) =>
+    g.id === id && g.status === "gepland" ? { ...g, ...uitkomst, afgehandeld: nu.toISOString() } : g
+  );
+}
+
+/** Houdt wat nog gepland staat, en wat korter dan 60 dagen geleden is afgehandeld. */
+export function opschonen(items: GeplandeUitzet[], nu: Date): GeplandeUitzet[] {
+  return items.filter(
+    (g) => g.status === "gepland" || nu.getTime() - (Date.parse(g.afgehandeld ?? g.gemaakt) || 0) < BEWAARD_MS
+  );
+}
+
+/** Voor de pagina: wat gepland staat (eerstvolgende eerst), en wat de afgelopen week is afgehandeld (nieuwste eerst). */
+export function zichtbaar(items: GeplandeUitzet[], nu: Date): { gepland: GeplandeUitzet[]; recent: GeplandeUitzet[] } {
+  return {
+    gepland: items.filter((g) => g.status === "gepland").sort((a, b) => (tijdstip(a.op) ?? 0) - (tijdstip(b.op) ?? 0)),
+    recent: items
+      .filter((g) => g.status !== "gepland" && nu.getTime() - (Date.parse(g.afgehandeld ?? g.gemaakt) || 0) < ZICHTBAAR_MS)
+      .sort((a, b) => (b.afgehandeld ?? "").localeCompare(a.afgehandeld ?? "")),
+  };
+}
+
+/**
+ * De argumenten voor `ads_update_entity` om een advertentie te pauzeren, langs
+ * de harde grens van de knop (`controleerToolArgumenten`). Vraagt het schema
+ * van Meta om `fields` als tekst, dan als JSON-tekst.
+ */
+export function pauzeArgumenten(
+  id: string,
+  schema: Record<string, unknown> | null
+): { ok: true; argumenten: Record<string, unknown> } | { ok: false; reden: string } {
+  const velden = { status: "PAUSED" };
+  const props = (schema?.properties ?? {}) as Record<string, { type?: unknown } | undefined>;
+  const args = { entity_id: id, fields: props.fields?.type === "string" ? JSON.stringify(velden) : velden };
+  return controleerToolArgumenten(JSON.stringify(args));
+}
+
+function dag(ms: number): string {
+  // en-CA schrijft JJJJ-MM-DD.
+  return new Date(ms).toLocaleDateString("en-CA", { timeZone: TIJDZONE });
+}
+
+/** "24 december 18:00", in Nederlandse tijd. */
+export function tijdKort(ms: number): string {
+  const datum = new Date(ms).toLocaleDateString("nl-NL", { day: "numeric", month: "long", timeZone: TIJDZONE });
+  const tijd = new Date(ms).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: TIJDZONE });
+  return `${datum} ${tijd}`;
+}
+
+/** "24 december 18:00 · over 8 dagen"; `binnenkort` als het binnen 48 uur is. */
+export function momentTekst(op: string | null, nu: Date): { tekst: string; nog: string | null; binnenkort: boolean } {
+  const t = tijdstip(op);
+  if (t === null) return { tekst: "", nog: null, binnenkort: false };
+  if (t <= nu.getTime()) return { tekst: tijdKort(t), nog: "voorbij", binnenkort: false };
+  const dagen = Math.round((Date.parse(dag(t)) - Date.parse(dag(nu.getTime()))) / 86_400_000);
+  const nog = dagen === 0 ? "vandaag" : dagen === 1 ? "morgen" : `over ${dagen} dagen`;
+  return { tekst: tijdKort(t), nog, binnenkort: t - nu.getTime() < 48 * 3_600_000 };
+}

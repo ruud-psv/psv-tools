@@ -11,6 +11,7 @@ import {
   FileText,
   Globe,
   Headset,
+  IdCard,
   LayoutDashboard,
   LayoutTemplate,
   Link2,
@@ -155,6 +156,14 @@ export const insightTools: ToolEntry[] = [
       "Capaciteit, verkocht en vrij per vak bij thuiswedstrijden van Jong PSV en PSV Vrouwen.",
     href: "/dashboard/ticketing-herdgang",
     icon: Building2,
+  },
+  {
+    name: "Memberships",
+    title: "Memberships volgen",
+    description:
+      "Leden, aanwas, verlenging en uitval van Mijn PSV+, de PSV Fanclub en de andere memberships.",
+    href: "/dashboard/memberships",
+    icon: IdCard,
   },
   {
     name: "DM Performance",

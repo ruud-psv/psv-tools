@@ -35,6 +35,10 @@ export interface EventDef {
 
 const NIEUW_IDS = NIEUW.map((item) => item.id);
 
+/** Het soort tekst in de Mail tekst generator (het veld Doel). */
+const COPY_SOORTEN = ["mail_nl", "partner_copy", "engels", "social_copy", "anders"] as const;
+const COPY_SOORT_NAMEN = { mail_nl: "PSV-mailing", partner_copy: "partnermailing", engels: "Engelse tekst", social_copy: "social", anders: "anders" };
+
 export const EVENTS = {
   /* ---------- Automatisch, voor alle tools ---------- */
   pagina_bekeken: { label: "pagina geopend", omschrijving: "Een pagina geopend.", automatisch: true },
@@ -71,13 +75,17 @@ export const EVENTS = {
   vervolgvraag_gesteld: { label: "vervolgvraag gesteld", omschrijving: "Een vervolgvraag gesteld op een gegenereerde tekst." },
 
   /* ---------- Per tool ---------- */
+  copy_aangevraagd: {
+    label: "copy aangevraagd",
+    omschrijving: "Op Verstuur geklikt om een tekst te laten schrijven. Telt ook als het schrijven daarna mislukt; vergelijk met copy gegenereerd.",
+    eigenschappen: { soort: COPY_SOORTEN },
+    namen: { soort: COPY_SOORT_NAMEN },
+  },
   copy_gegenereerd: {
     label: "copy gegenereerd",
-    omschrijving: "Copy gegenereerd.",
-    eigenschappen: { soort: ["mail_nl", "partner_copy", "engels", "social_copy", "anders"] },
-    namen: {
-      soort: { mail_nl: "PSV-mailing", partner_copy: "partnermailing", engels: "Engelse tekst", social_copy: "social", anders: "anders" },
-    },
+    omschrijving: "Er kwam een tekst terug na Verstuur.",
+    eigenschappen: { soort: COPY_SOORTEN },
+    namen: { soort: COPY_SOORT_NAMEN },
   },
   tekst_gecontroleerd: { label: "tekst gecontroleerd", omschrijving: "Een tekst op de huisstijl gecontroleerd." },
   tekst_gekopieerd: { label: "verbeterde tekst gekopieerd", omschrijving: "De verbeterde tekst gekopieerd." },
@@ -124,7 +132,7 @@ export type EigVan<N extends EventNaam> = (typeof EVENTS)[N] extends { eigenscha
  * te vergeten en om te zien wat in een periode niet is gebeurd.
  */
 export const EVENTS_PER_TOOL: Record<string, readonly EventNaam[]> = {
-  "/dashboard/copy-generator": ["copy_gegenereerd", "vervolgvraag_gesteld"],
+  "/dashboard/copy-generator": ["copy_aangevraagd", "copy_gegenereerd", "vervolgvraag_gesteld"],
   "/dashboard/utm-builder": ["link_gemaakt", "link_gekopieerd"],
   "/dashboard/mail-builder": ["mail_gedownload", "html_gekopieerd"],
   "/dashboard/huisstijl-checker": ["tekst_gecontroleerd", "vervolgvraag_gesteld", "tekst_gekopieerd"],
@@ -134,6 +142,7 @@ export const EVENTS_PER_TOOL: Record<string, readonly EventNaam[]> = {
   "/dashboard/paid-ads": ["vraag_beantwoord", "doel_opgeslagen", "periode_gewijzigd"],
   "/dashboard/ticketing-stadion": ["export_gedownload", "deellink_gemaakt", "vraag_beantwoord"],
   "/dashboard/ticketing-herdgang": ["bezetting_bekeken"],
+  "/dashboard/memberships": ["product_bekeken", "periode_gewijzigd", "export_gedownload"],
   "/dashboard/dm-performance": ["analyse_gemaakt", "vraag_beantwoord", "deellink_gemaakt"],
   "/dashboard/web-verkeer": ["analyse_gemaakt", "periode_gewijzigd"],
   "/dashboard/landingspaginas": ["campagne_bekeken", "analyse_gemaakt", "vraag_beantwoord"],
