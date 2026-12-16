@@ -89,7 +89,7 @@ test("acties: alles wat iemand in een tool deed, met namen in gewone taal; signa
     { waarde: "partner_copy", naam: "partnermailing", aantal: 1 },
   ]);
   assert.equal(copy.events[0].gebruikers, 2);
-  assert.deepEqual(copy.nietGebeurd, ["vervolgvraag gesteld"]);
+  assert.deepEqual(copy.nietGebeurd, ["copy aangevraagd", "vervolgvraag gesteld"]);
 });
 
 test("signalen: geen toegang, fouten, Wat is er nieuw en deellinks", () => {

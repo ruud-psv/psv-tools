@@ -10,7 +10,12 @@ import { datumTijd } from "./analyse-status";
 
 type Stand = { status: "laden" } | { status: "fout"; fout: string } | { status: "klaar"; regels: LogRegel[] };
 
-const BRON_LABEL: Record<LogRegel["bron"], string> = { chat: "Chat", voorstel: "Voorstel uit chat", aanbeveling: "Aanbeveling" };
+const BRON_LABEL: Record<LogRegel["bron"], string> = {
+  chat: "Chat",
+  voorstel: "Voorstel uit chat",
+  aanbeveling: "Aanbeveling",
+  planning: "Planning",
+};
 
 /**
  * Alle wijzigingen die via deze pagina in het advertentieaccount zijn gedaan:
