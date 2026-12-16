@@ -24,5 +24,10 @@ export function nieuwTool(pages: readonly string[]): ChatTool {
     inputSchema: { type: "object", properties: {}, required: [] },
     lees: () => ({ invoer: {} }),
     run: async () => nieuwContext(nieuwVoor(pages)),
+    soort: "pagina",
+    vatSamen: () => {
+      const aantal = nieuwVoor(pages).length;
+      return `${aantal} ${aantal === 1 ? "melding" : "meldingen"}`;
+    },
   };
 }

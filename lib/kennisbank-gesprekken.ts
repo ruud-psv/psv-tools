@@ -19,7 +19,23 @@ export const MAX_BERICHTEN = 40;
 const MAX_BERICHT = 8000;
 const MAX_TITEL = 80;
 
-/** Eén tool-aanroep van de assistent, zoals de chat hem onder het antwoord toont. */
+/**
+ * Wat voor stap het is: een pagina van PSV Tools, een externe bron (een
+ * MCP-server, rechtstreeks van een leverancier), een vaardigheid uit Beheer of
+ * een actie (zoals een stuk maken of advertenties tonen).
+ */
+export type StapSoort = "pagina" | "extern" | "vaardigheid" | "actie";
+
+/** Eén veld van de invoer in gewone taal, zoals "Periode van: 1 okt 2026". */
+export interface StapVeld {
+  naam: string;
+  waarde: string;
+}
+
+/**
+ * Eén tool-aanroep van de assistent, zoals de chat hem onder het antwoord toont.
+ * Alles na `melding` is later bijgekomen: oudere gesprekken hebben het niet.
+ */
 export interface GesprekStap {
   /** Het label van de tool, zoals "Google Analytics · Rapport". */
   label: string;
@@ -28,6 +44,25 @@ export interface GesprekStap {
   ok: boolean;
   /** Bij een fout: de melding die het model kreeg, afgekapt. */
   melding?: string;
+  /** Het id van de aanroep, zodat de chat een lopende stap kan bijwerken. */
+  id?: string;
+  soort?: StapSoort;
+  /** Waar het vandaan komt, zoals "Google Analytics" of de naam van de vaardigheid. */
+  bron?: string;
+  /** Wat er gebeurde, zoals "Rapport". */
+  wat?: string;
+  /** De invoer in gewone taal. */
+  velden?: StapVeld[];
+  /** Wat het opleverde, zonder de inhoud zelf: "142 rijen", "Niets gevonden". */
+  uitkomst?: string;
+  /** De ronde (vanaf 1): stappen in dezelfde ronde liepen tegelijk. */
+  ronde?: number;
+  /** Hoe lang de aanroep duurde. */
+  ms?: number;
+  /** Bij de eerste stap van een ronde: wat het model zei dat het ging doen. */
+  waarom?: string;
+  /** Alleen tijdens het antwoord: de aanroep loopt nog. Wordt niet bewaard. */
+  bezig?: boolean;
 }
 
 export interface GesprekBericht {
@@ -37,6 +72,8 @@ export interface GesprekBericht {
   bronnen?: string[];
   /** Alleen bij de assistent van PSV Tools: welke tools met welke invoer zijn aangeroepen. */
   stappen?: GesprekStap[];
+  /** Alleen bij de assistent van PSV Tools: de vaardigheden die bij elke vraag gelden ("moet"), op naam. */
+  vaardigheden?: string[];
   /** Alleen bij de assistent van PSV Tools: de advertenties die als kaart onder het antwoord staan. */
   creatives?: AssistentCreative[];
 }

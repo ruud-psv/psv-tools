@@ -233,6 +233,9 @@ export function vaardigheidTool(alle: Vaardigheid[]): ChatTool | null {
     label: "Vaardigheid lezen",
     page: "/dashboard/assistent",
     geenBron: true,
+    soort: "vaardigheid",
+    stapTitel: (invoer) => vaardigheden.find((v) => v.id === invoer.naam)?.naam ?? String(invoer.naam ?? ""),
+    vatSamen: () => "Gelezen",
     description: "Leest de instructies van een vaardigheid uit de lijst in de systeemprompt. Doe dit voordat je aan zo'n vraag begint.",
     inputSchema: {
       type: "object",

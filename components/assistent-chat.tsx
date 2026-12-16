@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { ArrowUp, Check, ChevronRight, Database, FileText, History, Loader2, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Presentation, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowUp, ChevronRight, Database, FileText, History, Loader2, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Presentation, Sparkles, Trash2, X } from "lucide-react";
 import { StukPaneel } from "@/components/stuk/stuk-paneel";
 import { STUK_SOORT_LABEL, type Stuk, type StukSoort } from "@/lib/stukken/model";
 import { formatAnswer } from "@/components/chat-opmaak";
@@ -13,6 +13,8 @@ import type { GesprekSamenvatting, GesprekStap } from "@/lib/kennisbank-gesprekk
 import { leesCreatives, type AssistentCreative } from "@/lib/assistent/creative-tools";
 import { AssistentCreatives } from "@/components/assistent-creatives";
 import { MicKnop, useSpraakAan, useVoorlezen, VoorleesKnop } from "@/components/assistent-spraak";
+import { Zoekstappen } from "@/components/assistent-stappen";
+import { leesStap, zetStap } from "@/lib/assistent/stappen";
 
 /**
  * De chat van de assistent: één gesprek over de databronnen van PSV Tools
@@ -31,6 +33,8 @@ interface Beurt {
   content: string;
   bronnen?: Bron[];
   stappen?: GesprekStap[];
+  /** De vaardigheden die bij elke vraag gelden, op naam. */
+  vaardigheden?: string[];
   creatives?: AssistentCreative[];
 }
 
@@ -75,35 +79,6 @@ function MaakKnoppen({ stuk, uit, onVraag }: { stuk: Stuk | null; uit: boolean; 
   );
 }
 
-/** Wat de assistent heeft opgezocht, met welke invoer: uitklapbaar onder het antwoord. */
-function Zoekstappen({ stappen }: { stappen: GesprekStap[] }) {
-  const mislukt = stappen.filter((s) => !s.ok).length;
-  return (
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer select-none font-heading uppercase tracking-wide hover:text-foreground">
-        Zoekstappen ({stappen.length}
-        {mislukt > 0 ? `, ${mislukt} mislukt` : ""})
-      </summary>
-      <ol className="mt-2 space-y-2 border-l border-border pl-3">
-        {stappen.map((stap, i) => (
-          <li key={i} className="flex gap-2">
-            {stap.ok ? (
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-label="gelukt" />
-            ) : (
-              <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-error" aria-label="mislukt" />
-            )}
-            <div className="min-w-0">
-              <span className="text-foreground">{stap.label}</span>
-              <code className="mt-0.5 block break-all font-mono text-[11px] leading-snug">{stap.invoer}</code>
-              {stap.melding && <span className="mt-0.5 block text-error">{stap.melding}</span>}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </details>
-  );
-}
-
 /** Voorlezen bij een antwoord: alleen als spraak aanstaat. */
 interface Voorlezen {
   actief: boolean;
@@ -114,7 +89,10 @@ interface Voorlezen {
 function Antwoord({ beurt, bezig, voorlezen }: { beurt: Beurt; bezig: boolean; voorlezen?: Voorlezen }) {
   const bronnen = beurt.bronnen ?? [];
   const stappen = beurt.stappen ?? [];
+  const vaardigheden = beurt.vaardigheden ?? [];
   const creatives = beurt.creatives ?? [];
+  // Nog geen tekst: de assistent zoekt nog (of zoekt na een eerste ronde verder).
+  const zoekt = bezig && !beurt.content;
   // Meerdere tools van dezelfde pagina tonen als één bron.
   const paginas = bronnen.filter((b, i) => bronnen.findIndex((x) => x.href === b.href) === i);
 
@@ -126,7 +104,11 @@ function Antwoord({ beurt, bezig, voorlezen }: { beurt: Beurt; bezig: boolean; v
         bezig && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
-            {bronnen.length > 0 ? `${bronnen[bronnen.length - 1].label} geraadpleegd, bezig met het antwoord…` : "Bezig met het ophalen van de data…"}
+            {stappen.some((s) => s.bezig)
+              ? "Bezig met zoeken…"
+              : stappen.length > 0
+                ? "Bezig met het antwoord…"
+                : "Bezig met het ophalen van de data…"}
           </div>
         )
       )}
@@ -149,7 +131,9 @@ function Antwoord({ beurt, bezig, voorlezen }: { beurt: Beurt; bezig: boolean; v
         </div>
       )}
 
-      {stappen.length > 0 && <Zoekstappen stappen={stappen} />}
+      {(stappen.length > 0 || (vaardigheden.length > 0 && !zoekt)) && (
+        <Zoekstappen stappen={stappen} vasteVaardigheden={vaardigheden} live={zoekt} />
+      )}
 
       {voorlezen && beurt.content && !bezig && <VoorleesKnop {...voorlezen} />}
     </div>
@@ -340,11 +324,12 @@ export function AssistentChat() {
       let rest = "";
       let antwoord = "";
       const bronnen: Bron[] = [];
-      const stappen: GesprekStap[] = [];
+      let stappen: GesprekStap[] = [];
+      let vaardigheden: string[] = [];
       let creatives: AssistentCreative[] = [];
       const verwerk = (regel: string) => {
         if (!regel.trim()) return;
-        const gebeurtenis = JSON.parse(regel) as { t: string; d?: string; stuk?: Stuk; titel?: string; creatives?: unknown } & Partial<Bron> & Partial<GesprekStap>;
+        const gebeurtenis = JSON.parse(regel) as { t: string; d?: string; stuk?: Stuk; titel?: string; creatives?: unknown; namen?: unknown } & Partial<Bron>;
         if (gebeurtenis.t === "tekst") antwoord += gebeurtenis.d ?? "";
         else if (gebeurtenis.t === "wis") antwoord = "";
         else if (gebeurtenis.t === "bron" && gebeurtenis.naam && gebeurtenis.label && gebeurtenis.href)
@@ -361,8 +346,12 @@ export function AssistentChat() {
           setTitel(nieuweTitel);
           if (id) setGesprekken((huidig) => huidig.map((g) => (g.id === id ? { ...g, titel: nieuweTitel } : g)));
         }
-        else if (gebeurtenis.t === "stap" && gebeurtenis.label && typeof gebeurtenis.invoer === "string")
-          stappen.push({ label: gebeurtenis.label, invoer: gebeurtenis.invoer, ok: gebeurtenis.ok === true, melding: gebeurtenis.melding });
+        else if (gebeurtenis.t === "stap") {
+          const stap = leesStap(gebeurtenis);
+          if (stap) stappen = zetStap(stappen, stap);
+        }
+        else if (gebeurtenis.t === "vaardigheden" && Array.isArray(gebeurtenis.namen))
+          vaardigheden = gebeurtenis.namen.filter((n): n is string => typeof n === "string");
         else if (gebeurtenis.t === "creatives") creatives = leesCreatives(gebeurtenis.creatives);
         else if (gebeurtenis.t === "fout") throw new Error(gebeurtenis.d || "Er ging iets mis.");
       };
@@ -373,7 +362,7 @@ export function AssistentChat() {
         const regels = rest.split("\n");
         rest = done ? "" : (regels.pop() ?? "");
         regels.forEach(verwerk);
-        setBeurten([...geschiedenis, { role: "assistant", content: antwoord, bronnen: [...bronnen], stappen: [...stappen], creatives }]);
+        setBeurten([...geschiedenis, { role: "assistant", content: antwoord, bronnen: [...bronnen], stappen, vaardigheden, creatives }]);
         if (done) break;
       }
       if (!antwoord.trim()) throw new Error("Er kwam geen antwoord terug.");
@@ -423,11 +412,12 @@ export function AssistentChat() {
       setGesprekId(id);
       setTitel(typeof data.gesprek.titel === "string" ? data.gesprek.titel : null);
       setBeurten(
-        (data.gesprek.berichten as { role: Beurt["role"]; content: string; bronnen?: string[]; stappen?: GesprekStap[]; creatives?: unknown }[]).map((b) => ({
+        (data.gesprek.berichten as { role: Beurt["role"]; content: string; bronnen?: string[]; stappen?: unknown[]; vaardigheden?: unknown[]; creatives?: unknown }[]).map((b) => ({
           role: b.role,
           content: b.content,
           bronnen: (b.bronnen ?? []).map((naam) => bekend[naam]).filter(Boolean),
-          stappen: b.stappen ?? [],
+          stappen: (b.stappen ?? []).map(leesStap).filter((s): s is GesprekStap => s !== null),
+          vaardigheden: (b.vaardigheden ?? []).filter((n): n is string => typeof n === "string"),
           creatives: leesCreatives(b.creatives),
         }))
       );

@@ -68,10 +68,39 @@ link of met collega's op naam. Alle stukken, en wat collega's met je deelden, st
 
 ## Zoekstappen
 
-Onder elk antwoord staat een uitklapbaar blok **Zoekstappen**: elke tool-aanroep met het label, de
-invoer (site, periode, filters, zoekwoorden) en of het lukte, met de foutmelding als het misging.
-Zo is te zien wat de assistent heeft opgezocht als een antwoord niet klopt. De stappen worden bij
-het gesprek bewaard (`stappen` in `lib/kennisbank-gesprekken.ts`), zonder de uitkomsten. Het
+Onder elk antwoord staat het blok **Zoekstappen**. Ingeklapt is het één regel, zoals
+"3 bronnen · 1 vaardigheid · 7 zoekacties · 1 mislukt · 12 s". Uitgeklapt zie je per ronde wat
+de assistent heeft gedaan. Stappen in dezelfde ronde liepen tegelijk. Per stap staat:
+
+- **Soort:** PSV Tools (een eigen pagina), Extern (een MCP-server, rechtstreeks van een
+  leverancier), Vaardigheid (uit Beheer > Assistent) of Actie (een stuk maken, advertenties tonen).
+- **Waar en wat:** het label van de tool, zoals "Google Analytics · Rapport". Bij een vaardigheid
+  is het de naam van de vaardigheid.
+- **Invoer in gewone taal:** "Van: 1 okt 2026 · Dimensies: pagePath". De veldnaam komt uit `titel`
+  bij het veld (`ToolVeld`), anders uit de naam van het veld. De ruwe invoer staat onder
+  **Technische details**.
+- **Wat het opleverde:** een korte samenvatting zonder de inhoud zelf, zoals "142 rijen",
+  "12 wedstrijden" of "Niets gevonden" (in oranje, want dan klopt een antwoord vaak niet). Een tool
+  kan dit zelf bepalen met `vatSamen`; anders telt `standaardUitkomst` de rijen. Zet hier nooit
+  namen of vrije tekst uit de data in: de stappen worden bij het gesprek bewaard.
+- **Duur**, en bij een fout de melding. Lukte een latere poging wel, dan staat dat erbij.
+
+Boven een ronde staat de zin die het model schreef voordat het ging zoeken ("Ik zoek eerst in
+Meta Ads en Google Analytics"). Die tekst werd eerst weggegooid; nu is hij de uitleg van de ronde.
+Vaardigheden met **Moet** staan altijd in de prompt; die staan bovenaan als "Altijd gevolgd".
+
+Terwijl de assistent zoekt, staat het blok open en komen de stappen erbij: de route stuurt per
+aanroep een `stap` met `bezig` bij de start en dezelfde `id` met de uitkomst als hij klaar is. Zodra
+het antwoord binnenkomt, klapt het blok in.
+
+| Onderdeel | Bestand |
+|---|---|
+| Een aanroep omzetten naar een stap, samenvatten, tellen | `lib/assistent/stappen.ts` (getest) |
+| De soort en samenvatting per tool | `soort`, `vatSamen`, `stapTitel` op `ChatTool` (`lib/assistent/toegang.ts`) |
+| Het blok onder het antwoord | `components/assistent-stappen.tsx` |
+| Bewaard bij het gesprek | `stappen` en `vaardigheden` in `lib/kennisbank-gesprekken.ts` |
+
+Oudere gesprekken hebben alleen het label en de ruwe invoer; die worden getoond zoals vroeger. Het
 serverlog noemt bij een MCP-aanroep ook de invoer.
 
 ## Spraak
