@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Ban, Check, Clock, ExternalLink, Loader2, RefreshCw, Search, X } from "lucide-react";
+import { Ban, Check, Clock, ExternalLink, Loader2, RefreshCw, Search, Wallet, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,13 +14,24 @@ import {
   type PlanningAdvertentie,
   type PlanningSet,
 } from "@/lib/yves/planning";
+import { euroUitCenten, type TijdelijkBudget } from "@/lib/yves/tijdelijk-budget";
 import { adsManagerLink } from "@/lib/yves/werklijst";
 import { cn } from "@/lib/utils";
+
+import { BudgetFormulier, KlaarBudget, LopendeBudgetten, budgetKort, type BudgetStand } from "./tijdelijk-budget";
 
 type Stand =
   | { status: "laden" }
   | { status: "fout"; fout: string }
-  | { status: "klaar"; sets: PlanningSet[]; gepland: GeplandeUitzet[]; recent: GeplandeUitzet[] };
+  | { status: "klaar"; sets: PlanningSet[]; gepland: GeplandeUitzet[]; recent: GeplandeUitzet[]; budgetten: BudgetStand };
+
+const GEEN_BUDGETTEN: BudgetStand = { lopend: [], klaar: [] };
+
+const BUDGET_NIET: Record<PlanningSet["budgetSoort"], string> = {
+  dag: "",
+  looptijd: "Deze advertentieset heeft een looptijdbudget; een tijdelijk budget kan alleen met een dagbudget.",
+  campagne: "Het budget staat op de campagne; een tijdelijk budget kan alleen met een dagbudget op de advertentieset.",
+};
 
 /** Zoveel advertenties noemt het bevestigingsvenster bij naam. */
 const MAX_IN_VENSTER = 12;
@@ -47,7 +58,8 @@ function Moment({ op, nu }: { op: string; nu: Date }) {
  * De planning: advertenties op een vast moment uitzetten, bijvoorbeeld als een
  * vakantie begint. Per advertentieset de advertenties die aan staan; vink ze
  * aan, kies een datum en tijd, en PSV Tools zet ze op dat moment op pauze.
- * Weer aanzetten doet het Paid Team zelf in Ads Manager.
+ * Weer aanzetten doet het Paid Team zelf in Ads Manager. Per advertentieset
+ * kan ook een tijdelijk dagbudget, dat na de periode vanzelf terug gaat.
  */
 export function Planning() {
   const [stand, setStand] = useState<Stand>({ status: "laden" });
@@ -58,6 +70,7 @@ export function Planning() {
   const [tijd, setTijd] = useState("18:00");
   const [bezig, setBezig] = useState(false);
   const [bericht, setBericht] = useState<{ goed: boolean; tekst: string } | null>(null);
+  const [budgetOpen, setBudgetOpen] = useState<string | null>(null);
 
   const haalOp = useCallback(async () => {
     // Bij vernieuwen blijft de lijst staan tot de nieuwe er is.
@@ -66,7 +79,13 @@ export function Planning() {
       const res = await fetch("/api/yves/paid-ads/planning", { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "De advertenties konden niet worden opgehaald.");
-      setStand({ status: "klaar", sets: body.sets ?? [], gepland: body.gepland ?? [], recent: body.recent ?? [] });
+      setStand({
+        status: "klaar",
+        sets: body.sets ?? [],
+        gepland: body.gepland ?? [],
+        recent: body.recent ?? [],
+        budgetten: body.budgetten ?? GEEN_BUDGETTEN,
+      });
     } catch (err) {
       setStand({ status: "fout", fout: err instanceof Error ? err.message : "De advertenties konden niet worden opgehaald." });
     } finally {
@@ -82,7 +101,13 @@ export function Planning() {
   const sets = stand.status === "klaar" ? stand.sets : [];
   const gepland = stand.status === "klaar" ? stand.gepland : [];
   const recent = stand.status === "klaar" ? stand.recent : [];
+  const budgetten = stand.status === "klaar" ? stand.budgetten : GEEN_BUDGETTEN;
   const geplandPer = useMemo(() => new Map(gepland.map((g) => [g.advertentieId, g])), [gepland]);
+  const budgetPer = useMemo(() => {
+    const m = new Map<string, TijdelijkBudget[]>();
+    for (const b of budgetten.lopend) m.set(b.advertentiesetId, [...(m.get(b.advertentiesetId) ?? []), b]);
+    return m;
+  }, [budgetten]);
 
   const zichtbaar = useMemo(() => {
     const z = zoek.trim().toLowerCase();
@@ -113,8 +138,34 @@ export function Planning() {
     });
   }
 
-  function verwerk(body: { gepland?: GeplandeUitzet[]; recent?: GeplandeUitzet[] }) {
-    setStand((s) => (s.status === "klaar" ? { ...s, gepland: body.gepland ?? s.gepland, recent: body.recent ?? s.recent } : s));
+  function verwerk(body: { gepland?: GeplandeUitzet[]; recent?: GeplandeUitzet[]; budgetten?: BudgetStand }) {
+    setStand((s) =>
+      s.status === "klaar"
+        ? { ...s, gepland: body.gepland ?? s.gepland, recent: body.recent ?? s.recent, budgetten: body.budgetten ?? s.budgetten }
+        : s
+    );
+  }
+
+  async function annuleerBudget(b: TijdelijkBudget) {
+    if (b.status === "verhoogd" && !window.confirm(`Het dagbudget van ${b.advertentieset} nu terugzetten naar ${euroUitCenten(b.oorspronkelijk ?? 0)}? Dat gebeurt binnen vijf minuten.`)) {
+      return;
+    }
+    setBezig(true);
+    setBericht(null);
+    try {
+      const res = await fetch("/api/yves/paid-ads/planning/budget", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: b.id }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Annuleren lukte niet.");
+      verwerk(body);
+    } catch (err) {
+      setBericht({ goed: false, tekst: err instanceof Error ? err.message : "Annuleren lukte niet." });
+    } finally {
+      setBezig(false);
+    }
   }
 
   async function plan() {
@@ -190,6 +241,7 @@ export function Planning() {
             <p className="mt-1 text-xs">
               {aantalAds} {aantalAds === 1 ? "advertentie" : "advertenties"} aan in {sets.length}{" "}
               {sets.length === 1 ? "advertentieset" : "advertentiesets"} · {gepland.length} ingepland
+              {budgetten.lopend.length > 0 && ` · ${budgetten.lopend.length} tijdelijk budget`}
             </p>
           )}
         </div>
@@ -216,14 +268,17 @@ export function Planning() {
 
       {stand.status === "klaar" && (
         <>
-          {(gepland.length > 0 || recent.length > 0) && (
+          {(gepland.length > 0 || recent.length > 0 || budgetten.lopend.length > 0 || budgetten.klaar.length > 0) && (
             <div className="border-t border-border px-4 py-3 sm:px-5">
               <h3 className="font-heading text-sm uppercase tracking-wide">Ingepland</h3>
-              {gepland.length === 0 && <p className="mt-1 text-sm text-muted-foreground">Niets ingepland.</p>}
+              {gepland.length === 0 && budgetten.lopend.length === 0 && (
+                <p className="mt-1 text-sm text-muted-foreground">Niets ingepland.</p>
+              )}
+              <LopendeBudgetten lopend={budgetten.lopend} nu={nu} bezig={bezig} onAnnuleer={annuleerBudget} />
               <ul className="mt-1 divide-y divide-border">
                 {gepland.map((g) => (
                   <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
-                    <span className="flex basis-full items-center gap-1.5 sm:w-60 sm:basis-auto sm:shrink-0">
+                    <span className="flex basis-full items-center gap-1.5 sm:w-72 sm:basis-auto sm:shrink-0">
                       <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       <Moment op={g.op} nu={nu} />
                     </span>
@@ -240,10 +295,15 @@ export function Planning() {
                   </li>
                 ))}
               </ul>
-              {recent.length > 0 && (
+              {(recent.length > 0 || budgetten.klaar.length > 0) && (
                 <details className="mt-2 text-sm">
-                  <summary className="cursor-pointer text-xs text-muted-foreground">Afgelopen week ({recent.length})</summary>
+                  <summary className="cursor-pointer text-xs text-muted-foreground">
+                    Afgelopen week ({recent.length + budgetten.klaar.length})
+                  </summary>
                   <ul className="mt-1 divide-y divide-border">
+                    {budgetten.klaar.map((b) => (
+                      <KlaarBudget key={b.id} b={b} />
+                    ))}
                     {recent.map((g) => {
                       const s = STATUS[g.status as keyof typeof STATUS];
                       return (
@@ -289,9 +349,11 @@ export function Planning() {
                 const ids = s.advertenties.map((a) => a.id);
                 const alles = ids.every((id) => gekozen.has(id));
                 const eind = s.eind ? momentTekst(s.eind, nu) : null;
+                const tijdelijk = budgetPer.get(s.id) ?? [];
+                const budgetNiet = BUDGET_NIET[s.budgetSoort];
                 return (
                   <li key={s.id} className="border-b border-border last:border-0">
-                    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-center gap-x-3 bg-muted/40 px-4 py-2 sm:px-5">
+                    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto_2.25rem] items-center gap-x-3 bg-muted/40 px-4 py-2 sm:px-5">
                       <input
                         type="checkbox"
                         aria-label={`Alle advertenties van ${s.naam} selecteren`}
@@ -304,9 +366,27 @@ export function Planning() {
                         <span className="block truncate text-sm font-bold">{s.naam}</span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {s.campagne}
+                          {s.dagbudget !== null && ` · ${euroUitCenten(s.dagbudget)} per dag`}
                           {eind && ` · advertentieset stopt ${eind.tekst}`}
                         </span>
+                        {tijdelijk.map((b) => (
+                          <span key={b.id} className="flex items-center gap-1 text-xs text-warning">
+                            <Wallet className="h-3 w-3 shrink-0" />
+                            {budgetKort(b, nu)}
+                          </span>
+                        ))}
                       </span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setBudgetOpen(budgetOpen === s.id ? null : s.id)}
+                        disabled={Boolean(budgetNiet) || bezig}
+                        title={budgetNiet || "Het dagbudget voor een periode aanpassen"}
+                        aria-expanded={budgetOpen === s.id}
+                      >
+                        <Wallet />
+                        <span className="sr-only sm:not-sr-only">Tijdelijk budget</span>
+                      </Button>
                       <a
                         href={adsManagerLink("advertentieset", s.id, { campagneId: s.campagneId || undefined })}
                         target="_blank"
@@ -317,6 +397,17 @@ export function Planning() {
                         <ExternalLink className="h-4 w-4" />
                       </a>
                     </div>
+                    {budgetOpen === s.id && (
+                      <BudgetFormulier
+                        set={s}
+                        onSluit={() => setBudgetOpen(null)}
+                        onKlaar={(body, tekst) => {
+                          verwerk(body);
+                          setBudgetOpen(null);
+                          setBericht({ goed: true, tekst });
+                        }}
+                      />
+                    )}
                     <ul>
                       {s.advertenties.map((a) => {
                         const g = geplandPer.get(a.id);

@@ -1,17 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { fetchMetaAdsOpId, type MetaAdPlanning } from "@/lib/paid-ads/connectors/meta";
+import {
+  fetchMetaAdSetInstellingen,
+  fetchMetaAdsOpId,
+  type MetaAdPlanning,
+  type MetaAdSetInstellingen,
+} from "@/lib/paid-ads/connectors/meta";
 import { magCronDraaien } from "@/lib/yves/cron-toegang";
-import { invoerTekst } from "@/lib/yves/logboek";
+import { invoerTekst, type LogRegel } from "@/lib/yves/logboek";
 import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, voerDoor } from "@/lib/yves/meta-mcp-lijst";
-import { leesPlanning, nieuwId, schrijfLogboek, wijzigPlanning } from "@/lib/yves/opslag";
+import { leesPlanning, nieuwId, schrijfLogboek, wijzigPlanning, type PlanningBestand } from "@/lib/yves/opslag";
 import { afgehandeld, pauzeArgumenten, teDoen, tijdKort, tijdstip, type GeplandeUitzet } from "@/lib/yves/planning";
+import {
+  beslisTerugzetten,
+  budgetAanDeBeurt,
+  budgetArgumenten,
+  eigenDagbudget,
+  euroUitCenten,
+  naTerugzetten,
+  naVerhogen,
+  type TijdelijkBudget,
+} from "@/lib/yves/tijdelijk-budget";
 
 /**
  * Voert de planning van `/yves/paid-ads` uit (cron in `vercel.json`, elke vijf
- * minuten): elke advertentie waarvan het moment voorbij is, gaat met
- * `ads_update_entity` op pauze. Alleen pauzeren; nooit iets aanzetten. Elke
- * uitvoering komt in het logboek, op naam van wie hem inplande.
+ * minuten):
+ * - advertenties waarvan het moment voorbij is, gaan op pauze;
+ * - tijdelijke budgetten: aan het begin het dagbudget op het nieuwe bedrag,
+ *   aan het eind terug naar wat het was (niet als iemand het intussen zelf
+ *   aanpaste).
+ * Alles met `ads_update_entity`, langs de harde grens van de knop: nooit
+ * iets aanzetten. Elke wijziging komt in het logboek, op naam van wie hem
+ * inplande.
  *
  * Alleen met `CRON_SECRET`, of als ingelogde admin (om hem met de hand te
  * starten). Is er niets te doen, dan leest hij alleen het planningsbestand.
@@ -20,88 +40,223 @@ import { afgehandeld, pauzeArgumenten, teDoen, tijdKort, tijdstip, type Geplande
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Zoveel advertenties per keer; de rest volgt over vijf minuten. */
+/** Zoveel stappen per keer; de rest volgt over vijf minuten. */
 const MAX_PER_RONDE = 25;
 
-async function voerUit(
-  g: GeplandeUitzet,
-  stand: Map<string, MetaAdPlanning> | null,
-  schema: Record<string, unknown> | null
-): Promise<{ status: "uitgezet" | "mislukt"; melding: string; naarMeta?: Record<string, unknown> }> {
-  const ad = stand?.get(g.advertentieId);
-  if (stand && !ad) return { status: "mislukt", melding: "De advertentie staat niet (meer) in het account." };
-  // Zelf al uit (of gearchiveerd): niets te doen. Staat alleen de set of
-  // campagne uit, dan toch pauzeren, zodat hij uit blijft als die weer aangaat.
-  if (ad && ad.status && ad.status !== "ACTIVE") return { status: "uitgezet", melding: "Stond al uit." };
+type Uitkomst = { gelukt: boolean; melding: string };
 
-  const args = pauzeArgumenten(g.advertentieId, schema);
-  if (!args.ok) return { status: "mislukt", melding: `Dit mag niet: ${args.reden}.` };
+async function naarMeta(args: Record<string, unknown>): Promise<Uitkomst> {
   try {
-    const uitkomst = await voerDoor(args.argumenten);
-    return { status: uitkomst.gelukt ? "uitgezet" : "mislukt", melding: uitkomst.melding, naarMeta: args.argumenten };
+    return await voerDoor(args);
   } catch (err) {
     if (!(err instanceof MetaMcpConfigFout)) console.error("[yves/paid-ads/planning/uitvoeren]", err instanceof Error ? err.message : err);
-    return {
-      status: "mislukt",
-      melding: err instanceof MetaMcpConfigFout ? err.message : "Meta was niet bereikbaar.",
-      naarMeta: args.argumenten,
-    };
+    return { gelukt: false, melding: err instanceof MetaMcpConfigFout ? err.message : "Meta was niet bereikbaar." };
   }
 }
+
+async function logboek(regel: Omit<LogRegel, "id" | "bron" | "tool">): Promise<void> {
+  await schrijfLogboek([{ id: nieuwId(), bron: "planning", tool: DOORVOER_TOOL, ...regel }]).catch((err) =>
+    console.error("[yves/paid-ads/planning/uitvoeren] logboek schrijven mislukt:", err instanceof Error ? err.message : err)
+  );
+}
+
+async function bewaar(wijzig: (b: PlanningBestand) => PlanningBestand | null): Promise<void> {
+  await wijzigPlanning(wijzig).catch((err) =>
+    console.error("[yves/paid-ads/planning/uitvoeren] bewaren mislukt:", err instanceof Error ? err.message : err)
+  );
+}
+
+/** Staat dit nog zo in de planning? Intussen geannuleerd of al door een andere ronde gedaan: dan niet. */
+async function nogSteeds(soort: "items" | "budgetten", id: string, status: string): Promise<boolean> {
+  const bestand = await leesPlanning().catch(() => null);
+  return Boolean(bestand?.[soort].some((x: { id: string; status: string }) => x.id === id && x.status === status));
+}
+
+/* ------------------------------------------------- advertenties uitzetten -- */
+
+async function zetUit(g: GeplandeUitzet, stand: Map<string, MetaAdPlanning> | null, schema: Record<string, unknown> | null) {
+  const ad = stand?.get(g.advertentieId);
+  let uitkomst: { status: "uitgezet" | "mislukt"; melding: string };
+  let args: Record<string, unknown> | null = null;
+  if (stand && !ad) {
+    uitkomst = { status: "mislukt", melding: "De advertentie staat niet (meer) in het account." };
+  } else if (ad?.status && ad.status !== "ACTIVE") {
+    // Zelf al uit (of gearchiveerd): niets te doen. Staat alleen de set of
+    // campagne uit, dan toch pauzeren, zodat hij uit blijft als die weer aangaat.
+    uitkomst = { status: "uitgezet", melding: "Stond al uit." };
+  } else {
+    const a = pauzeArgumenten(g.advertentieId, schema);
+    if (!a.ok) {
+      uitkomst = { status: "mislukt", melding: `Dit mag niet: ${a.reden}.` };
+    } else {
+      args = a.argumenten;
+      const r = await naarMeta(args);
+      uitkomst = { status: r.gelukt ? "uitgezet" : "mislukt", melding: r.melding };
+    }
+  }
+  const klaar = new Date();
+  await bewaar((b) => ({ ...b, items: afgehandeld(b.items, g.id, uitkomst, klaar) }));
+  if (args) {
+    const t = tijdstip(g.op);
+    await logboek({
+      tijd: klaar.toISOString(),
+      door: g.door,
+      wat: `Uitzetten, gepland op ${t === null ? g.op : tijdKort(t)}: ${g.advertentie} (${g.advertentieset})`.slice(0, 400),
+      invoer: invoerTekst(args),
+      gelukt: uitkomst.status === "uitgezet",
+      melding: uitkomst.melding,
+    });
+  }
+  return uitkomst.status;
+}
+
+/* --------------------------------------------------- tijdelijk budget -- */
+
+async function verhoog(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefined | null, schema: Record<string, unknown> | null) {
+  const nu = new Date();
+  const vastleggen = (uitkomst: Parameters<typeof naVerhogen>[2], op: Date) =>
+    bewaar((p) => {
+      const budgetten = naVerhogen(p.budgetten, b.id, uitkomst, op);
+      return budgetten ? { ...p, budgetten } : null;
+    });
+
+  // De periode is al voorbij (de cron lag stil): niet meer verhogen.
+  if ((tijdstip(b.tot) ?? 0) <= nu.getTime()) {
+    await vastleggen({ status: "overgeslagen", melding: "De periode was al voorbij; niet verhoogd." }, nu);
+    return "overgeslagen";
+  }
+  // Zonder het huidige dagbudget weten we niet waarnaar terug: dan niet verhogen.
+  if (inst === null) {
+    await vastleggen({ status: "fout", melding: "Het huidige dagbudget kon niet worden gelezen." }, nu);
+    return "opnieuw";
+  }
+  if (inst === undefined) {
+    await vastleggen({ status: "mislukt", melding: "De advertentieset staat niet (meer) in het account." }, nu);
+    return "mislukt";
+  }
+  const dag = eigenDagbudget(inst);
+  if ("reden" in dag) {
+    await vastleggen({ status: "mislukt", melding: dag.reden }, nu);
+    return "mislukt";
+  }
+  const a = budgetArgumenten(b.advertentiesetId, b.budget, schema);
+  if (!a.ok) {
+    await vastleggen({ status: "mislukt", melding: `Dit mag niet: ${a.reden}.` }, nu);
+    return "mislukt";
+  }
+  const r = await naarMeta(a.argumenten);
+  const klaar = new Date();
+  await vastleggen(
+    r.gelukt ? { status: "verhoogd", melding: r.melding, oorspronkelijk: dag.centen } : { status: "fout", melding: r.melding },
+    klaar
+  );
+  await logboek({
+    tijd: klaar.toISOString(),
+    door: b.door,
+    wat: `Tijdelijk budget, begin: dagbudget ${euroUitCenten(dag.centen)} → ${euroUitCenten(b.budget)} (${b.advertentieset})`.slice(0, 400),
+    invoer: invoerTekst(a.argumenten),
+    gelukt: r.gelukt,
+    melding: r.melding,
+  });
+  return r.gelukt ? "verhoogd" : "opnieuw";
+}
+
+async function zetTerug(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefined | null, schema: Record<string, unknown> | null) {
+  const nu = new Date();
+  if (inst === undefined) {
+    await bewaar((p) => {
+      const budgetten = naTerugzetten(p.budgetten, b.id, { status: "overgeslagen", melding: "De advertentieset staat niet (meer) in het account." }, nu);
+      return budgetten ? { ...p, budgetten } : null;
+    });
+    return "overgeslagen";
+  }
+  // Zonder het huidige dagbudget weten we niet of iemand het zelf aanpaste: volgende ronde opnieuw.
+  if (inst === null) {
+    await bewaar((p) => {
+      const budgetten = naTerugzetten(p.budgetten, b.id, { status: "fout", melding: "Het huidige dagbudget kon niet worden gelezen." }, nu);
+      return budgetten ? { ...p, budgetten } : null;
+    });
+    return "opnieuw";
+  }
+  const besluit = beslisTerugzetten(b, Number(inst.daily_budget) || null);
+  if ("reden" in besluit) {
+    await bewaar((p) => {
+      const budgetten = naTerugzetten(p.budgetten, b.id, { status: "overgeslagen", melding: besluit.reden }, nu);
+      return budgetten ? { ...p, budgetten } : null;
+    });
+    return "overgeslagen";
+  }
+  const a = budgetArgumenten(b.advertentiesetId, besluit.naar, schema);
+  const r = a.ok ? await naarMeta(a.argumenten) : { gelukt: false, melding: `Dit mag niet: ${a.reden}.` };
+  const klaar = new Date();
+  await bewaar((p) => {
+    const budgetten = naTerugzetten(p.budgetten, b.id, { status: r.gelukt ? "teruggezet" : "fout", melding: r.melding }, klaar);
+    return budgetten ? { ...p, budgetten } : null;
+  });
+  if (a.ok) {
+    await logboek({
+      tijd: klaar.toISOString(),
+      door: b.door,
+      wat: `Tijdelijk budget, eind: dagbudget ${euroUitCenten(b.budget)} → ${euroUitCenten(besluit.naar)} (${b.advertentieset})`.slice(0, 400),
+      invoer: invoerTekst(a.argumenten),
+      gelukt: r.gelukt,
+      melding: r.melding,
+    });
+  }
+  return r.gelukt ? "teruggezet" : "opnieuw";
+}
+
+/* ------------------------------------------------------------- route -- */
 
 export async function GET(req: NextRequest) {
   if (!(await magCronDraaien(req))) return NextResponse.json({ error: "Geen toegang." }, { status: 401 });
 
   const nu = new Date();
-  let beurt: GeplandeUitzet[];
+  let bestand: PlanningBestand;
   try {
-    beurt = teDoen(await leesPlanning(), nu).slice(0, MAX_PER_RONDE);
+    bestand = await leesPlanning();
   } catch (err) {
     console.error("[yves/paid-ads/planning/uitvoeren] planning lezen mislukt:", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "De planning kon niet worden gelezen." }, { status: 500 });
   }
-  if (!beurt.length) return NextResponse.json({ uitgevoerd: 0 });
+  const uitzetten = teDoen(bestand.items, nu).slice(0, MAX_PER_RONDE);
+  const { verhogen, terugzetten } = budgetAanDeBeurt(bestand.budgetten, nu);
+  // Terugzetten eerst: een budget dat te lang hoog staat, kost geld.
+  const budget = [...terugzetten.map((b) => ({ b, stap: "terug" as const })), ...verhogen.map((b) => ({ b, stap: "op" as const }))].slice(
+    0,
+    MAX_PER_RONDE
+  );
+  if (!uitzetten.length && !budget.length) return NextResponse.json({ uitgevoerd: 0 });
 
-  // Hoe de advertenties er nu bij staan. Lukt dat niet, dan toch pauzeren.
-  const stand = await fetchMetaAdsOpId(beurt.map((g) => g.advertentieId)).catch((err) => {
-    console.warn("[yves/paid-ads/planning/uitvoeren] stand niet opgehaald:", err instanceof Error ? err.message : err);
-    return null;
-  });
   const schema = await doorvoerSchema().catch(() => null);
+  // Hoe het er nu bij staat. Lukt dat niet (`null`), dan toch pauzeren; een
+  // budget alleen als we het huidige weten.
+  const [ads, sets] = await Promise.all([
+    uitzetten.length
+      ? fetchMetaAdsOpId(uitzetten.map((g) => g.advertentieId)).catch((err) => {
+          console.warn("[yves/paid-ads/planning/uitvoeren] advertenties niet opgehaald:", err instanceof Error ? err.message : err);
+          return null;
+        })
+      : Promise.resolve(null),
+    budget.length
+      ? fetchMetaAdSetInstellingen([...new Set(budget.map((x) => x.b.advertentiesetId))]).catch((err) => {
+          console.warn("[yves/paid-ads/planning/uitvoeren] advertentiesets niet opgehaald:", err instanceof Error ? err.message : err);
+          return null;
+        })
+      : Promise.resolve(null),
+  ]);
 
   const uitkomsten: { id: string; status: string }[] = [];
-  for (const g of beurt) {
-    // Intussen geannuleerd of al door een andere ronde gedaan? Dan niet.
-    const nogGepland = (await leesPlanning().catch(() => [] as GeplandeUitzet[])).some(
-      (x) => x.id === g.id && x.status === "gepland"
-    );
-    if (!nogGepland) continue;
-
-    const uitkomst = await voerUit(g, stand, schema);
-    const klaar = new Date();
-    await wijzigPlanning((items) => afgehandeld(items, g.id, { status: uitkomst.status, melding: uitkomst.melding }, klaar)).catch(
-      (err) => console.error("[yves/paid-ads/planning/uitvoeren] bewaren mislukt:", err instanceof Error ? err.message : err)
-    );
-    if (uitkomst.naarMeta) {
-      const t = tijdstip(g.op);
-      await schrijfLogboek([
-        {
-          id: nieuwId(),
-          tijd: klaar.toISOString(),
-          door: g.door,
-          bron: "planning",
-          tool: DOORVOER_TOOL,
-          wat: `Uitzetten, gepland op ${t === null ? g.op : tijdKort(t)}: ${g.advertentie} (${g.advertentieset})`.slice(0, 400),
-          invoer: invoerTekst(uitkomst.naarMeta),
-          gelukt: uitkomst.status === "uitgezet",
-          melding: uitkomst.melding,
-        },
-      ]).catch((err) =>
-        console.error("[yves/paid-ads/planning/uitvoeren] logboek schrijven mislukt:", err instanceof Error ? err.message : err)
-      );
-    }
-    console.info("[yves/paid-ads/planning/uitvoeren]", g.advertentieId, uitkomst.status);
-    uitkomsten.push({ id: g.id, status: uitkomst.status });
+  for (const { b, stap } of budget) {
+    const status = stap === "terug" ? "verhoogd" : "gepland";
+    if (!(await nogSteeds("budgetten", b.id, status))) continue;
+    const inst = sets ? sets.get(b.advertentiesetId) : null;
+    uitkomsten.push({ id: b.id, status: stap === "terug" ? await zetTerug(b, inst, schema) : await verhoog(b, inst, schema) });
   }
+  for (const g of uitzetten) {
+    if (!(await nogSteeds("items", g.id, "gepland"))) continue;
+    uitkomsten.push({ id: g.id, status: await zetUit(g, ads, schema) });
+  }
+  console.info("[yves/paid-ads/planning/uitvoeren]", JSON.stringify(uitkomsten));
   return NextResponse.json({ uitgevoerd: uitkomsten.length, uitkomsten });
 }

@@ -4,6 +4,7 @@ import { BlobError, BlobPreconditionFailedError, get, list, put } from "@vercel/
 import type { Analyse, Voorstel } from "./analyse";
 import { tijdSleutel, type LogRegel } from "./logboek";
 import type { GeplandeUitzet } from "./planning";
+import type { TijdelijkBudget } from "./tijdelijk-budget";
 
 /**
  * Opslag van `/yves/paid-ads` in Vercel Blob (privé):
@@ -14,7 +15,8 @@ import type { GeplandeUitzet } from "./planning";
  * - `yves-paid-ads/voorstellen/<id>.json`: één bestand per voorstel uit de chat,
  *   met het besluit.
  * - `yves-paid-ads/planning.json`: de advertenties die op een vast moment uit
- *   gaan. Eén bestand, zodat de cron het met één keer lezen kan bekijken;
+ *   gaan, en de tijdelijke budgetten per advertentieset. Eén bestand, zodat
+ *   de cron het met één keer lezen kan bekijken;
  *   wijzigen gaat met de ETag, zodat twee wijzigingen tegelijk elkaar niet
  *   overschrijven.
  */
@@ -91,16 +93,28 @@ export async function leesVoorstellen(max = MAX_VOORSTELLEN): Promise<Voorstel[]
   return voorstellen.filter((v): v is Voorstel => v !== null).sort((a, b) => b.gemaakt.localeCompare(a.gemaakt));
 }
 
-async function leesPlanningMetEtag(): Promise<{ items: GeplandeUitzet[]; etag: string | null }> {
-  const result = await get(PLANNING, { access: "private", useCache: false });
-  if (!result?.stream) return { items: [], etag: null };
-  const data = JSON.parse(await new Response(result.stream).text()) as { items?: GeplandeUitzet[] };
-  return { items: Array.isArray(data.items) ? data.items : [], etag: result.blob.etag };
+/** Alles wat de planning onthoudt. */
+export interface PlanningBestand {
+  items: GeplandeUitzet[];
+  budgetten: TijdelijkBudget[];
 }
 
-/** De advertenties die op een vast moment uit gaan, ook wat al is afgehandeld. */
-export async function leesPlanning(): Promise<GeplandeUitzet[]> {
-  return (await leesPlanningMetEtag()).items;
+async function leesPlanningMetEtag(): Promise<{ bestand: PlanningBestand; etag: string | null }> {
+  const result = await get(PLANNING, { access: "private", useCache: false });
+  if (!result?.stream) return { bestand: { items: [], budgetten: [] }, etag: null };
+  const data = JSON.parse(await new Response(result.stream).text()) as Partial<PlanningBestand>;
+  return {
+    bestand: {
+      items: Array.isArray(data.items) ? data.items : [],
+      budgetten: Array.isArray(data.budgetten) ? data.budgetten : [],
+    },
+    etag: result.blob.etag,
+  };
+}
+
+/** De planning: advertenties die op een vast moment uit gaan en tijdelijke budgetten, ook wat al klaar is. */
+export async function leesPlanning(): Promise<PlanningBestand> {
+  return (await leesPlanningMetEtag()).bestand;
 }
 
 /**
@@ -109,14 +123,14 @@ export async function leesPlanning(): Promise<GeplandeUitzet[]> {
  * stand. `wijzig` geeft `null` terug als er niets te schrijven is.
  */
 export async function wijzigPlanning(
-  wijzig: (items: GeplandeUitzet[]) => GeplandeUitzet[] | null
-): Promise<GeplandeUitzet[] | null> {
+  wijzig: (bestand: PlanningBestand) => PlanningBestand | null
+): Promise<PlanningBestand | null> {
   for (let poging = 0; poging < PLANNING_POGINGEN; poging++) {
-    const { items, etag } = await leesPlanningMetEtag();
-    const nieuw = wijzig(items);
+    const { bestand, etag } = await leesPlanningMetEtag();
+    const nieuw = wijzig(bestand);
     if (!nieuw) return null;
     try {
-      await put(PLANNING, JSON.stringify({ items: nieuw }), {
+      await put(PLANNING, JSON.stringify(nieuw), {
         access: "private",
         contentType: "application/json",
         addRandomSuffix: false,

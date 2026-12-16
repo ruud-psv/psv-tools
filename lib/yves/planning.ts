@@ -7,7 +7,8 @@ import { controleerToolArgumenten } from "./analyse";
  * bijvoorbeeld als een vakantie begint. Meta kent geen einddatum per
  * advertentie (alleen per advertentieset), dus PSV Tools onthoudt het moment
  * en zet de advertentie dan zelf op pauze: de cron
- * `/api/yves/paid-ads/planning/uitvoeren` kijkt elke vijf minuten.
+ * `/api/yves/paid-ads/planning/uitvoeren` kijkt elke vijf minuten. Een
+ * tijdelijk budget per advertentieset staat in `./tijdelijk-budget.ts`.
  *
  * Alleen uitzetten. Weer aanzetten na de vakantie doet het Paid Team zelf in
  * Ads Manager: deze pagina zet nooit iets aan.
@@ -71,6 +72,10 @@ export interface PlanningSet {
   campagneId: string;
   /** Einddatum van de advertentieset zelf, als die er is. */
   eind: string | null;
+  /** Het eigen dagbudget in centen; `null` bij een looptijdbudget of een budget op de campagne. */
+  dagbudget: number | null;
+  /** Waar het budget staat; alleen bij "dag" kan een tijdelijk budget. */
+  budgetSoort: "dag" | "looptijd" | "campagne";
   advertenties: PlanningAdvertentie[];
 }
 
@@ -147,6 +152,8 @@ export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning
         campagne: basis.campagne,
         campagneId: basis.campagneId,
         eind: s.end_time ?? null,
+        dagbudget: Number(s.daily_budget) > 0 ? Number(s.daily_budget) : null,
+        budgetSoort: Number(s.daily_budget) > 0 ? "dag" : Number(s.lifetime_budget) > 0 ? "looptijd" : "campagne",
         advertenties: (perSet.get(s.id) ?? [])
           .map((ad) => ({ id: ad.id, naam: ad.name ?? ad.id, ...basis }))
           .sort((a, b) => a.naam.localeCompare(b.naam, "nl")),

@@ -70,7 +70,7 @@ const OTHER_JOBS = [
     path: "/api/yves/paid-ads/planning/uitvoeren",
     schedule: "Elke 5 minuten",
     description:
-      "Zet advertenties die op /yves/paid-ads zijn ingepland op hun moment op pauze. Leest alleen het planningsbestand als er niets te doen is.",
+      "Voert de planning op /yves/paid-ads uit: ingeplande advertenties op pauze, en tijdelijke dagbudgetten aan het begin verhogen en aan het eind terugzetten. Leest alleen het planningsbestand als er niets te doen is.",
   },
   {
     id: "meldingen",

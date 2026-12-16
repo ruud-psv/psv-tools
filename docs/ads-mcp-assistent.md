@@ -264,13 +264,48 @@ Grenzen (`lib/yves/planning.ts`, met tests):
   Team zelf in Ads Manager;
 - hoogstens 50 advertenties per keer inplannen, 25 per cronronde uitvoeren.
 
-Opslag: `yves-paid-ads/planning.json` in Vercel Blob, één bestand. Wijzigen
+Opslag: `yves-paid-ads/planning.json` in Vercel Blob, één bestand (ook de
+tijdelijke budgetten hieronder). Wijzigen
 gaat met de ETag (`wijzigPlanning` in `lib/yves/opslag.ts`), zodat
 inplannen, annuleren en de cron elkaar niet overschrijven. Uitgevoerde en
 geannuleerde momenten blijven zestig dagen bewaard.
 
 Een hele advertentieset een einddatum geven kan in Ads Manager, of met een
 voorstel uit de chat.
+
+### Tijdelijk budget per advertentieset
+
+Het dagbudget van een advertentieset voor een periode verhogen (of
+verlagen), en daarna vanzelf terug. Meta kent dat ook niet, dus ook dit
+onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
+
+- Op het tabblad Planning staat per advertentieset het dagbudget en een
+  knop **Tijdelijk budget**: nieuw dagbudget, van (of **Nu**) en tot en met,
+  in Nederlandse tijd. Na bevestigen plant de route
+  `app/api/yves/paid-ads/planning/budget/route.ts` het in; er verandert dan
+  nog niets bij Meta.
+- Dezelfde cron zet aan het begin `daily_budget` op het nieuwe bedrag en
+  onthoudt het dagbudget van dat moment. Aan het eind zet hij het daarnaar
+  terug, maar alleen als het dagbudget nog het tijdelijke bedrag is: heeft
+  iemand het intussen zelf aangepast, dan blijft dat staan ("Niet
+  teruggezet", met de reden). Terugzetten gaat voor verhogen.
+- Lukt een stap niet (Meta niet bereikbaar, of het huidige budget niet te
+  lezen), dan probeert hij het de volgende ronde opnieuw, tot drie keer.
+  Daarna staat er "Mislukt" met wat je zelf moet doen. Verhogen gebeurt
+  alleen als het huidige dagbudget bekend is, anders weet hij niet waarnaar
+  terug.
+- Onder Ingepland staat wat gepland staat en wat loopt, met **Annuleren**
+  (nog niet begonnen) of **Nu terugzetten** (loopt al: terug bij de
+  volgende ronde). In de kop van de advertentieset staat het ook.
+- Elke wijziging komt in het logboek (bron Planning).
+
+Grenzen, op de stand bij Meta zelf: alleen advertentiesets die aan staan
+met een eigen dagbudget (niet een budget op de campagne, geen
+looptijdbudget); minstens € 1 en hoogstens tien keer het huidige dagbudget
+(tegen tikfouten); een periode van minstens een uur en hoogstens drie
+maanden, binnen een jaar; geen twee tijdelijke budgetten tegelijk op één
+advertentieset. Een grote budgetwijziging kan bij Meta de leerfase
+opnieuw starten.
 
 ## Logboek
 
@@ -437,7 +472,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
-| Planning (advertenties op een vast moment uit) | `components/yves/planning.tsx`, `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |
+| Planning (advertenties op een vast moment uit, tijdelijk budget) | `components/yves/planning.tsx`, `components/yves/tijdelijk-budget.tsx`, `app/api/yves/paid-ads/planning/budget/route.ts`, `lib/yves/tijdelijk-budget.ts` (met tests), `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |
 | Analyse maken (knop en ochtend) | `lib/yves/analyse-maken.ts`, `app/api/yves/paid-ads/analyse/route.ts`, `app/api/yves/paid-ads/dagelijks/route.ts`, `lib/yves/dagelijks.ts` (met tests) |
 | Melding in Teams | `lib/notify/sources/paid-ads.ts` (met tests), `lib/notify/sources/index.ts` |
 | Besluiten | `components/yves/analyse-status.tsx`, `components/yves/akkoord-kaart.tsx`, `app/api/yves/paid-ads/aanbevelingen/route.ts` |
