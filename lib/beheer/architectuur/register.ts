@@ -249,7 +249,7 @@ export const DIENSTEN: Dienst[] = [
     id: "ringside",
     naam: "Ringside (SeatGeek)",
     soort: "bron",
-    waarvoor: "Ticketverkoop, stoelstatus, wachtlijst en instroom.",
+    waarvoor: "Ticketverkoop, stoelstatus, wachtlijst, memberships en instroom.",
     waarom: "Het ticketsysteem van PSV. Bewaart geen historie, dus de crons leggen het verloop vast.",
     richting: "lezen",
     sleutels: [
@@ -264,6 +264,7 @@ export const DIENSTEN: Dienst[] = [
       "/dashboard/ticketing-herdgang",
       "/dashboard/aangrenzende-stoelen",
       "/dashboard/rapportage-generator",
+      "/dashboard/memberships",
     ],
     persoonsgegevens: true,
     controle: true,
@@ -531,6 +532,7 @@ export const BLOB_MAPPEN: OpslagMap[] = [
   { prefix: "kleurplaat/", wat: "Referentiebeelden, logo en toegevoegde modellen.", waarom: "Clubbeelden horen niet op een openbare URL.", tools: ["/dashboard/kleurplaat"] },
   { prefix: "groepsfoto/", wat: "Basisfoto's, modellen en campagnes.", waarom: "Privé bron; publiceren gaat naar Bunny.", tools: ["/dashboard/groepsfoto"] },
   { prefix: "fotomoment/", wat: "Events van het fotomoment.", waarom: "Instellingen; de foto's zelf staan op Bunny.", tools: ["/dashboard/fotomoment"] },
+  { prefix: "ringside/memberships/", wat: "Geldige membershipperiodes (eigenaar alleen als vingerafdruk) en de cijfers per membership.", waarom: "Ringside bewaart geen historie en kan niet per product filteren.", tools: ["/dashboard/memberships"], persoonsgegevens: true },
   { prefix: "ringside/", wat: "Verkoopverloop, stoelstatus, wachtlijst en instroom.", waarom: "Ringside bewaart geen historie; wij leggen het vast.", tools: ["/dashboard/ticketing-stadion", "/dashboard/ticketing-herdgang"], persoonsgegevens: true },
   { prefix: "ticketing-stadion/", wat: "Stadionoverzicht, aanbod en recette.", waarom: "Snel tonen zonder Ringside te bevragen.", tools: ["/dashboard/ticketing-stadion"] },
   { prefix: "ticket-snapshots/", wat: "Beschikbaar en verkocht per event, elke paar uur.", waarom: "Het verloop van de verkoop.", tools: ["/dashboard/ticketing-stadion"] },
@@ -588,7 +590,7 @@ export const BUNNY_ZONES: BunnyZone[] = [
 /* ---------- Automatisering ---------- */
 
 export const GEPLANDE_TAKEN: GeplandeTaak[] = [
-  { id: "ringside-verkoop", naam: "Ringside-verkoop", pad: "/api/ringside/ingest", schema: "0 * * * *", waar: "vercel", omschrijving: "Leest de verkoop uit Ringside in.", diensten: ["ringside", "blob"] },
+  { id: "ringside-verkoop", naam: "Ringside-verkoop", pad: "/api/ringside/ingest", schema: "0 * * * *", waar: "vercel", omschrijving: "Leest de verkoop en de memberships uit Ringside in.", diensten: ["ringside", "blob"] },
   { id: "ringside-stoelen", naam: "Stoelstatus", pad: "/api/ringside/stoelen", schema: "*/15 * * * *", waar: "vercel", omschrijving: "Stoelstatus en stadionoverzicht.", diensten: ["ringside", "blob"] },
   { id: "wachtlijst", naam: "Wachtlijst", pad: "/api/wachtlijst/inlezen", schema: "23 3 * * *", waar: "vercel", omschrijving: "Leest de wachtlijst in uit Ringside.", diensten: ["ringside", "blob"] },
   { id: "psv-play", naam: "PSV Play", pad: "/api/psv-play/snapshot", schema: "0 6 * * *", waar: "vercel", omschrijving: "Legt de cijfers van JW Player van gisteren vast.", diensten: ["jwplayer", "blob"] },

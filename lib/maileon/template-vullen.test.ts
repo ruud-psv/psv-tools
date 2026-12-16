@@ -47,8 +47,9 @@ for (const { naam, html } of TEMPLATES) {
     assert.match(alles, /<b>Parkeren<\/b>/);
     assert.match(alles, /Tot dinsdag!/);
 
-    // De aanhef met het voornaam-token van Maileon; de reservenaam blijft die van het template.
-    assert.ok(teksten(uit).some((t) => /Hoi \[\[% contact 'FIRSTNAME' 'PSV-(supporter|fan)'\]\],/.test(t)));
+    // De aanhef met het voornaam-token van Maileon; wie geen voornaam heeft, is altijd "PSV-fan".
+    assert.ok(teksten(uit).some((t) => /Hoi \[\[% contact 'FIRSTNAME' 'PSV-fan'\]\],/.test(t)));
+    assert.doesNotMatch(teksten(uit).join("\n"), /'PSV-supporter'/);
 
     // De knoppen met een getrackte link met UTM.
     const knoppen = blokkenVan(uit).filter((b) => b.soort === "button");
@@ -67,6 +68,12 @@ for (const { naam, html } of TEMPLATES) {
 
     // De footer: de zin uit de brief.
     assert.match(alles, /Je ontvangt deze e-mail omdat je seizoenkaarthouder bent\./);
+  });
+
+  test(`vullen (${naam}): zonder aanhef uit de brief blijft die van het template, met "PSV-fan"`, () => {
+    const { aanhef: _, ...zonder } = INHOUD;
+    const aanhef = teksten(vulTemplate(html, zonder).html).find((t) => t.includes("FIRSTNAME")) ?? "";
+    assert.match(aanhef, /\[\[% contact 'FIRSTNAME' 'PSV-fan'\]\]/);
   });
 
   test(`vullen (${naam}): het blok uit de brief op grijs komt op grijs`, () => {

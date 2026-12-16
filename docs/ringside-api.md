@@ -361,7 +361,8 @@ De instroom op Ticketing Stadion gebruikt deze tabel; zie
 
 > **Vervangen (november 2026).** De ingest telt nu per kalenderdag en per soort ticket,
 > volgt de productenlijst en vangt een ververste dataset (HTTP 205) af. Zie
-> [ticketing-verloop.md](ticketing-verloop.md). Hieronder de oorspronkelijke opzet.
+> [ticketing-verloop.md](ticketing-verloop.md). Sinds december 2026 leest dezelfde run ook de
+> memberships in, zie [memberships.md](memberships.md). Hieronder de oorspronkelijke opzet.
 
 `/api/ringside/ingest` leest de verkoop in stappen in en draait als cron elk
 uur. Elke run werkt binnen een tijdsbudget, onthoudt met een cursor waar hij
@@ -550,7 +551,7 @@ Precies dát lost het oorspronkelijke probleem op — een gespeelde wedstrijd
 verdwijnt niet meer, want wij bewaren de rijen zelf. Maar het maakt de migratie
 groter dan het vervangen van de bron achter `/api/ticket-feed`: er moet opslag
 bij. Dit project gebruikt Vercel Blob (`lib/blob-snapshots.ts`); Postgres is er
-ooit uit gehaald en `lib/db.ts` is nog een lege stub.
+ooit uit gehaald.
 
 ## 4. Controleren of het werkt
 

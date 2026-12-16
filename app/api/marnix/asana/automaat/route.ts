@@ -9,7 +9,9 @@ import { controleerConcept } from "@/lib/asana/controle-claude";
 import { vraagFeedbackAanpassingen } from "@/lib/asana/feedback-claude";
 import { controleInstructies, feedbackWerkwijze } from "@/lib/asana/werkwijze";
 import { AsanaConfigError, asanaApi, asanaConfig, type AsanaApi } from "@/lib/asana/client";
+import { TEMPLATES } from "@/lib/asana/brief";
 import { mailUitOpzet } from "@/lib/asana/mail";
+import { afzenderLetOp, afzenderVoor } from "@/lib/maileon/afzender";
 import { maileonBytes, maileonConceptApi, maileonVraag, type MaileonConceptApi } from "@/lib/maileon/concept";
 import { asanaSleutel } from "@/lib/maileon/concept-opslag";
 import { zetConceptMetVoorbeeld } from "@/lib/maileon/concept-zetten";
@@ -85,16 +87,22 @@ export async function GET(req: NextRequest) {
       maakConcept: async (invoer, taakGid, opzet) => {
         // Staat er een template voor deze brief in Maileon, dan wordt dat gevuld; anders de HTML van de Mail Builder.
         const tc = await templateConcept(templates, maileon, opzet, invoer);
-        const concept = await zetConceptMetVoorbeeld(tc?.api ?? maileon, tc?.invoer ?? invoer, "automaat (Asana)", {
-          sleutel: asanaSleutel(taakGid),
-          ...(tc && { editor: "cms2" as const }),
-        });
+        // De afzender per template (`lib/maileon/afzender.ts`), alleen bij een nieuw concept.
+        const afzender = afzenderVoor(opzet.template);
+        const concept = await zetConceptMetVoorbeeld(
+          tc?.api ?? maileon,
+          { ...(tc?.invoer ?? invoer), ...(afzender && { afzender }) },
+          "automaat (Asana)",
+          { sleutel: asanaSleutel(taakGid), ...(tc && { editor: "cms2" as const }) }
+        );
+        const letOp = [...(tc?.letOp ?? []), ...afzenderLetOp(TEMPLATES[opzet.template].label, afzender, concept)];
         return {
           mailingId: concept.mailingId,
           nieuw: concept.nieuw,
           naam: concept.naam,
           voorbeeldUrl: new URL(concept.voorbeeldPad, basis).toString(),
-          ...(tc && { template: tc.template.naam, letOp: tc.letOp }),
+          ...(tc && { template: tc.template.naam }),
+          ...(letOp.length && { letOp }),
         };
       },
     });

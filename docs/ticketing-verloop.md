@@ -82,6 +82,10 @@ productenlijst bij tot het eind en leest daarna de verkoop vanaf de cursor.
 - **Ververste dataset.** SeatGeek ververst af en toe alles; Ringside antwoordt dan op een
   oude cursor met HTTP 205. De ingest begint dan vanzelf opnieuw, weer met behoud van de
   oude cijfers. `resets` en `lastResetAt` in het antwoord laten zien of dat gebeurd is.
+- **Memberships rijden mee.** Na de verkoop leest dezelfde run de memberships bij (de verkoop
+  laat de helft van de run over zolang die niet compleet zijn, daarna 30 seconden), met een eigen cursor (`lib/memberships/ingest.ts`). Zolang die nog niet
+  bij zijn, start de run ook de volgende. `?restartMemberships=1` begint alleen de
+  memberships opnieuw. Zie [memberships.md](memberships.md).
 
 ### Wat er misging met de vorige ingest
 
