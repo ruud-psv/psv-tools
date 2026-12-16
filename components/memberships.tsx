@@ -528,15 +528,7 @@ export function Memberships() {
   const summary = payload?.summary ?? null;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <header className="space-y-2">
-        <h1 className="font-heading text-3xl uppercase">Memberships</h1>
-        <p className="lead max-w-3xl">
-          Hoeveel leden Mijn PSV+, de PSV Fanclub en de andere memberships hebben, wie erbij komt, wie verlengt en wie stopt.
-          Uit de Ringside API van SeatGeek; alleen aantallen, geen namen.
-        </p>
-      </header>
-
+    <div className="space-y-6">
       {error && (
         <div className="alert alert--error" role="alert">
           {error}
