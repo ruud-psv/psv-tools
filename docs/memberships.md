@@ -54,8 +54,11 @@ Per groep, zodat wisselen tussen varianten geen nieuw lid en geen stopper opleve
 
 ## Inlezen
 
-Met de verkoop mee: `/api/ringside/ingest` (cron elk uur) leest na de verkoop de memberships bij met
-wat er van het budget over is (`lib/memberships/ingest.ts`). Een eigen cursor op `/v1/sales`, omdat de
+Met de verkoop mee: `/api/ringside/ingest` (cron elk uur) leest na de verkoop de memberships bij
+(`lib/memberships/ingest.ts`). De verkoop laat daar altijd tijd voor over: de helft van de run zolang de
+memberships nog niet compleet zijn, daarna 30 seconden. Zonder die reservering nam een volledige doorloop
+van de verkoop ("Opnieuw beginnen" in Beheer > Crons) elke run het hele budget, en wachtten de
+memberships uren. Een eigen cursor op `/v1/sales`, omdat de
 memberships één keer de hele historie nodig hebben terwijl de verkoop al bij is; zo kan die eerste
 vulling niet aan de verkoopcijfers komen. Daarna leest hij per uur alleen de nieuwe regels.
 
@@ -65,7 +68,9 @@ vulling niet aan de verkoopcijfers komen. Daarna leest hij per uur alleen de nie
   vorige cijfers tot de doorloop klaar is.
 - **Ververste dataset** (HTTP 205): de memberships beginnen vanzelf opnieuw, ook met behoud van de
   vorige cijfers.
-- **Pauzeren** in Beheer > Crons ("Ringside-verkoop") stopt ook de memberships.
+- **Pauzeren** in Beheer > Crons ("Ringside-verkoop") stopt ook de memberships. **Nu draaien** start een
+  run met ketting, dus ook de memberships. **Opnieuw beginnen** begint alleen de verkoop opnieuw; de
+  memberships lopen gewoon door vanaf hun eigen cursor.
 - `?status=1` op `/api/ringside/ingest` toont de voortgang, ook die van de memberships.
 
 Per verkoopregel wint de laatste versie; geldt hij niet meer (retour, verwijderd), dan gaat hij eruit.

@@ -22,8 +22,9 @@ import { readMembershipState } from "@/lib/memberships/store";
  * - `?force=1` negeert het slot van een run die vastligt.
  * - `?status=1` start niets en toont alleen de voortgang, ook als er een run loopt.
  *
- * Na de verkoop leest dezelfde run de memberships bij (`lib/memberships/ingest.ts`),
- * met wat er van het budget over is. Die hebben een eigen cursor op `/v1/sales`:
+ * Na de verkoop leest dezelfde run de memberships bij (`lib/memberships/ingest.ts`).
+ * De verkoop laat daar altijd tijd voor over: de helft van de run zolang de
+ * memberships nog niet compleet zijn, daarna 30 seconden. Die hebben een eigen cursor op `/v1/sales`:
  * ze hebben één keer de hele historie nodig, en zo kan die eerste vulling nooit
  * aan de verkoopcijfers komen. Daarna leest ook die alleen de nieuwe regels.
  * `?restartMemberships=1` begint de memberships opnieuw.
@@ -42,6 +43,16 @@ const DEFAULT_CHAIN = 20;
 
 /** Minder tijd over dan dit na de verkoop: de memberships wachten op de volgende run. */
 const MIN_MEMBERSHIP_MS = 20_000;
+
+/**
+ * Tijd die de verkoop overlaat voor de memberships. Zonder deze reservering
+ * neemt een volledige doorloop van de verkoop (`?restart=1`, of "opnieuw" in
+ * Beheer > Crons) elke run het hele budget, en wachten de memberships uren.
+ * Zolang de memberships nog niet compleet zijn: de helft van de run. Daarna
+ * genoeg voor de regels van een uur.
+ */
+const MEMBERSHIP_SHARE_FIRST_FILL = 0.5;
+const MEMBERSHIP_RESERVE_MS = 30_000;
 
 /**
  * Toegang: de cron met het gedeelde geheim, of een ingelogde gebruiker. Dat
@@ -167,9 +178,19 @@ export async function GET(req: NextRequest) {
   state.runningUntil = new Date(deadline + 60_000).toISOString();
   await writeState(state);
 
+  const membershipState = await readMembershipState().catch(() => null);
+  const membershipsComplete =
+    Boolean(membershipState?.progress?.salesComplete) && searchParams.get("restartMemberships") !== "1";
+  // Nooit meer dan de helft: bij een kort budget (`?seconds=`) blijft de verkoop voorgaan.
+  const membershipReserve = Math.min(
+    membershipsComplete ? MEMBERSHIP_RESERVE_MS : budget * 1000 * MEMBERSHIP_SHARE_FIRST_FILL,
+    budget * 1000 * MEMBERSHIP_SHARE_FIRST_FILL
+  );
+  const salesDeadline = deadline - membershipReserve;
+
   let result: SalesIngestResult | null = null;
   try {
-    result = await runSalesIngest(state, deadline, { restart: searchParams.get("restart") === "1" });
+    result = await runSalesIngest(state, salesDeadline, { restart: searchParams.get("restart") === "1" });
     state.lastError = result.error;
   } catch (error) {
     // De opslag was niet te lezen of te schrijven. Er is niets veranderd.
