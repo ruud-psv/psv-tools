@@ -33,8 +33,7 @@ Wat we **niet** willen weten: wat één collega op een dag heeft gedaan. Zie hoo
 
 - Next.js 15 (App Router) op Vercel, inloggen via SAML (Entra). De sessie kent alleen
   `email` en `name`.
-- **Geen database.** Alles staat als JSON in Vercel Blob; Postgres is bewust verwijderd
-  (`lib/db.ts`).
+- **Geen database.** Alles staat als JSON in Vercel Blob; Postgres is bewust verwijderd.
 - Er wordt nog niets gemeten: geen GA, Vercel Analytics, PostHog of Sentry, en er is geen
   cookiebanner. `@google-analytics/data` leest alleen de publieke sites (Web Verkeer).
 - `lib/tools.ts` is het register van alle tools en `pageForPath()` in `lib/access.ts` koppelt

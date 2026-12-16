@@ -18,6 +18,9 @@ import {
   type MaileonConceptApi,
 } from "./concept";
 import { MaileonFout } from "./rapport";
+import { afzenderVoor } from "./afzender";
+
+const AFZENDER = afzenderVoor("kaartverkoop")!;
 
 const HTML = "<!DOCTYPE html><html><head></head><body><p>Hoi</p></body></html>";
 
@@ -203,6 +206,20 @@ test("client: het voorbeeld wordt zonder contact opgehaald", async () => {
   assert.equal(v.url.searchParams.has("external_id"), false);
 });
 
+test("client: de afzender als naam, adres en eigen antwoordadres", async () => {
+  const { doeFetch, verzoeken } = nepFetch([{ status: 204 }, { status: 200 }, { status: 204 }]);
+  await maileonConceptApi({ apiKey: "k" }, doeFetch).zetAfzender(12, AFZENDER);
+  assert.deepEqual(
+    verzoeken.map((v) => `${v.methode} ${v.url.pathname}`),
+    ["POST /1.0/mailings/12/contents/senderalias", "POST /1.0/mailings/12/contents/sender", "POST /1.0/mailings/12/settings/replyto"]
+  );
+  assert.match(verzoeken[0].body ?? "", /<senderalias><!\[CDATA\[PSV Kaartverkoop\]\]><\/senderalias>/);
+  assert.match(verzoeken[1].body ?? "", /<sender><!\[CDATA\[email@newsletter\.psv\.nl\]\]><\/sender>/);
+  // auto=false: antwoorden gaan naar het eigen adres, niet naar de webmail van Maileon.
+  assert.equal(verzoeken[2].url.searchParams.get("auto"), "false");
+  assert.equal(verzoeken[2].url.searchParams.get("customEmail"), "kaartverkoop@psv.nl");
+});
+
 test("de client kan niet versturen, inplannen of een doelgroep kiezen", () => {
   const bron = readFileSync(new URL("./concept.ts", import.meta.url), "utf8");
   // Alleen de code, niet het commentaar dat uitlegt dat het niet kan.
@@ -214,7 +231,7 @@ test("de client kan niet versturen, inplannen of een doelgroep kiezen", () => {
 
 /* ---------- Concept zetten ---------- */
 
-function nepApi(start: { status?: string; html?: string; bestaat?: boolean } = {}) {
+function nepApi(start: { status?: string; html?: string; bestaat?: boolean; afzenderFout?: string } = {}) {
   const log: string[] = [];
   let html = start.html ?? "";
   const api: MaileonConceptApi = {
@@ -222,6 +239,10 @@ function nepApi(start: { status?: string; html?: string; bestaat?: boolean } = {
     async zetHtml(id, h) { log.push(`zetHtml ${id}`); html = `${h}<!-- door Maileon opgeslagen -->`; },
     async zetOnderwerp(id) { log.push(`zetOnderwerp ${id}`); },
     async zetPreviewTekst(id) { log.push(`zetPreviewTekst ${id}`); },
+    async zetAfzender(id, a) {
+      if (start.afzenderFout) throw new MaileonFout(start.afzenderFout, 400);
+      log.push(`zetAfzender ${id} ${a.naam}`);
+    },
     async leesHtml() { return html; },
     async leesStatus(id) {
       if (start.bestaat === false) throw new MaileonFout("not found", 404);
@@ -234,6 +255,28 @@ function nepApi(start: { status?: string; html?: string; bestaat?: boolean } = {
 }
 
 const INVOER = { naam: "Naam", onderwerp: "Onderwerp", previewTekst: "Kort", html: HTML };
+
+test("zetConcept: zet de afzender bij een nieuw concept", async () => {
+  const { api, log } = nepApi();
+  const uit = await zetConcept(api, { ...INVOER, afzender: AFZENDER });
+  assert.deepEqual(log, ["maakAan Naam", "zetHtml 99", "zetPreviewTekst 99", "zetAfzender 99 PSV Kaartverkoop"]);
+  assert.equal(uit.afzenderFout, undefined);
+});
+
+test("zetConcept: laat de afzender van een bestaand concept staan", async () => {
+  const opgeslagen = "<html>oud</html>";
+  const { api, log } = nepApi({ html: opgeslagen });
+  await zetConcept(api, { ...INVOER, afzender: AFZENDER }, { mailingId: 12, hash: htmlHash(opgeslagen) });
+  assert.ok(!log.some((r) => r.startsWith("zetAfzender")));
+});
+
+test("zetConcept: een afzender die niet lukt, houdt het concept niet tegen", async () => {
+  const { api } = nepApi({ afzenderFout: "invalid sender domain" });
+  const uit = await zetConcept(api, { ...INVOER, afzender: AFZENDER });
+  assert.equal(uit.mailingId, 99);
+  assert.equal(uit.nieuw, true);
+  assert.equal(uit.afzenderFout, "invalid sender domain");
+});
 
 test("zetConcept: nieuw concept, met hash van wat Maileon opsloeg", async () => {
   const { api, log } = nepApi();

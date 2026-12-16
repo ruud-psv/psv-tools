@@ -122,6 +122,7 @@ const basis: MaileonConceptApi = {
   async zetHtml() { throw new Error("de oude editor hoort niet"); },
   async zetOnderwerp() {},
   async zetPreviewTekst() {},
+  async zetAfzender() {},
   async leesHtml() { throw new Error("de oude editor hoort niet"); },
   async leesStatus() { return "draft"; },
   async leesVoorbeeld() { return null; },
