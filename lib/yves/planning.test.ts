@@ -112,7 +112,7 @@ test("annuleer, teDoen en afgehandeld: alleen wat nog gepland staat", () => {
   assert.deepEqual(teDoen(klaar, NU), []);
 });
 
-test("zichtbaar en opschonen: gepland op volgorde, recent een week, bewaard twee maanden", () => {
+test("zichtbaar en opschonen: gepland op volgorde, mislukt een week, bewaard twee maanden", () => {
   const basis: GeplandeUitzet = {
     id: "x",
     advertentieId: "a",
@@ -130,13 +130,15 @@ test("zichtbaar en opschonen: gepland op volgorde, recent een week, bewaard twee
     { ...basis, id: "later" },
     { ...basis, id: "eerder", op: "2026-12-20T09:00:00+0100" },
     { ...basis, id: "gisteren", status: "uitgezet", afgehandeld: "2026-12-15T17:00:00.000Z" },
+    { ...basis, id: "mislukt", status: "mislukt", afgehandeld: "2026-12-15T18:00:00.000Z" },
     { ...basis, id: "oud", status: "mislukt", afgehandeld: "2026-12-01T17:00:00.000Z" },
     { ...basis, id: "heel-oud", status: "geannuleerd", afgehandeld: "2026-09-01T17:00:00.000Z" },
   ];
   const z = zichtbaar(items, NU);
   assert.deepEqual(z.gepland.map((g) => g.id), ["eerder", "later"]);
-  assert.deepEqual(z.recent.map((g) => g.id), ["gisteren"]);
-  assert.deepEqual(opschonen(items, NU).map((g) => g.id), ["later", "eerder", "gisteren", "oud"]);
+  // Alleen wat de afgelopen week mislukte; wat lukte staat in het logboek.
+  assert.deepEqual(z.mislukt.map((g) => g.id), ["mislukt"]);
+  assert.deepEqual(opschonen(items, NU).map((g) => g.id), ["later", "eerder", "gisteren", "mislukt", "oud"]);
 });
 
 test("pauzeArgumenten: alleen pauzeren, langs de harde grens van de knop", () => {
@@ -151,8 +153,8 @@ test("pauzeArgumenten: alleen pauzeren, langs de harde grens van de knop", () =>
 });
 
 test("momentTekst: zoals het Paid Team het leest", () => {
-  assert.deepEqual(momentTekst("2026-12-16T18:00:00+0100", NU), { tekst: "16 december 18:00", nog: "vandaag", binnenkort: true });
-  assert.deepEqual(momentTekst("2026-12-17T09:00:00+0100", NU), { tekst: "17 december 09:00", nog: "morgen", binnenkort: true });
-  assert.deepEqual(momentTekst("2026-12-24T18:00:00+0100", NU), { tekst: "24 december 18:00", nog: "over 8 dagen", binnenkort: false });
-  assert.equal(momentTekst("2026-12-10T23:59:00+0100", NU).nog, "voorbij");
+  assert.deepEqual(momentTekst("2026-12-16T18:00:00+0100", NU), { tekst: "vandaag 18:00", binnenkort: true });
+  assert.deepEqual(momentTekst("2026-12-17T09:00:00+0100", NU), { tekst: "morgen 09:00", binnenkort: true });
+  assert.deepEqual(momentTekst("2026-12-24T18:00:00+0100", NU), { tekst: "24 dec 18:00", binnenkort: false });
+  assert.deepEqual(momentTekst("2026-12-10T23:59:00+0100", NU), { tekst: "10 dec 23:59", binnenkort: false });
 });

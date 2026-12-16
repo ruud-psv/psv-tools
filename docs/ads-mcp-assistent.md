@@ -235,14 +235,14 @@ vakantie begint, terwijl de advertentieset blijft lopen. Meta kent geen
 einddatum per advertentie (alleen per advertentieset en campagne), dus PSV
 Tools onthoudt het moment en zet de advertentie dan zelf op pauze.
 
-Het tabblad **Planning** toont per advertentieset (die aan staat) de
-advertenties die aan staan, met wat er per advertentie is ingepland, en
-bovenaan de lijst **Ingepland** (eerstvolgende eerst, met Annuleren) en wat
-de afgelopen week is uitgevoerd, mislukt of geannuleerd. Zoeken op
-campagne, advertentieset of advertentie kan.
+Het tabblad **Planning** is bewust kaal: per advertentieset (die aan staat)
+de advertenties die aan staan, met wat er per advertentie is ingepland, en
+bovenaan de lijst **Ingepland** (eerstvolgende eerst, met Annuleren). Wat
+de afgelopen week mislukte staat daar ook, in rood; wat lukte staat in het
+logboek.
 
 1. Vink advertenties aan (of een hele advertentieset), kies een datum en tijd
-   (Nederlandse tijd) en klik **Uitzetten inplannen**. Na bevestigen bewaart
+   (Nederlandse tijd) en klik **Inplannen**. Na bevestigen bewaart
    de route (`app/api/yves/paid-ads/planning/route.ts`) het moment. Er
    verandert dan nog niets bij Meta. Had een advertentie al een moment, dan
    komt het nieuwe ervoor in de plaats.
@@ -275,23 +275,23 @@ voorstel uit de chat.
 
 ### Tijdelijk budget per advertentieset
 
-Het dagbudget van een advertentieset voor een periode verhogen (of
-verlagen), en daarna vanzelf terug. Meta kent dat ook niet, dus ook dit
+Het dagbudget van een advertentieset voor een periode verhogen, en daarna
+vanzelf terug. Meta kent dat ook niet, dus ook dit
 onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 
 - Op het tabblad Planning staat per advertentieset het dagbudget en een
-  knop **Tijdelijk budget**: nieuw dagbudget, van (of **Nu**) en tot en met,
-  in Nederlandse tijd. Na bevestigen plant de route
+  knop **Budget**: nieuw (hoger) dagbudget, van en tot en met, in
+  Nederlandse tijd. Na bevestigen plant de route
   `app/api/yves/paid-ads/planning/budget/route.ts` het in; er verandert dan
   nog niets bij Meta.
 - Dezelfde cron zet aan het begin `daily_budget` op het nieuwe bedrag en
   onthoudt het dagbudget van dat moment. Aan het eind zet hij het daarnaar
   terug, maar alleen als het dagbudget nog het tijdelijke bedrag is: heeft
-  iemand het intussen zelf aangepast, dan blijft dat staan ("Niet
-  teruggezet", met de reden). Terugzetten gaat voor verhogen.
+  iemand het intussen zelf aangepast, dan blijft dat staan. Terugzetten
+  gaat voor verhogen.
 - Lukt een stap niet (Meta niet bereikbaar, of het huidige budget niet te
   lezen), dan probeert hij het de volgende ronde opnieuw, tot drie keer.
-  Daarna staat er "Mislukt" met wat je zelf moet doen. Verhogen gebeurt
+  Daarna staat het in rood onder Ingepland, met wat je zelf moet doen. Verhogen gebeurt
   alleen als het huidige dagbudget bekend is, anders weet hij niet waarnaar
   terug.
 - Onder Ingepland staat wat gepland staat en wat loopt, met **Annuleren**
@@ -301,7 +301,7 @@ onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 
 Grenzen, op de stand bij Meta zelf: alleen advertentiesets die aan staan
 met een eigen dagbudget (niet een budget op de campagne, geen
-looptijdbudget); minstens € 1 en hoogstens tien keer het huidige dagbudget
+looptijdbudget); hoger dan het huidige dagbudget en hoogstens tien keer zo hoog
 (tegen tikfouten); een periode van minstens een uur en hoogstens drie
 maanden, binnen een jaar; geen twee tijdelijke budgetten tegelijk op één
 advertentieset. Een grote budgetwijziging kan bij Meta de leerfase

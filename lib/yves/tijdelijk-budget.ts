@@ -1,11 +1,11 @@
 import type { MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 
 import { controleerToolArgumenten } from "./analyse";
-import { tijdKort, tijdstip } from "./planning";
+import { tijdKort, tijdLijst, tijdstip } from "./planning";
 
 /**
  * Tijdelijk budget op `/yves/paid-ads`: het dagbudget van een advertentieset
- * voor een periode verhogen (of verlagen), en daarna vanzelf terugzetten.
+ * voor een periode verhogen, en daarna vanzelf terugzetten.
  * Meta kent dat niet, dus PSV Tools onthoudt de periode; de cron
  * `/api/yves/paid-ads/planning/uitvoeren` (elke vijf minuten) zet het budget
  * aan het begin op het nieuwe bedrag en aan het eind terug.
@@ -91,7 +91,7 @@ export function controleerPeriode(van: string, tot: string, nu: Date): string | 
 /** Mag dit dagbudget? `null` als het mag, anders de reden. */
 export function controleerBedrag(centen: number, huidig: number): string | null {
   if (!Number.isInteger(centen) || centen < MIN_CENTEN) return "Kies een dagbudget van minstens € 1.";
-  if (centen === huidig) return "Dit is al het dagbudget.";
+  if (centen <= huidig) return `Kies een hoger dagbudget dan nu (${euroUitCenten(huidig)}).`;
   if (centen > huidig * MAX_FACTOR) {
     return `Meer dan ${MAX_FACTOR} keer het huidige dagbudget (${euroUitCenten(huidig)}) gaat niet via de planning. Klopt het bedrag? Doe het dan in Ads Manager.`;
   }
@@ -205,12 +205,16 @@ export function annuleerBudget(budgetten: TijdelijkBudget[], id: string, door: s
   });
 }
 
-/** Voor de pagina: wat gepland staat of loopt, en wat de afgelopen week klaar is. */
-export function zichtbareBudgetten(budgetten: TijdelijkBudget[], nu: Date): { lopend: TijdelijkBudget[]; klaar: TijdelijkBudget[] } {
+/**
+ * Voor de pagina: wat gepland staat of loopt, en wat de afgelopen week
+ * mislukte (dan moet iemand het budget zelf terugzetten). Wat lukte, staat in
+ * het logboek.
+ */
+export function zichtbareBudgetten(budgetten: TijdelijkBudget[], nu: Date): { lopend: TijdelijkBudget[]; mislukt: TijdelijkBudget[] } {
   return {
     lopend: budgetten.filter((b) => LOPEND.includes(b.status)).sort((a, b) => (tijdstip(a.van) ?? 0) - (tijdstip(b.van) ?? 0)),
-    klaar: budgetten
-      .filter((b) => !LOPEND.includes(b.status) && nu.getTime() - (Date.parse(b.afgehandeld ?? b.gemaakt) || 0) < ZICHTBAAR_MS)
+    mislukt: budgetten
+      .filter((b) => b.status === "mislukt" && nu.getTime() - (Date.parse(b.afgehandeld ?? b.gemaakt) || 0) < ZICHTBAAR_MS)
       .sort((a, b) => (b.afgehandeld ?? "").localeCompare(a.afgehandeld ?? "")),
   };
 }
@@ -232,6 +236,13 @@ export function budgetArgumenten(
   const props = (schema?.properties ?? {}) as Record<string, { type?: unknown } | undefined>;
   const args = { entity_id: id, fields: props.fields?.type === "string" ? JSON.stringify(velden) : velden };
   return controleerToolArgumenten(JSON.stringify(args));
+}
+
+/** "20 dec 09:00 – 24 dec 23:59", voor de lijsten. */
+export function periodeKort(b: Pick<TijdelijkBudget, "van" | "tot">): string {
+  const van = tijdstip(b.van);
+  const tot = tijdstip(b.tot);
+  return `${van === null ? b.van : tijdLijst(van)} – ${tot === null ? b.tot : tijdLijst(tot)}`;
 }
 
 /** "€ 50 → € 100 per dag, 20 december 09:00 t/m 24 december 23:59". */

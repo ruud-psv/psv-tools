@@ -23,7 +23,7 @@ export const TIJDZONE = "Europe/Amsterdam";
 const MAX_VOORUIT_MS = 366 * 86_400_000;
 /** Zo ver vooruit moet een moment minstens liggen. */
 const MIN_VOORUIT_MS = 10 * 60_000;
-/** Zo lang blijft een uitgevoerde of geannuleerde planning zichtbaar, en zo lang bewaard. */
+/** Zo lang blijft iets dat mislukte zichtbaar op de pagina, en zo lang blijft alles bewaard. */
 const ZICHTBAAR_MS = 7 * 86_400_000;
 const BEWAARD_MS = 60 * 86_400_000;
 /** Zoveel advertenties mogen in één keer worden ingepland. */
@@ -229,12 +229,16 @@ export function opschonen(items: GeplandeUitzet[], nu: Date): GeplandeUitzet[] {
   );
 }
 
-/** Voor de pagina: wat gepland staat (eerstvolgende eerst), en wat de afgelopen week is afgehandeld (nieuwste eerst). */
-export function zichtbaar(items: GeplandeUitzet[], nu: Date): { gepland: GeplandeUitzet[]; recent: GeplandeUitzet[] } {
+/**
+ * Voor de pagina: wat gepland staat (eerstvolgende eerst), en wat de
+ * afgelopen week mislukte (nieuwste eerst), zodat niemand dat mist. Wat wel
+ * lukte, staat in het logboek.
+ */
+export function zichtbaar(items: GeplandeUitzet[], nu: Date): { gepland: GeplandeUitzet[]; mislukt: GeplandeUitzet[] } {
   return {
     gepland: items.filter((g) => g.status === "gepland").sort((a, b) => (tijdstip(a.op) ?? 0) - (tijdstip(b.op) ?? 0)),
-    recent: items
-      .filter((g) => g.status !== "gepland" && nu.getTime() - (Date.parse(g.afgehandeld ?? g.gemaakt) || 0) < ZICHTBAAR_MS)
+    mislukt: items
+      .filter((g) => g.status === "mislukt" && nu.getTime() - (Date.parse(g.afgehandeld ?? g.gemaakt) || 0) < ZICHTBAAR_MS)
       .sort((a, b) => (b.afgehandeld ?? "").localeCompare(a.afgehandeld ?? "")),
   };
 }
@@ -266,12 +270,19 @@ export function tijdKort(ms: number): string {
   return `${datum} ${tijd}`;
 }
 
-/** "24 december 18:00 · over 8 dagen"; `binnenkort` als het binnen 48 uur is. */
-export function momentTekst(op: string | null, nu: Date): { tekst: string; nog: string | null; binnenkort: boolean } {
+/** "24 dec 18:00", in Nederlandse tijd: voor de lijsten. */
+export function tijdLijst(ms: number): string {
+  const datum = new Date(ms).toLocaleDateString("nl-NL", { day: "numeric", month: "short", timeZone: TIJDZONE });
+  const tijd = new Date(ms).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: TIJDZONE });
+  return `${datum} ${tijd}`;
+}
+
+/** "vandaag 18:00", "morgen 09:00" of "24 dec 18:00"; `binnenkort` als het binnen 48 uur is. */
+export function momentTekst(op: string | null, nu: Date): { tekst: string; binnenkort: boolean } {
   const t = tijdstip(op);
-  if (t === null) return { tekst: "", nog: null, binnenkort: false };
-  if (t <= nu.getTime()) return { tekst: tijdKort(t), nog: "voorbij", binnenkort: false };
+  if (t === null) return { tekst: "", binnenkort: false };
   const dagen = Math.round((Date.parse(dag(t)) - Date.parse(dag(nu.getTime()))) / 86_400_000);
-  const nog = dagen === 0 ? "vandaag" : dagen === 1 ? "morgen" : `over ${dagen} dagen`;
-  return { tekst: tijdKort(t), nog, binnenkort: t - nu.getTime() < 48 * 3_600_000 };
+  const uur = new Date(t).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: TIJDZONE });
+  const tekst = t > nu.getTime() && dagen === 0 ? `vandaag ${uur}` : t > nu.getTime() && dagen === 1 ? `morgen ${uur}` : tijdLijst(t);
+  return { tekst, binnenkort: t > nu.getTime() && t - nu.getTime() < 48 * 3_600_000 };
 }

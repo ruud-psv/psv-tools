@@ -15,6 +15,7 @@ import {
   naVerhogen,
   opschonenBudgetten,
   overlapt,
+  periodeKort,
   periodeTekst,
   zichtbareBudgetten,
   type TijdelijkBudget,
@@ -53,11 +54,12 @@ test("controleerPeriode: vanaf nu, minstens een uur, hoogstens drie maanden", ()
   assert.match(controleerPeriode("onzin", "2026-12-24T23:59:00+0100", NU) ?? "", /bestaand begin en eind/);
 });
 
-test("controleerBedrag: minstens € 1, anders dan nu, en geen tikfout", () => {
+test("controleerBedrag: minstens € 1, hoger dan nu, en geen tikfout", () => {
   assert.equal(controleerBedrag(10000, 5000), null);
-  assert.equal(controleerBedrag(2500, 5000), null); // verlagen mag ook
   assert.match(controleerBedrag(50, 5000) ?? "", /minstens € 1/);
-  assert.match(controleerBedrag(5000, 5000) ?? "", /al het dagbudget/);
+  // Alleen verhogen.
+  assert.match(controleerBedrag(5000, 5000) ?? "", /hoger dagbudget dan nu \(€ 50\)/);
+  assert.match(controleerBedrag(2500, 5000) ?? "", /hoger dagbudget/);
   assert.match(controleerBedrag(500000, 5000) ?? "", /Meer dan 10 keer het huidige dagbudget \(€ 50\)/);
 });
 
@@ -132,12 +134,14 @@ test("zichtbareBudgetten en opschonen", () => {
     budget({ id: "later", van: "2026-12-27T09:00:00+0100", tot: "2026-12-28T09:00:00+0100" }),
     budget({ id: "loopt", status: "verhoogd" }),
     budget({ id: "gisteren", status: "teruggezet", afgehandeld: "2026-12-15T23:00:00.000Z" }),
+    budget({ id: "mislukt", status: "mislukt", afgehandeld: "2026-12-15T23:30:00.000Z" }),
     budget({ id: "oud", status: "teruggezet", afgehandeld: "2026-09-01T23:00:00.000Z" }),
   ];
   const z = zichtbareBudgetten(lijst, NU);
   assert.deepEqual(z.lopend.map((b) => b.id), ["loopt", "later"]);
-  assert.deepEqual(z.klaar.map((b) => b.id), ["gisteren"]);
-  assert.deepEqual(opschonenBudgetten(lijst, NU).map((b) => b.id), ["later", "loopt", "gisteren"]);
+  // Alleen wat mislukte; wat lukte staat in het logboek.
+  assert.deepEqual(z.mislukt.map((b) => b.id), ["mislukt"]);
+  assert.deepEqual(opschonenBudgetten(lijst, NU).map((b) => b.id), ["later", "loopt", "gisteren", "mislukt"]);
 });
 
 test("budgetArgumenten: dagbudget in centen, langs de harde grens van de knop", () => {
@@ -154,5 +158,6 @@ test("teksten: bedragen en periode zoals het Paid Team ze leest", () => {
   assert.equal(euroUitCenten(5000), "€ 50");
   assert.equal(euroUitCenten(5250), "€ 52,50");
   assert.equal(periodeTekst(budget(), 5000), "€ 50 → € 100 per dag, 20 december 09:00 t/m 24 december 23:59");
+  assert.equal(periodeKort(budget()), "20 dec 09:00 – 24 dec 23:59");
   assert.equal(periodeTekst(budget({ oorspronkelijk: 4000 }), 5000), "€ 40 → € 100 per dag, 20 december 09:00 t/m 24 december 23:59");
 });
