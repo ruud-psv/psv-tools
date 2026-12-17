@@ -40,6 +40,7 @@ export function mcpToolsUit(
         page: server.page,
         description: `${tool.description || tool.title || tool.name}\n\n(Via MCP, rechtstreeks van ${server.name}.)`,
         inputSchema: modelInputSchema(tool.inputSchema),
+        soort: "extern",
         lees(invoer) {
           const gelezen = checkToolInput(tool.inputSchema, invoer);
           return "error" in gelezen ? { fout: gelezen.error } : { invoer: gelezen.input };

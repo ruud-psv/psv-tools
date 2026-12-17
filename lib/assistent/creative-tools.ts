@@ -50,6 +50,11 @@ export function creativeTools({
           label: "Paid Ads · Beeld voor een stuk",
           page: "/dashboard/paid-ads",
           geenBron: true,
+          soort: "actie",
+          vatSamen: (tekst) => {
+            const klaar = tekst.split("\n").filter((r) => /^\d+: https?:\/\//.test(r)).length;
+            return `${klaar} ${klaar === 1 ? "beeld" : "beelden"} klaargezet`;
+          },
           description: `Zet het beeld van Meta-advertenties klaar voor een rapport of slide deck, en geeft per advertentie een url. Gebruik die url als url van een afbeelding-blok of van de foto van een slide; een andere url mag niet. Bij een video is het een stilstaand beeld. Hooguit ${MAX_CREATIVES} per keer.`,
           inputSchema: {
             type: "object",
@@ -99,6 +104,8 @@ export function creativeTools({
       name: CREATIVE_TOOL_NAAM,
       label: "Paid Ads · Creatives tonen",
       page: "/dashboard/paid-ads",
+      soort: "actie",
+      vatSamen: () => "Getoond als kaart",
       description: `Laat Meta-advertenties (Facebook en Instagram) zien in de chat: per advertentie een kaart met de afbeelding of video en de copy, onder je antwoord. Gebruik dit altijd als de collega een creative of advertentie wil zien, en als je in je antwoord specifieke advertenties uitlicht (de beste, de slechtste, een vergelijking). Geef de advertentie-ID's in de volgorde waarin je ze bespreekt, hooguit ${MAX_CREATIVES}. De ID's staan in de kolom ad_id van het rapport op niveau "ad". Je krijgt de copy terug; herhaal die niet woordelijk, de collega ziet hem op de kaart.`,
       inputSchema: {
         type: "object",

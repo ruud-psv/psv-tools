@@ -145,6 +145,9 @@ export function stukTools({
     return `${wat}. ${samenvatting(stuk)}\nDe collega ziet het stuk naast de chat en kan het daar delen of afdrukken.`;
   }
 
+  /** Voor de zoekstappen: het begin van wat `bewaar` teruggaf, zoals "Stuk gemaakt". */
+  const wasGedaan = (tekst: string) => tekst.split(".")[0];
+
   function alsToolFout(err: unknown): never {
     if (err instanceof StukFout) throw new ToolFout(err.message);
     throw err;
@@ -156,6 +159,8 @@ export function stukTools({
       label: "Stuk · Maken",
       page: "/dashboard/assistent",
       geenBron: true,
+      soort: "actie",
+      vatSamen: wasGedaan,
       description:
         "Maakt het stuk bij dit gesprek: een rapport of een slide deck, opgebouwd uit blokken. Is er al een stuk, dan vervangt dit de hele inhoud (de vorige versie blijft bewaard). Gebruik dit alleen als de collega om een rapport, one-pager, presentatie, deck of iets om te delen vraagt. Voor kleine aanpassingen: stuk_bijwerken.",
       inputSchema: {
@@ -198,6 +203,8 @@ export function stukTools({
       label: "Stuk · Bijwerken",
       page: "/dashboard/assistent",
       geenBron: true,
+      soort: "actie",
+      vatSamen: wasGedaan,
       description:
         'Past het stuk bij dit gesprek aan, zonder de rest opnieuw te maken. Bij een deck: {actie: "slide_toevoegen", slide, na?: slide-id of "begin"} (zonder na: vóór de afsluiting), {actie: "slide_wijzigen", slide_id, slide} (alleen de velden die je meegeeft veranderen; null haalt een veld weg; ook layout), {actie: "slide_verwijderen", slide_id}, {actie: "slide_verplaatsen", slide_id, na}. Bij een rapport: {actie: "toevoegen", blok, na?: blok-id of "begin"}, {actie: "wijzigen", blok_id, blok} (vervangt de inhoud; zonder opmaak blijft de opmaak staan), {actie: "opmaken", blok_id, opmaak} (alleen de vorm: grootte, achtergrond, nadruk, kernboodschap; null of "" haalt een veld weg), {actie: "verwijderen", blok_id}, {actie: "verplaatsen", blok_id, na: blok-id of "begin"}. Met titel, ondertitel of soort verander je die; soort "deck" zet hetzelfde stuk op slides. Alles of niets: klopt één actie niet, dan verandert er niets.',
       inputSchema: {

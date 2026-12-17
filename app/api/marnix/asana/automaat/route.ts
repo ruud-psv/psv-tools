@@ -13,6 +13,8 @@ import { TEMPLATES } from "@/lib/asana/brief";
 import { mailUitOpzet } from "@/lib/asana/mail";
 import { afzenderLetOp, afzenderVoor } from "@/lib/maileon/afzender";
 import { maileonBytes, maileonConceptApi, maileonVraag, type MaileonConceptApi } from "@/lib/maileon/concept";
+import { accountNaam, type MaileonAccountId } from "@/lib/maileon/accounts";
+import { accountConfig, conceptAccount } from "@/lib/maileon/concept-account";
 import { asanaSleutel } from "@/lib/maileon/concept-opslag";
 import { zetConceptMetVoorbeeld } from "@/lib/maileon/concept-zetten";
 import { bunnyConfig, bunnyOpslag } from "@/lib/bunny/opslag";
@@ -51,18 +53,29 @@ export async function GET(req: NextRequest) {
   if (!(await magDraaien(req))) return NextResponse.json({ error: "Geen toegang." }, { status: 401 });
 
   let asana: AsanaApi;
-  let maileon: MaileonConceptApi;
   let templates: MaileonTemplatesApi;
   try {
     asana = asanaApi(asanaConfig());
+    // De templates staan in het PSV-account; de mailing komt in het account van het template (`concept-account.ts`).
     const cfg = maileonConfig();
-    maileon = maileonConceptApi(cfg);
     templates = maileonTemplatesApi(maileonVraag(cfg), maileonBytes(cfg));
   } catch (err) {
     const melding = err instanceof AsanaConfigError || err instanceof MaileonConfigError ? err.message : "Configuratie ontbreekt.";
     console.error(`[asana/automaat] ${melding}`);
     return NextResponse.json({ error: melding }, { status: 500 });
   }
+
+  // Per account de clients, pas als een taak ze nodig heeft. Een ontbrekende sleutel is een storing voor die taak.
+  const clients = new Map<MaileonAccountId, { maileon: MaileonConceptApi; templates: MaileonTemplatesApi }>();
+  const clientsVoor = (account: MaileonAccountId) => {
+    let c = clients.get(account);
+    if (!c) {
+      const cfg = accountConfig(account);
+      c = { maileon: maileonConceptApi(cfg), templates: maileonTemplatesApi(maileonVraag(cfg), maileonBytes(cfg)) };
+      clients.set(account, c);
+    }
+    return c;
+  };
 
   const basis = publiekeBasis(req);
   try {
@@ -85,15 +98,18 @@ export async function GET(req: NextRequest) {
         return { html: mail.html, problemen: mail.problemen };
       },
       maakConcept: async (invoer, taakGid, opzet) => {
+        // Het account waar de mail in hoort, zoals PSV Operational voor PSV Business.
+        const account = conceptAccount(opzet.template);
+        const doel = clientsVoor(account);
         // Staat er een template voor deze brief in Maileon, dan wordt dat gevuld; anders de HTML van de Mail Builder.
-        const tc = await templateConcept(templates, maileon, opzet, invoer);
+        const tc = await templateConcept(templates, doel.maileon, opzet, invoer, doel.templates);
         // De afzender per template (`lib/maileon/afzender.ts`), alleen bij een nieuw concept.
         const afzender = afzenderVoor(opzet.template);
         const concept = await zetConceptMetVoorbeeld(
-          tc?.api ?? maileon,
+          tc?.api ?? doel.maileon,
           { ...(tc?.invoer ?? invoer), ...(afzender && { afzender }) },
           "automaat (Asana)",
-          { sleutel: asanaSleutel(taakGid), ...(tc && { editor: "cms2" as const }) }
+          { sleutel: asanaSleutel(taakGid), account, ...(tc && { editor: "cms2" as const }) }
         );
         const letOp = [...(tc?.letOp ?? []), ...afzenderLetOp(TEMPLATES[opzet.template].label, afzender, concept)];
         return {
@@ -101,6 +117,7 @@ export async function GET(req: NextRequest) {
           nieuw: concept.nieuw,
           naam: concept.naam,
           voorbeeldUrl: new URL(concept.voorbeeldPad, basis).toString(),
+          account: accountNaam(account),
           ...(tc && { template: tc.template.naam }),
           ...(letOp.length && { letOp }),
         };

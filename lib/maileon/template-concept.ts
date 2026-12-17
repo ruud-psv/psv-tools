@@ -90,12 +90,17 @@ export interface TemplateConcept {
  * te zetten. `null` als er voor dit template geen staat in de map: dan de
  * HTML van de Mail Builder. Een template dat PSV Tools niet kan vullen geeft
  * een `ConceptFout` (een reactie in Asana, geen storing).
+ *
+ * `templates` is het account waar het template staat (het PSV-account), `doel`
+ * het account waar de mailing in komt (`concept-account.ts`); zonder `doel`
+ * hetzelfde account. `basis` hoort bij `doel`.
  */
 export async function templateConcept(
   templates: MaileonTemplatesApi,
   basis: MaileonConceptApi,
   opzet: MailOpzet,
-  gegevens: SchoneInvoer
+  gegevens: SchoneInvoer,
+  doel: MaileonTemplatesApi = templates
 ): Promise<TemplateConcept | null> {
   const brief = { template: opzet.template, label: TEMPLATES[opzet.template].label, templateNaam: opzet.templateNaam };
   // Een template dat PSV Tools niet kan vullen: niet eens de lijst ophalen.
@@ -118,7 +123,7 @@ export async function templateConcept(
     throw err;
   }
   return {
-    api: cms2ConceptApi(basis, templates, bestanden),
+    api: cms2ConceptApi(basis, doel, bestanden),
     invoer: { ...gegevens, html: gevuld.html },
     template,
     letOp: [...letOp, ...gevuld.letOp],

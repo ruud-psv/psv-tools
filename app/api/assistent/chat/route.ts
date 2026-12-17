@@ -17,6 +17,7 @@ import { maakTitel } from "@/lib/assistent/titel";
 import { inhoudVan, samenvatting, type Stuk } from "@/lib/stukken/model";
 import { getStuk, saveStuk } from "@/lib/stukken/store";
 import { isGesprekId, nieuwGesprekId, parseBerichten, titelVan, type GesprekStap } from "@/lib/kennisbank-gesprekken";
+import { beginStap, rondStapAf, waaromVan } from "@/lib/assistent/stappen";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
@@ -33,9 +34,10 @@ import { meetModelgebruik } from "@/lib/modellen/meten";
  * Het antwoord komt binnen als regels JSON terwijl het model schrijft:
  * `{t:"tekst",d}` voor een stuk tekst, `{t:"creatives",creatives}` met
  * advertenties die als kaart onder het antwoord komen, `{t:"bron",naam,label,href}` zodra een
- * tool is gebruikt, `{t:"stap",label,invoer,ok,melding?}` voor elke
- * tool-aanroep (zodat je ziet wat er is gezocht) en `{t:"fout",d}` als het
- * misgaat. Het id van het gesprek
+ * tool is gebruikt, `{t:"stap",id,...}` voor elke tool-aanroep (eerst met
+ * `bezig`, dan met wat hij opleverde; zie `lib/assistent/stappen.ts`),
+ * `{t:"vaardigheden",namen}` met de vaardigheden die bij elke vraag gelden,
+ * en `{t:"fout",d}` als het misgaat. Het id van het gesprek
  * staat in de header `X-Gesprek-Id`.
  */
 
@@ -93,25 +95,6 @@ const WEIGERING = "Op deze vraag kan ik geen antwoord geven. Probeer het anders 
 
 /** Zoveel stappen per antwoord worden getoond en bewaard. */
 const MAX_STAPPEN = 40;
-
-function kort(tekst: string, max: number): string {
-  return tekst.length > max ? `${tekst.slice(0, max - 1)}…` : tekst;
-}
-
-/** Een tool-aanroep zoals de collega hem onder het antwoord ziet. */
-function stapVan(
-  tools: ChatTool[],
-  aanroep: Anthropic.Beta.BetaToolUseBlock,
-  resultaat: Anthropic.Beta.BetaToolResultBlockParam
-): GesprekStap {
-  const ok = !resultaat.is_error;
-  return {
-    label: tools.find((t) => t.name === aanroep.name)?.label ?? aanroep.name,
-    invoer: kort(JSON.stringify(aanroep.input ?? {}), 400),
-    ok,
-    ...(!ok && typeof resultaat.content === "string" && { melding: kort(resultaat.content, 300) }),
-  };
-}
 
 type Bericht = Anthropic.Beta.BetaMessageParam;
 
@@ -182,6 +165,8 @@ export async function POST(req: NextRequest) {
   const metCreatives = access.pages.includes("/dashboard/paid-ads") && isMetaConfigured();
   // De vaardigheden uit Beheer > Assistent die deze collega krijgt.
   const vaardigheden = vaardighedenVoor(await readVaardigheden(), access.pages);
+  // Die met "moet" staan altijd in de prompt: de chat toont ze bij de zoekstappen.
+  const vasteVaardigheden = vaardigheden.filter((v) => v.assistent === "moet").map((v) => v.naam);
   const leesVaardigheid = vaardigheidTool(vaardigheden);
   const tools = [
     ...bronTools,
@@ -243,6 +228,7 @@ export async function POST(req: NextRequest) {
       const stappen: GesprekStap[] = [];
       // Alle rondes van deze vraag samen als één prompt in Beheer > Gebruik > Modelgebruik.
       const meter = meetModelgebruik("assistent");
+      if (vasteVaardigheden.length > 0) stuur({ t: "vaardigheden", namen: vasteVaardigheden });
 
       try {
         for (let ronde = 0; ; ronde++) {
@@ -292,18 +278,35 @@ export async function POST(req: NextRequest) {
           if (ronde >= MAX_RONDES) throw new Error("te veel tool-rondes voor één vraag");
 
           // Tekst vóór een aanroep is geen antwoord; het antwoord komt na de data.
+          // Wel zegt hij vaak wat het model gaat doen: dat komt boven de ronde in de zoekstappen.
+          const waarom = waaromVan(antwoord);
           if (antwoord) {
             antwoord = "";
             stuur({ t: "wis" });
           }
           messages.push({ role: "assistant", content: message.content });
-          const uitkomsten = await Promise.all(aanroepen.map((aanroep) => voerUit(tools, aanroep)));
-          uitkomsten.forEach(({ resultaat }, i) => {
-            if (stappen.length >= MAX_STAPPEN) return;
-            const stap = stapVan(tools, aanroepen[i], resultaat);
-            stappen.push(stap);
-            stuur({ t: "stap", ...stap });
-          });
+          // Elke aanroep meteen als lopende stap, en bijgewerkt zodra hij klaar is.
+          const uitkomsten = await Promise.all(
+            aanroepen.map(async (aanroep, i) => {
+              const tool = tools.find((t) => t.name === aanroep.name);
+              const plek = stappen.length < MAX_STAPPEN ? stappen.length : -1;
+              const begin = beginStap(tool, aanroep, ronde + 1, i === 0 ? waarom : undefined);
+              if (plek !== -1) {
+                stappen.push(begin);
+                stuur({ t: "stap", ...begin });
+              }
+              const start = Date.now();
+              const uitkomst = await voerUit(tools, aanroep);
+              if (plek !== -1) {
+                const { resultaat } = uitkomst;
+                const tekst = typeof resultaat.content === "string" ? resultaat.content : "";
+                const stap = rondStapAf(begin, tool, aanroep.input, { tekst, fout: resultaat.is_error === true }, Date.now() - start);
+                stappen[plek] = stap;
+                stuur({ t: "stap", ...stap });
+              }
+              return uitkomst;
+            })
+          );
           for (const { tool } of uitkomsten) {
             if (!tool || tool.geenBron || bronnen.includes(tool.name)) continue;
             bronnen.push(tool.name);
@@ -351,6 +354,7 @@ export async function POST(req: NextRequest) {
               content: antwoord.trim(),
               ...(bronnen.length > 0 && { bronnen }),
               ...(stappen.length > 0 && { stappen }),
+              ...(vasteVaardigheden.length > 0 && { vaardigheden: vasteVaardigheden }),
               ...(creatives.length > 0 && { creatives }),
             },
           ],

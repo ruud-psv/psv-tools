@@ -39,6 +39,7 @@ import { isHerdgangStand } from "../ticketing-herdgang/herdgang";
 import { occupancyByArea, type Occupancy } from "../ticketing-herdgang/occupancy";
 import { matchContext, overviewContext } from "../ticketing-stadion/context";
 import { loadStadionMatch, loadStadionOverview, MAX_COMPARISONS, pickSalesSeries } from "../ticketing-stadion/load";
+import { NIETS_GEVONDEN, standaardUitkomst } from "./stappen";
 import type { AssistentTool } from "./toegang";
 
 const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
@@ -50,6 +51,11 @@ const MAX_FANDESK_DAGEN = 92;
 const MAX_VERGELIJKBAAR = 20;
 
 const nl = new Intl.NumberFormat("nl-NL");
+
+/** Voor de zoekstappen: "12 wedstrijden", of "Niets gevonden" bij nul. */
+function aantal(n: number, enkel: string, meer: string): string {
+  return n > 0 ? `${nl.format(n)} ${n === 1 ? enkel : meer}` : NIETS_GEVONDEN;
+}
 const pct = (deel: number, geheel: number) => (geheel > 0 ? `${Math.round((deel / geheel) * 100)}%` : "–");
 
 function bezettingRegel(o: Occupancy): string {
@@ -72,6 +78,7 @@ const stadionOverzicht: AssistentTool = {
     const ids = overzicht.matches.map((m) => `${m.name ?? "onbekend"} (${m.eventDate ?? "datum onbekend"}): ${m.eventId}`);
     return `${overviewContext(overzicht)}\n\nWEDSTRIJD-ID'S\n${ids.join("\n")}`;
   },
+  vatSamen: (tekst) => aantal(tekst.split("WEDSTRIJD-ID'S\n")[1]?.split("\n").filter(Boolean).length ?? 0, "wedstrijd", "wedstrijden"),
 };
 
 const stadionWedstrijd: AssistentTool = {
@@ -81,9 +88,10 @@ const stadionWedstrijd: AssistentTool = {
   description:
     "Eén komende thuiswedstrijd in het Philips Stadion in detail: bezetting per vak, groepjes vrije stoelen naast elkaar per rij, de verkoop per dag en de vergelijking met eerdere wedstrijden. Geeft ook de id's van eerdere thuiswedstrijden waarmee je kunt vergelijken.",
   velden: {
-    wedstrijd_id: { type: "string", description: "Het wedstrijd-id uit ticketing_stadion_overzicht.", pattern: UUID },
+    wedstrijd_id: { type: "string", description: "Het wedstrijd-id uit ticketing_stadion_overzicht.", pattern: UUID, titel: "Wedstrijd" },
     vergelijk_met: {
       type: "string",
+      titel: "Vergelijken met",
       description: `Optioneel: id's van maximaal ${MAX_COMPARISONS} eerdere thuiswedstrijden, gescheiden door komma's, om de verkoop per dag naast deze wedstrijd te leggen.`,
       pattern: `^[0-9a-fA-F-]{36}(\\s*,\\s*[0-9a-fA-F-]{36})*$`,
     },
@@ -184,6 +192,7 @@ const herdgangOverzicht: AssistentTool = {
       ...wedstrijden.map((e) => `${e.name}, ${e.eventDate}, ${nl.format(e.tickets)} tickets: ${e.eventId}`),
     ].join("\n");
   },
+  vatSamen: (tekst) => aantal(tekst.split("\n").length - 1, "wedstrijd", "wedstrijden"),
 };
 
 const herdgangBezetting: AssistentTool = {
@@ -193,7 +202,7 @@ const herdgangBezetting: AssistentTool = {
   description:
     "De bezetting per vak van één wedstrijd op De Herdgang: capaciteit, verkocht, gereserveerd, resale en vrij.",
   velden: {
-    wedstrijd_id: { type: "string", description: "Het wedstrijd-id uit ticketing_herdgang_wedstrijden.", pattern: UUID },
+    wedstrijd_id: { type: "string", description: "Het wedstrijd-id uit ticketing_herdgang_wedstrijden.", pattern: UUID, titel: "Wedstrijd" },
   },
   verplicht: ["wedstrijd_id"],
   async run({ wedstrijd_id }) {
@@ -221,6 +230,7 @@ const herdgangBezetting: AssistentTool = {
     }
     return regels.join("\n");
   },
+  vatSamen: (tekst) => aantal(tekst.split("\n").filter((r) => r.includes(" | ")).length - 1, "vak", "vakken"),
 };
 
 /* ---------- Kennisbank ---------- */
@@ -241,6 +251,7 @@ const kennisbankOnderwerpen: AssistentTool = {
       })
       .join("\n");
   },
+  vatSamen: (tekst) => aantal(tekst.split("\n").length, "onderwerp", "onderwerpen"),
 };
 
 const kennisbankPagina: AssistentTool = {
@@ -250,13 +261,17 @@ const kennisbankPagina: AssistentTool = {
   description:
     "De volledige tekst van één pagina uit de kennisbank: toegang, mogelijkheden, stappen, checklists, tabellen en tips.",
   velden: {
-    slug: { type: "string", description: "De slug van de pagina uit kennisbank_onderwerpen, bijvoorbeeld maileon.", pattern: "^[a-z0-9-]+$" },
+    slug: { type: "string", description: "De slug van de pagina uit kennisbank_onderwerpen, bijvoorbeeld maileon.", pattern: "^[a-z0-9-]+$", titel: "Pagina" },
   },
   verplicht: ["slug"],
   async run({ slug }) {
     const tool = getToolBySlug(slug);
     if (!tool) return `Er is geen pagina met de slug "${slug}". Vraag de inhoudsopgave op met kennisbank_onderwerpen.`;
     return `${kennisbankToolContext(tool)}\n\nLink: /dashboard/kennisbank/${tool.slug}`;
+  },
+  vatSamen: (_, { slug }) => {
+    const tool = getToolBySlug(slug);
+    return tool ? `Pagina ${tool.name}` : NIETS_GEVONDEN;
   },
 };
 
@@ -331,6 +346,10 @@ const fandeskTickets: AssistentTool = {
       for (const dag of perDag) regels.push(`${dag.day}: ${dag.summary}`);
     }
     return regels.join("\n");
+  },
+  vatSamen: (tekst) => {
+    const totaal = /^Totaal: ([\d.]+) tickets/m.exec(tekst)?.[1];
+    return totaal ? `${totaal} tickets` : standaardUitkomst(tekst);
   },
 };
 

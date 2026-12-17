@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, FileUp, Loader2, Plus, Printer, RefreshCw, Save, Trash2 } from "lucide-react";
+import { ChevronDown, Download, FileUp, Loader2, Plus, Printer, RefreshCw, Save, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -135,11 +135,11 @@ function Instellingen({
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="form-group">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="fm-naam">Naam</Label>
           <Input id="fm-naam" value={f.naam} onChange={(e) => setF({ ...f, naam: e.target.value })} placeholder="Kerstfoto 2026" />
         </div>
-        <div className="form-group">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="fm-slug">Sleutel</Label>
           <Input
             id="fm-slug"
@@ -150,20 +150,20 @@ function Instellingen({
           />
           <p className="form-hint">Staat in het adres van het script en in de widget. Ligt vast na aanmaken.</p>
         </div>
-        <div className="form-group">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="fm-einde">Einddatum</Label>
           <Input id="fm-einde" type="date" value={f.einde} onChange={(e) => setF({ ...f, einde: e.target.value })} />
           <p className="form-hint">
             Tot en met deze dag kan iemand een code voor het eerst openen. Daarna ruim je ongebruikte foto&apos;s op.
           </p>
         </div>
-        <div className="form-group">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="fm-versie">Versie toestemmingstekst</Label>
           <Input id="fm-versie" value={f.tekstversie} onChange={(e) => setF({ ...f, tekstversie: e.target.value })} />
           <p className="form-hint">Gaat bij elk vinkje mee in het logboek. Verhoog als de tekst op de pagina verandert.</p>
         </div>
       </div>
-      <div className="form-group">
+      <div className="flex flex-col gap-2">
         <Label htmlFor="fm-pagina">Pagina in Playable</Label>
         <Input id="fm-pagina" value={f.paginaUrl} onChange={(e) => setF({ ...f, paginaUrl: e.target.value })} />
         <p className="form-hint">
@@ -171,7 +171,7 @@ function Instellingen({
           <code>{(f.paginaUrl || "…") + "#code=ABCD-EFGH"}</code>
         </p>
       </div>
-      <div className="form-group">
+      <div className="flex flex-col gap-2">
         <Label htmlFor="fm-origins">Pagina&apos;s die het script mogen aanroepen</Label>
         <Textarea id="fm-origins" rows={3} value={f.origins} onChange={(e) => setF({ ...f, origins: e.target.value })} />
         <p className="form-hint">Eén adres per regel, zonder pad: https://club.psv.nl</p>
@@ -350,15 +350,18 @@ function Kaartjes({ event, onBijgewerkt }: { event: FotomomentEvent; onBijgewerk
     <div className="space-y-4">
       <CodesImporteren event={event} onBijgewerkt={onBijgewerkt} />
 
-      <details className="max-w-2xl rounded-lg border border-border bg-card p-4 shadow-card">
-        <summary className="cursor-pointer font-heading text-xl uppercase">Of laat Tools codes maken</summary>
+      <details className="group max-w-2xl rounded-lg border border-border bg-card p-4 shadow-card">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-heading text-xl uppercase [&::-webkit-details-marker]:hidden">
+          Of laat Tools codes maken
+          <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
         <div className="mt-3 space-y-3">
           <p className="text-sm text-muted-foreground">
             Er zijn nu <strong>{event.codes.length}</strong> codes. Tools maakt willekeurige codes van 8 tekens, zonder
             letters die op cijfers lijken.
           </p>
           <div className="flex flex-wrap items-end gap-3">
-            <div className="form-group">
+            <div className="flex flex-col gap-2">
               <Label htmlFor="fm-aantal">Aantal erbij</Label>
               <Input
                 id="fm-aantal"
@@ -730,11 +733,11 @@ export function FotomomentBeheer() {
 
       <div className="flex flex-wrap items-end gap-3">
         {events.length > 0 && !nieuw && (
-          <div className="form-group">
+          <div className="flex flex-col gap-2">
             <Label htmlFor="fm-event">Event</Label>
             <select
               id="fm-event"
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-10 min-w-56 rounded-md border border-input bg-background px-3 text-sm"
               value={gekozen ?? ""}
               onChange={(e) => {
                 setGekozen(e.target.value);

@@ -7,9 +7,13 @@
  * krijgt de tool niet: de assistent kan dan ook niet bij die data.
  */
 
+import type { StapSoort } from "../kennisbank-gesprekken";
+
 export interface ToolVeld {
   type: "string";
   description: string;
+  /** Korte naam voor de zoekstappen onder het antwoord, zoals "Wedstrijd". Standaard de veldnaam. */
+  titel?: string;
   /** Alleen waarden die hierop passen worden doorgelaten. */
   pattern?: string;
 }
@@ -27,6 +31,8 @@ export interface AssistentTool {
   velden: Record<string, ToolVeld>;
   verplicht: string[];
   run(invoer: Record<string, string>): Promise<string>;
+  /** Wat de uitkomst opleverde, zonder de inhoud: "12 wedstrijden". Standaard telt de chat zelf. */
+  vatSamen?(tekst: string, invoer: Record<string, string>): string;
 }
 
 /**
@@ -47,6 +53,18 @@ export interface ChatTool {
   run(invoer: Record<string, unknown>): Promise<string>;
   /** Geen databron (zoals de tools voor een stuk): niet onder "Bronnen" tonen. */
   geenBron?: boolean;
+  /** Wat voor stap een aanroep is, in de zoekstappen onder het antwoord. */
+  soort: StapSoort;
+  /** Korte namen van de invoervelden voor de zoekstappen. */
+  veldTitels?: Record<string, string>;
+  /**
+   * Wat een aanroep opleverde, zonder de inhoud zelf ("Pagina Maileon",
+   * "12 wedstrijden"): dit wordt bij het gesprek bewaard, dus geen namen of
+   * vrije tekst uit de data. Standaard telt de chat de rijen (`lib/assistent/stappen.ts`).
+   */
+  vatSamen?(tekst: string, invoer: Record<string, unknown>): string;
+  /** Wat er gebeurde in plaats van het deel na " · " in het label, zoals de naam van een vaardigheid. */
+  stapTitel?(invoer: Record<string, unknown>): string;
 }
 
 /**
@@ -57,6 +75,10 @@ export interface ChatTool {
 export class ToolFout extends Error {}
 
 export function alsChatTool(tool: AssistentTool): ChatTool {
+  const titels = Object.fromEntries(
+    Object.entries(tool.velden).flatMap(([naam, veld]) => (veld.titel ? [[naam, veld.titel]] : []))
+  );
+  const vatSamen = tool.vatSamen;
   return {
     name: tool.name,
     label: tool.label,
@@ -67,6 +89,9 @@ export function alsChatTool(tool: AssistentTool): ChatTool {
     lees: (invoer) => leesInvoer(tool, invoer),
     // `lees` gaf alleen tekstvelden door (zie `leesInvoer`).
     run: (invoer) => tool.run(invoer as Record<string, string>),
+    soort: "pagina",
+    ...(Object.keys(titels).length > 0 && { veldTitels: titels }),
+    ...(vatSamen && { vatSamen: (tekst: string, invoer: Record<string, unknown>) => vatSamen(tekst, invoer as Record<string, string>) }),
   };
 }
 

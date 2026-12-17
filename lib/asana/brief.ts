@@ -1,4 +1,5 @@
 import { NAAM_ADVIES } from "@/lib/maileon/concept-naam";
+import { TE_VULLEN, templateKern } from "@/lib/maileon/template-naam";
 import type { Template } from "@/lib/mail-builder/html";
 import { metSlotteken, verbeterTekens, type Wijziging } from "@/lib/taal/verbeter";
 
@@ -850,14 +851,47 @@ function templateVanNaam(naam: string): Template | undefined {
 }
 
 /**
+ * Het template bij een naam uit Maileon ("TEMPLATE - Pre-match - PSV 1",
+ * "TEMPLATE - Kaartverkoop Vrouwen"): het template van PSV Tools waarvan alle
+ * woorden in de naam staan (zonder "TEMPLATE" en "PSV", `templateKern`), bij
+ * meer kandidaten die met de meeste woorden. Staan er meer woorden in de naam,
+ * dan is het een variant: de regels van het template, maar het eigen template
+ * in Maileon (`templateNaam`). Alleen templates die PSV Tools in Maileon kan
+ * vullen (`TE_VULLEN`). De Mail Briefer schrijft zo de naam uit Maileon in de
+ * brief, en een nieuw template in de map werkt zonder aanpassing hier.
+ */
+export function templateUitMaileonNaam(naam: string): { template: Template; variant: boolean } | null {
+  const woorden = templateKern(naam).split(" ").filter(Boolean);
+  if (!woorden.length) return null;
+  let beste: { template: Template; variant: boolean; woorden: number } | null = null;
+  for (const template of TE_VULLEN) {
+    const kern = templateKern(TEMPLATES[template].label).split(" ").filter(Boolean);
+    if (!kern.length || !kern.every((w) => woorden.includes(w))) continue;
+    if (!beste || kern.length > beste.woorden) beste = { template, variant: woorden.length > kern.length, woorden: kern.length };
+  }
+  return beste && { template: beste.template, variant: beste.variant };
+}
+
+/** Een bekende naam (`TEMPLATE_NAMEN`) of een naam uit Maileon. */
+function templateVanBriefNaam(naam: string): Template | undefined {
+  return templateVanNaam(naam) ?? templateUitMaileonNaam(naam)?.template;
+}
+
+/**
  * Varianten van een template met een eigen template in Maileon, maar de regels
  * van het template zelf. Een nieuwe variant: hier en in `TEMPLATE_NAMEN`.
  */
 const VARIANTEN = new Set(["kaartverkoopvrouwen", "psvkaartverkoopvrouwen"]);
 
-/** Noemt de brief een variant ("Kaartverkoop Vrouwen") in plaats van het template zelf? */
+/**
+ * Noemt de brief een variant ("Kaartverkoop Vrouwen", of een naam uit Maileon
+ * met meer woorden dan het template) in plaats van het template zelf? Een
+ * andere naam voor het template zelf ("Ticketing") is geen variant.
+ */
 function isVariant(naam: string): boolean {
-  return VARIANTEN.has(sleutelVan(naam));
+  if (VARIANTEN.has(sleutelVan(naam))) return true;
+  if (TEMPLATE_NAMEN[sleutelVan(naam)]) return false;
+  return templateUitMaileonNaam(naam)?.variant ?? false;
 }
 
 /** "Template" of "Template:" als los kopje, met de naam op een volgende regel. */
@@ -892,7 +926,7 @@ function templateUitNotes(notes: string): { template: Template; naam: string } |
       if (volgende) namen.push(volgende);
     }
     for (const naam of namen) {
-      const template = templateVanNaam(naam);
+      const template = templateVanBriefNaam(naam);
       if (template) return { template, naam: naam.trim() };
     }
   }
@@ -911,7 +945,7 @@ function templateUitNotes(notes: string): { template: Template; naam: string } |
  */
 export function kiesTemplate(taak: TaakInvoer): { template: Template; reden: string; naam?: string } | null {
   const veld = Object.entries(taak.velden ?? {}).find(([naam]) => /template/i.test(naam))?.[1];
-  const uitVeld = veld ? templateVanNaam(veld) : undefined;
+  const uitVeld = veld ? templateVanBriefNaam(veld) : undefined;
   if (veld && uitVeld) return { template: uitVeld, reden: `"Template: ${veld.trim()}"`, naam: veld.trim() };
   const uitNotes = templateUitNotes(taak.notes);
   if (uitNotes) return { template: uitNotes.template, reden: `"Template: ${uitNotes.naam}"`, naam: uitNotes.naam };

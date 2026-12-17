@@ -229,6 +229,17 @@ export const MODEL_PLEKKEN: ModelPlek[] = [
     json: true,
   },
   {
+    id: "mail-briefer-voorstel",
+    naam: "Mail Briefer: voorstel",
+    groep: "Testpagina's",
+    beschrijving:
+      "Leest in de Mail Briefer waar de mail over gaat en stelt een exploitatie, opt-in, template en naam voor, uit de lijsten van Asana en Maileon.",
+    href: "/marnix/mail-briefer",
+    standaard: "claude-opus-5-5",
+    inspanning: "low",
+    json: true,
+  },
+  {
     id: "ads-mcp-test",
     naam: "Meta Ads-assistent (test)",
     groep: "Testpagina's",
@@ -274,6 +285,7 @@ export type PlekId =
   | "inzichten-rapport"
   | "inzichten-fandesk"
   | "contactdruk-advies"
+  | "mail-briefer-voorstel"
   | "ads-mcp-test"
   | "ads-mcp-analyse";
 

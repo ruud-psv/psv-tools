@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-assistent-zoekstappen",
+    datum: "2026-12-16",
+    soort: "verbeterd",
+    titel: "Zien waar de assistent heeft gezocht",
+    tekst:
+      "Onder een antwoord van de assistent zie je nu stap voor stap waar hij heeft gezocht, welke vaardigheden hij gebruikte en wat hij vond. Zo zie je snel of een antwoord op de goede data rust.",
+    href: "/dashboard/assistent",
+  },
+  {
     id: "2026-12-memberships",
     datum: "2026-12-16",
     soort: "nieuwe-tool",
