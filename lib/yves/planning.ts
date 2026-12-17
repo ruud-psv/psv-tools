@@ -89,7 +89,9 @@ export interface PlanningSet {
   eind: string | null;
   /** Het eigen dagbudget in centen; `null` bij een looptijdbudget of een budget op de campagne. */
   dagbudget: number | null;
-  /** Waar het budget staat; alleen bij "dag" kan een tijdelijk budget. */
+  /** Het eigen looptijdbudget in centen; `null` bij een dagbudget of een budget op de campagne. */
+  looptijdbudget: number | null;
+  /** Waar het budget staat; een tijdelijk budget kan bij "dag" en "looptijd", niet op de campagne. */
   budgetSoort: "dag" | "looptijd" | "campagne";
   advertenties: PlanningAdvertentie[];
 }
@@ -187,6 +189,7 @@ export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning
         campagneId: basis.campagneId,
         eind: s.end_time ?? null,
         dagbudget: Number(s.daily_budget) > 0 ? Number(s.daily_budget) : null,
+        looptijdbudget: !(Number(s.daily_budget) > 0) && Number(s.lifetime_budget) > 0 ? Number(s.lifetime_budget) : null,
         budgetSoort: Number(s.daily_budget) > 0 ? "dag" : Number(s.lifetime_budget) > 0 ? "looptijd" : "campagne",
         advertenties: (perSet.get(s.id) ?? [])
           .filter((ad) => ad.effective_status === "ACTIVE" || ad.effective_status === "PAUSED")

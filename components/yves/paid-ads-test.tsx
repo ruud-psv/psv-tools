@@ -1,12 +1,13 @@
 "use client";
 
-import { CalendarCheck, CalendarClock, ClipboardList, History, MessageSquare, Plug } from "lucide-react";
+import { CalendarCheck, CalendarClock, ClipboardList, History, Lightbulb, MessageSquare, Plug } from "lucide-react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { AdsAssistent } from "./ads-assistent";
 import { Adviezen } from "./adviezen";
 import { useAnalyse } from "./analyse-status";
+import { Learnings } from "./learnings";
 import { Logboek } from "./logboek";
 import { MetaTools } from "./meta-tools";
 import { Planning } from "./planning";
@@ -38,6 +39,10 @@ export function PaidAdsTest() {
           <ClipboardList className="h-4 w-4" />
           Advies opdrachtgever
         </TabsTrigger>
+        <TabsTrigger value="learnings" className="gap-2 font-heading uppercase tracking-wide">
+          <Lightbulb className="h-4 w-4" />
+          Learnings
+        </TabsTrigger>
         <TabsTrigger value="logboek" className="gap-2 font-heading uppercase tracking-wide">
           <History className="h-4 w-4" />
           Logboek
@@ -59,6 +64,9 @@ export function PaidAdsTest() {
       </TabsContent>
       <TabsContent value="adviezen">
         <Adviezen stand={analyse} />
+      </TabsContent>
+      <TabsContent value="learnings">
+        <Learnings />
       </TabsContent>
       <TabsContent value="logboek">
         <Logboek />

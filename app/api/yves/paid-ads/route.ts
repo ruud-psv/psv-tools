@@ -23,7 +23,8 @@ import {
   metaToolset,
   resultaatTekst,
 } from "@/lib/yves/meta-mcp";
-import { bewaarVoorstel, leesBenchmarks, nieuwId, schrijfLogboek } from "@/lib/yves/opslag";
+import { learningsTekst } from "@/lib/yves/learnings";
+import { bewaarVoorstel, leesBenchmarks, leesLearnings, nieuwId, schrijfLogboek } from "@/lib/yves/opslag";
 
 /**
  * De paid social-assistent op de testpagina `/yves/paid-ads`. Het gesprek gaat
@@ -216,7 +217,7 @@ export async function POST(req: NextRequest) {
       try {
         // Het invoerschema van ads_update_entity, voor voorstellen. Is Meta even
         // niet bereikbaar, dan werkt de chat zonder voorstellen.
-        const [schema, werkwijze, benchmarks] = await Promise.all([
+        const [schema, werkwijze, benchmarks, learnings] = await Promise.all([
           doorvoerSchema().catch((err) => {
             console.error("[yves/paid-ads] schema ophalen mislukt:", err instanceof Error ? err.message : err);
             return null;
@@ -225,8 +226,10 @@ export async function POST(req: NextRequest) {
           // benchmarks van de ochtendanalyse.
           optimalisatieWerkwijze(),
           leesBenchmarks().catch(() => null),
+          leesLearnings().catch(() => []),
         ]);
-        const werkwijzeBlok = `WERKWIJZE (vaardigheid "Paid Ads optimaliseren"; het Paid Team past hem aan in Beheer):\n${werkwijze}\n\n${benchmarksTekst(benchmarks)}`;
+        const geleerd = learningsTekst(learnings);
+        const werkwijzeBlok = `WERKWIJZE (vaardigheid "Paid Ads optimaliseren"; het Paid Team past hem aan in Beheer):\n${werkwijze}\n\n${benchmarksTekst(benchmarks)}${geleerd ? `\n\n${geleerd}` : ""}`;
         for (let ronde = 0; ; ronde++) {
           // Het model komt uit Beheer > Model garden. `fallbacks` staat nog niet in
           // de types van deze SDK-versie; de API kent hem wel.

@@ -216,6 +216,21 @@ vier advertentiesets met minstens € 50 besteed en een resultaat).
   zijn eigen groep. De chat krijgt alle benchmarks in zijn instructies; vraag
   hem bijvoorbeeld "Wat zijn de benchmarks voor Kaartverkoop?".
 
+## Learnings
+
+Wat werkt per exploitatie, bij doelgroepen en visuals (`lib/yves/learnings.ts`,
+met tests). De analyse van elke ochtend stelt learnings voor (deel 4 van de
+analyse, `LEARNINGS_SCHEMA`): hooguit drie per exploitatie, met onderbouwing.
+Het Paid Team keurt ze goed (eventueel aangepast) of wijst ze af op het
+tabblad **Learnings**; goedgekeurde kun je later verwijderen. Goedgekeurde
+learnings krijgen de analyse en de chat elke keer mee, onder de werkwijze;
+de analyse herhaalt ze niet en zegt het als de cijfers er nu tegenin gaan.
+Zo groeit de kennis zonder dat iemand de vaardigheid zelf herschrijft.
+
+Opslag: `yves-paid-ads/learnings.json` (met de ETag). Een voorstel waar
+niemand over besliste, en een afgewezen learning, verdwijnen na 30 dagen;
+hetzelfde voorstel twee keer wordt één. Hoogstens 100 goedgekeurde.
+
 ## CPA-doelen per team (Kaartverkoop)
 
 Voor conversiecampagnes van Ticketing (Kaartverkoop) verschilt het CPA-doel
@@ -358,12 +373,18 @@ voorstel uit de chat.
 
 ### Tijdelijk budget per advertentieset
 
-Het dagbudget van een advertentieset voor een periode verhogen of verlagen,
-en daarna vanzelf terug. Meta kent dat ook niet, dus ook dit
+Het dag- of looptijdbudget van een advertentieset voor een periode verhogen
+of verlagen, en daarna vanzelf terug. Bij een looptijdbudget is in de
+periode het totaal hoger (of lager), dus geeft Meta sneller (of langzamer)
+uit; aan het eind gaat het totaal terug en is er daarna minder (of meer)
+over. Zo schuif je budget naar een periode met minder concurrentie, binnen
+hetzelfde totaal. Terugzetten slaat over als er al meer is uitgegeven dan
+het oude totaal (dat zou de set stilleggen), en de periode moet eindigen voor
+de advertentieset stopt. Meta kent dat ook niet, dus ook dit
 onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 
 - Op het tabblad Planning staat per advertentieset het dagbudget en een
-  knop **Budget**: nieuw dagbudget (hoger of lager), van en tot en met, in
+  knop **Budget**: nieuw dag- of looptijdbudget (hoger of lager), van en tot en met, in
   Nederlandse tijd. Na bevestigen plant de route
   `app/api/yves/paid-ads/planning/budget/route.ts` het in; er verandert dan
   nog niets bij Meta.
@@ -383,8 +404,7 @@ onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 - Elke wijziging komt in het logboek (bron Planning).
 
 Grenzen, op de stand bij Meta zelf: alleen advertentiesets die aan staan
-met een eigen dagbudget (niet een budget op de campagne, geen
-looptijdbudget); minstens € 1, anders dan nu, en hoogstens tien keer het huidige
+met een eigen dag- of looptijdbudget (niet een budget op de campagne); minstens € 1, anders dan nu, en hoogstens tien keer het huidige
 (tegen tikfouten); een periode van minstens een uur en hoogstens drie
 maanden, binnen een jaar; geen twee tijdelijke budgetten tegelijk op één
 advertentieset. Een grote budgetwijziging kan bij Meta de leerfase
@@ -558,6 +578,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | CPA-doelen per team (Kaartverkoop) | `lib/paid-ads/cpa-doelen.ts` (met tests) |
 | Werkwijze (vaardigheid) | `lib/yves/optimalisatie.ts`, `lib/yves/optimalisatie-standaard.ts`, koppeling in `lib/assistent/vaardigheden.ts`, standaard in `lib/assistent/standaard.ts` |
 | Benchmarks per exploitatie | `lib/yves/benchmarks.ts` (met tests), `lib/yves/benchmarks-ophalen.ts` |
+| Learnings | `lib/yves/learnings.ts` (met tests), `components/yves/learnings.tsx`, `app/api/yves/paid-ads/learnings/route.ts` |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
 | Planning (advertenties op een vast moment uit, tijdelijk budget) | `components/yves/planning.tsx`, `components/yves/tijdelijk-budget.tsx`, `app/api/yves/paid-ads/planning/budget/route.ts`, `lib/yves/tijdelijk-budget.ts` (met tests), `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import {
   fetchMetaAdSetInstellingen,
+  fetchMetaAdSetTotaal,
   fetchMetaAdsOpId,
   type MetaAdPlanning,
   type MetaAdSetInstellingen,
@@ -34,7 +35,10 @@ import {
   beslisTerugzetten,
   budgetAanDeBeurt,
   budgetArgumenten,
-  eigenDagbudget,
+  eigenBudget,
+  huidigBudget,
+  soortNaam,
+  soortVan,
   euroUitCenten,
   naTerugzetten,
   naVerhogen,
@@ -45,7 +49,7 @@ import {
  * Voert de planning van `/yves/paid-ads` uit (cron in `vercel.json`, elke vijf
  * minuten):
  * - advertenties waarvan het moment voorbij is, gaan op pauze of live;
- * - tijdelijke budgetten: aan het begin het dagbudget op het nieuwe bedrag,
+ * - tijdelijke budgetten: aan het begin het dag- of looptijdbudget op het nieuwe bedrag,
  *   aan het eind terug naar wat het was (niet als iemand het intussen zelf
  *   aanpaste).
  * Wijzigen met `ads_update_entity`, langs de harde grens van de knop. Live
@@ -196,21 +200,23 @@ async function verhoog(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefin
     await vastleggen({ status: "overgeslagen", melding: "De periode was al voorbij; niet verhoogd." }, nu);
     return "overgeslagen";
   }
-  // Zonder het huidige dagbudget weten we niet waarnaar terug: dan niet verhogen.
+  // Zonder het huidige budget weten we niet waarnaar terug: dan niet wijzigen.
   if (inst === null) {
-    await vastleggen({ status: "fout", melding: "Het huidige dagbudget kon niet worden gelezen." }, nu);
+    await vastleggen({ status: "fout", melding: "Het huidige budget kon niet worden gelezen." }, nu);
     return "opnieuw";
   }
   if (inst === undefined) {
     await vastleggen({ status: "mislukt", melding: "De advertentieset staat niet (meer) in het account." }, nu);
     return "mislukt";
   }
-  const dag = eigenDagbudget(inst);
-  if ("reden" in dag) {
-    await vastleggen({ status: "mislukt", melding: dag.reden }, nu);
+  const soort = soortVan(b);
+  const huidig = eigenBudget(inst);
+  if ("reden" in huidig || huidig.soort !== soort) {
+    const melding = "reden" in huidig ? huidig.reden : `De advertentieset heeft intussen geen ${soortNaam(soort)} meer.`;
+    await vastleggen({ status: "mislukt", melding }, nu);
     return "mislukt";
   }
-  const a = budgetArgumenten(b.advertentiesetId, b.budget, schema);
+  const a = budgetArgumenten(b.advertentiesetId, b.budget, schema, soort);
   if (!a.ok) {
     await vastleggen({ status: "mislukt", melding: `Dit mag niet: ${a.reden}.` }, nu);
     return "mislukt";
@@ -218,13 +224,13 @@ async function verhoog(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefin
   const r = await naarMeta(a.argumenten);
   const klaar = new Date();
   await vastleggen(
-    r.gelukt ? { status: "verhoogd", melding: r.melding, oorspronkelijk: dag.centen } : { status: "fout", melding: r.melding },
+    r.gelukt ? { status: "verhoogd", melding: r.melding, oorspronkelijk: huidig.centen } : { status: "fout", melding: r.melding },
     klaar
   );
   await logboek({
     tijd: klaar.toISOString(),
     door: b.door,
-    wat: `Tijdelijk budget, begin: dagbudget ${euroUitCenten(dag.centen)} → ${euroUitCenten(b.budget)} (${b.advertentieset})`.slice(0, 400),
+    wat: `Tijdelijk budget, begin: ${soortNaam(soort)} ${euroUitCenten(huidig.centen)} → ${euroUitCenten(b.budget)} (${b.advertentieset})`.slice(0, 400),
     invoer: invoerTekst(a.argumenten),
     gelukt: r.gelukt,
     melding: r.melding,
@@ -232,7 +238,12 @@ async function verhoog(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefin
   return r.gelukt ? "verhoogd" : "opnieuw";
 }
 
-async function zetTerug(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefined | null, schema: Record<string, unknown> | null) {
+async function zetTerug(
+  b: TijdelijkBudget,
+  inst: MetaAdSetInstellingen | undefined | null,
+  schema: Record<string, unknown> | null,
+  besteed: number | null
+) {
   const nu = new Date();
   if (inst === undefined) {
     await bewaar((p) => {
@@ -241,15 +252,16 @@ async function zetTerug(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefi
     });
     return "overgeslagen";
   }
-  // Zonder het huidige dagbudget weten we niet of iemand het zelf aanpaste: volgende ronde opnieuw.
+  // Zonder het huidige budget weten we niet of iemand het zelf aanpaste: volgende ronde opnieuw.
   if (inst === null) {
     await bewaar((p) => {
-      const budgetten = naTerugzetten(p.budgetten, b.id, { status: "fout", melding: "Het huidige dagbudget kon niet worden gelezen." }, nu);
+      const budgetten = naTerugzetten(p.budgetten, b.id, { status: "fout", melding: "Het huidige budget kon niet worden gelezen." }, nu);
       return budgetten ? { ...p, budgetten } : null;
     });
     return "opnieuw";
   }
-  const besluit = beslisTerugzetten(b, Number(inst.daily_budget) || null);
+  const soort = soortVan(b);
+  const besluit = beslisTerugzetten(b, huidigBudget(inst, soort), besteed);
   if ("reden" in besluit) {
     await bewaar((p) => {
       const budgetten = naTerugzetten(p.budgetten, b.id, { status: "overgeslagen", melding: besluit.reden }, nu);
@@ -257,7 +269,7 @@ async function zetTerug(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefi
     });
     return "overgeslagen";
   }
-  const a = budgetArgumenten(b.advertentiesetId, besluit.naar, schema);
+  const a = budgetArgumenten(b.advertentiesetId, besluit.naar, schema, soort);
   const r = a.ok ? await naarMeta(a.argumenten) : { gelukt: false, melding: `Dit mag niet: ${a.reden}.` };
   const klaar = new Date();
   await bewaar((p) => {
@@ -268,7 +280,7 @@ async function zetTerug(b: TijdelijkBudget, inst: MetaAdSetInstellingen | undefi
     await logboek({
       tijd: klaar.toISOString(),
       door: b.door,
-      wat: `Tijdelijk budget, eind: dagbudget ${euroUitCenten(b.budget)} → ${euroUitCenten(besluit.naar)} (${b.advertentieset})`.slice(0, 400),
+      wat: `Tijdelijk budget, eind: ${soortNaam(soort)} ${euroUitCenten(b.budget)} → ${euroUitCenten(besluit.naar)} (${b.advertentieset})`.slice(0, 400),
       invoer: invoerTekst(a.argumenten),
       gelukt: r.gelukt,
       melding: r.melding,
@@ -305,7 +317,9 @@ export async function GET(req: NextRequest) {
   // Hoe het er nu bij staat. Lukt dat niet (`null`), dan toch pauzeren; een
   // budget aanpassen of iets live zetten alleen als we de stand weten.
   const setIds = [...new Set([...budget.map((x) => x.b.advertentiesetId), ...live.map((g) => g.advertentiesetId)])];
-  const [ads, sets] = await Promise.all([
+  // Bij een looptijdbudget dat terug moet: wat er al is uitgegeven (in euro's; mag ontbreken).
+  const looptijdTerug = budget.filter((x) => x.stap === "terug" && soortVan(x.b) === "looptijd").map((x) => x.b.advertentiesetId);
+  const [ads, sets, totalen] = await Promise.all([
     advertenties.length
       ? fetchMetaAdsOpId(advertenties.map((g) => g.advertentieId)).catch((err) => {
           console.warn("[yves/paid-ads/planning/uitvoeren] advertenties niet opgehaald:", err instanceof Error ? err.message : err);
@@ -318,6 +332,7 @@ export async function GET(req: NextRequest) {
           return null;
         })
       : Promise.resolve(null),
+    looptijdTerug.length ? fetchMetaAdSetTotaal([...new Set(looptijdTerug)]) : Promise.resolve(new Map<string, number>()),
   ]);
 
   const uitkomsten: { id: string; status: string }[] = [];
@@ -325,7 +340,9 @@ export async function GET(req: NextRequest) {
     const status = stap === "terug" ? "verhoogd" : "gepland";
     if (!(await nogSteeds("budgetten", b.id, status))) continue;
     const inst = sets ? sets.get(b.advertentiesetId) : null;
-    uitkomsten.push({ id: b.id, status: stap === "terug" ? await zetTerug(b, inst, schema) : await verhoog(b, inst, schema) });
+    const euro = totalen.get(b.advertentiesetId);
+    const besteed = euro === undefined ? null : Math.round(euro * 100);
+    uitkomsten.push({ id: b.id, status: stap === "terug" ? await zetTerug(b, inst, schema, besteed) : await verhoog(b, inst, schema) });
   }
   for (const g of advertenties) {
     if (!(await nogSteeds("items", g.id, "gepland"))) continue;

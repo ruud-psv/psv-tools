@@ -16,7 +16,7 @@ import {
   type PlanningAdvertentie,
   type PlanningSet,
 } from "@/lib/yves/planning";
-import { euroUitCenten, type TijdelijkBudget } from "@/lib/yves/tijdelijk-budget";
+import { euroUitCenten, soortNaam, soortVan, type TijdelijkBudget } from "@/lib/yves/tijdelijk-budget";
 import { adsManagerLink } from "@/lib/yves/werklijst";
 import { cn } from "@/lib/utils";
 
@@ -31,8 +31,8 @@ const GEEN_BUDGETTEN: BudgetStand = { lopend: [], mislukt: [] };
 
 const BUDGET_NIET: Record<PlanningSet["budgetSoort"], string> = {
   dag: "",
-  looptijd: "Looptijdbudget: een tijdelijk budget kan alleen met een dagbudget.",
-  campagne: "Het budget staat op de campagne: een tijdelijk budget kan alleen met een dagbudget op de advertentieset.",
+  looptijd: "",
+  campagne: "Het budget staat op de campagne: een tijdelijk budget kan alleen met een budget op de advertentieset.",
 };
 
 /** Zoveel advertenties noemt het bevestigingsvenster bij naam. */
@@ -40,7 +40,7 @@ const MAX_IN_VENSTER = 12;
 
 /**
  * De planning: advertenties op een vast moment uitzetten (vink ze aan, kies
- * datum en tijd), en per advertentieset het dagbudget tijdelijk aanpassen. PSV
+ * datum en tijd), en per advertentieset het budget tijdelijk aanpassen. PSV
  * Tools voert het op het moment zelf uit. Weer aanzetten doet het Paid Team
  * zelf in Ads Manager.
  */
@@ -186,7 +186,7 @@ export function Planning() {
   }
 
   function annuleerBudget(b: TijdelijkBudget) {
-    if (b.status === "verhoogd" && !window.confirm(`Het dagbudget van ${b.advertentieset} nu terugzetten naar ${euroUitCenten(b.oorspronkelijk ?? 0)}?`)) {
+    if (b.status === "verhoogd" && !window.confirm(`Het ${soortNaam(soortVan(b))} van ${b.advertentieset} nu terugzetten naar ${euroUitCenten(b.oorspronkelijk ?? 0)}?`)) {
       return;
     }
     verstuur("/api/yves/paid-ads/planning/budget", "DELETE", { id: b.id }, "Annuleren lukte niet.");
@@ -217,6 +217,7 @@ export function Planning() {
             <span className="font-bold">{s.naam}</span>
             <span className="text-xs text-muted-foreground">
               {s.dagbudget !== null && ` · ${euroUitCenten(s.dagbudget)}/dag`}
+              {s.looptijdbudget !== null && ` · ${euroUitCenten(s.looptijdbudget)} looptijd`}
               {tijdelijk.map((b) => (
                 <span key={b.id} className="text-warning">
                   {" "}
@@ -232,7 +233,7 @@ export function Planning() {
             className="h-8"
             onClick={() => setBudgetOpen(budgetOpen === s.id ? null : s.id)}
             disabled={Boolean(budgetNiet) || bezig}
-            title={budgetNiet || "Dagbudget tijdelijk verhogen of verlagen"}
+            title={budgetNiet || "Budget tijdelijk verhogen of verlagen"}
             aria-expanded={budgetOpen === s.id}
           >
             <Wallet />
@@ -316,7 +317,7 @@ export function Planning() {
         <div className="min-w-0">
           <h2 className="font-heading text-lg uppercase leading-tight">Planning</h2>
           <p className="text-xs text-muted-foreground">
-            Advertenties op een moment uit- of live zetten en het dagbudget tijdelijk aanpassen. Nederlandse tijd.
+            Advertenties op een moment uit- of live zetten en het budget tijdelijk aanpassen. Nederlandse tijd.
           </p>
         </div>
         <button

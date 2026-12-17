@@ -3,6 +3,7 @@ import { BlobError, BlobPreconditionFailedError, get, list, put } from "@vercel/
 
 import type { Analyse, Voorstel } from "./analyse";
 import type { Benchmarks } from "./benchmarks";
+import type { Learning } from "./learnings";
 import { tijdSleutel, type LogRegel } from "./logboek";
 import type { GeplandeUitzet } from "./planning";
 import type { TijdelijkBudget } from "./tijdelijk-budget";
@@ -16,6 +17,8 @@ import type { TijdelijkBudget } from "./tijdelijk-budget";
  * - `yves-paid-ads/voorstellen/<id>.json`: één bestand per voorstel uit de chat,
  *   met het besluit.
  * - `yves-paid-ads/benchmarks.json`: de laatste benchmarks per exploitatie.
+ * - `yves-paid-ads/learnings.json`: de learnings per exploitatie, voorgesteld
+ *   door de analyse en goedgekeurd (of afgewezen) door het Paid Team.
  * - `yves-paid-ads/planning.json`: de advertenties die op een vast moment uit
  *   gaan, en de tijdelijke budgetten per advertentieset. Eén bestand, zodat
  *   de cron het met één keer lezen kan bekijken;
@@ -29,6 +32,7 @@ const LOGBOEK = `${PREFIX}logboek/`;
 const VOORSTELLEN = `${PREFIX}voorstellen/`;
 const PLANNING = `${PREFIX}planning.json`;
 const BENCHMARKS = `${PREFIX}benchmarks.json`;
+const LEARNINGS = `${PREFIX}learnings.json`;
 const PLANNING_POGINGEN = 4;
 const MAX_LOGBOEK = 200;
 const MAX_VOORSTELLEN = 30;
@@ -110,38 +114,25 @@ export interface PlanningBestand {
   budgetten: TijdelijkBudget[];
 }
 
-async function leesPlanningMetEtag(): Promise<{ bestand: PlanningBestand; etag: string | null }> {
-  const result = await get(PLANNING, { access: "private", useCache: false });
-  if (!result?.stream) return { bestand: { items: [], budgetten: [] }, etag: null };
-  const data = JSON.parse(await new Response(result.stream).text()) as Partial<PlanningBestand>;
-  return {
-    bestand: {
-      items: Array.isArray(data.items) ? data.items : [],
-      budgetten: Array.isArray(data.budgetten) ? data.budgetten : [],
-    },
-    etag: result.blob.etag,
-  };
-}
-
-/** De planning: advertenties die op een vast moment uit gaan en tijdelijke budgetten, ook wat al klaar is. */
-export async function leesPlanning(): Promise<PlanningBestand> {
-  return (await leesPlanningMetEtag()).bestand;
+/** Een JSON-bestand met zijn ETag; `null` als het er nog niet is. */
+async function leesMetEtag<T>(pad: string): Promise<{ data: T | null; etag: string | null }> {
+  const result = await get(pad, { access: "private", useCache: false });
+  if (!result?.stream) return { data: null, etag: null };
+  return { data: JSON.parse(await new Response(result.stream).text()) as T, etag: result.blob.etag };
 }
 
 /**
- * Wijzigt de planning: lezen, `wijzig` toepassen en terugschrijven, alleen als
- * niemand anders hem intussen wijzigde (ETag). Anders opnieuw, met de nieuwe
- * stand. `wijzig` geeft `null` terug als er niets te schrijven is.
+ * Wijzigt een JSON-bestand: lezen, `wijzig` toepassen en terugschrijven, alleen
+ * als niemand anders het intussen wijzigde (ETag). Anders opnieuw, met de
+ * nieuwe stand. `wijzig` geeft `null` terug als er niets te schrijven is.
  */
-export async function wijzigPlanning(
-  wijzig: (bestand: PlanningBestand) => PlanningBestand | null
-): Promise<PlanningBestand | null> {
+async function wijzigJson<T>(pad: string, uit: (data: unknown) => T, wijzig: (huidig: T) => T | null, wat: string): Promise<T | null> {
   for (let poging = 0; poging < PLANNING_POGINGEN; poging++) {
-    const { bestand, etag } = await leesPlanningMetEtag();
-    const nieuw = wijzig(bestand);
+    const { data, etag } = await leesMetEtag<unknown>(pad);
+    const nieuw = wijzig(uit(data));
     if (!nieuw) return null;
     try {
-      await put(PLANNING, JSON.stringify(nieuw), {
+      await put(pad, JSON.stringify(nieuw), {
         access: "private",
         contentType: "application/json",
         addRandomSuffix: false,
@@ -154,5 +145,44 @@ export async function wijzigPlanning(
       throw err;
     }
   }
-  throw new Error("De planning werd tegelijk door iemand anders gewijzigd. Probeer het opnieuw.");
+  throw new Error(`${wat} werd tegelijk door iemand anders gewijzigd. Probeer het opnieuw.`);
+}
+
+function planningUit(data: unknown): PlanningBestand {
+  const d = (data && typeof data === "object" ? data : {}) as Partial<PlanningBestand>;
+  return { items: Array.isArray(d.items) ? d.items : [], budgetten: Array.isArray(d.budgetten) ? d.budgetten : [] };
+}
+
+/** De planning: advertenties die op een vast moment uit of aan gaan en tijdelijke budgetten, ook wat al klaar is. */
+export async function leesPlanning(): Promise<PlanningBestand> {
+  return planningUit((await leesMetEtag<unknown>(PLANNING)).data);
+}
+
+/** Wijzigt de planning (met de ETag); `wijzig` geeft `null` als er niets te schrijven is. */
+export function wijzigPlanning(wijzig: (bestand: PlanningBestand) => PlanningBestand | null): Promise<PlanningBestand | null> {
+  return wijzigJson(PLANNING, planningUit, wijzig, "De planning");
+}
+
+function learningsUit(data: unknown): Learning[] {
+  const d = (data && typeof data === "object" ? data : {}) as { learnings?: unknown };
+  return Array.isArray(d.learnings) ? (d.learnings as Learning[]) : [];
+}
+
+/** De learnings van het Paid Team: voorgesteld door de analyse, goedgekeurd of afgewezen. */
+export async function leesLearnings(): Promise<Learning[]> {
+  return learningsUit((await leesMetEtag<unknown>(LEARNINGS)).data);
+}
+
+/** Wijzigt de learnings (met de ETag); `wijzig` geeft `null` als er niets te schrijven is. */
+export async function wijzigLearnings(wijzig: (learnings: Learning[]) => Learning[] | null): Promise<Learning[] | null> {
+  const uit = await wijzigJson(
+    LEARNINGS,
+    (data) => ({ learnings: learningsUit(data) }),
+    (huidig) => {
+      const nieuw = wijzig(huidig.learnings);
+      return nieuw ? { learnings: nieuw } : null;
+    },
+    "De learnings"
+  );
+  return uit ? uit.learnings : null;
 }
