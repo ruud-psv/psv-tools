@@ -260,8 +260,10 @@ dan zelf uit.
 
 Het tabblad **Planning** is bewust kaal: per advertentieset (die aan staat)
 de advertenties die aan staan (die zelf uit staan achter "+ N advertenties
-die uit staan"), met wat er per advertentie is ingepland, en
-bovenaan de lijst **Ingepland** (eerstvolgende eerst, met Annuleren). Wat
+die uit staan"), met wat er per advertentie is ingepland. Alleen
+advertentiesets met minstens één advertentie die live staat zijn meteen
+zichtbaar; de rest staat ingeklapt onder **Niet live**. Bovenaan staat de
+lijst **Ingepland** (eerstvolgende eerst, met Annuleren). Wat
 de afgelopen week mislukte staat daar ook, in rood; wat lukte staat in het
 logboek.
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Ban, Clock, ExternalLink, Loader2, Play, RefreshCw, Wallet, X } from "lucide-react";
+import { AlertTriangle, Ban, ChevronDown, Clock, ExternalLink, Loader2, Play, RefreshCw, Wallet, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,8 @@ export function Planning() {
   const [actieKeuze, setActieKeuze] = useState<PlanActie | null>(null);
   /** Advertentiesets waarvan de advertenties die uit staan zichtbaar zijn. */
   const [uitOpen, setUitOpen] = useState<Set<string>>(new Set());
+  /** Is de lijst met advertentiesets die niet live staan uitgeklapt? */
+  const [nietLiveOpen, setNietLiveOpen] = useState(false);
 
   const haalOp = useCallback(async () => {
     setLaadt(true);
@@ -98,6 +100,9 @@ export function Planning() {
     return m;
   }, [budgetten]);
 
+  // Live: minstens één advertentie staat aan. De rest staat ingeklapt.
+  const liveSets = sets.filter((s) => s.advertenties.some((a) => a.aan));
+  const nietLive = sets.filter((s) => !s.advertenties.some((a) => a.aan));
   const alleAds = useMemo(() => new Map(sets.flatMap((s) => s.advertenties.map((a) => [a.id, a] as const))), [sets]);
   const keuze = [...gekozen].map((id) => alleAds.get(id)).filter((a): a is PlanningAdvertentie => Boolean(a));
   const op = datum ? amsterdamTijdstip(datum, tijd) : null;
@@ -185,6 +190,124 @@ export function Planning() {
       return;
     }
     verstuur("/api/yves/paid-ads/planning/budget", "DELETE", { id: b.id }, "Annuleren lukte niet.");
+  }
+
+  /** Eén advertentieset met zijn advertenties. */
+  function setRegel(s: PlanningSet) {
+    // Het vinkje van de set kiest de advertenties die aan staan.
+    const ids = s.advertenties.filter((a) => a.aan).map((a) => a.id);
+    const alles = ids.length > 0 && ids.every((id) => gekozen.has(id));
+    const uitAds = s.advertenties.filter((a) => !a.aan);
+    // Staat er niets aan (onder "Niet live"), dan meteen alles laten zien.
+    const toonUit = ids.length === 0 || uitOpen.has(s.id) || uitAds.some((a) => gekozen.has(a.id) || geplandPer.has(a.id));
+    const tijdelijk = budgetPer.get(s.id) ?? [];
+    const budgetNiet = BUDGET_NIET[s.budgetSoort];
+    return (
+      <li key={s.id} className="border-b border-border last:border-0">
+        <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto_2rem] items-center gap-x-2 bg-muted/40 px-4 py-1.5 sm:px-5">
+          <input
+            type="checkbox"
+            aria-label={`Alle advertenties van ${s.naam} die aan staan selecteren`}
+            checked={alles}
+            onChange={() => zet(ids, !alles)}
+            disabled={bezig || ids.length === 0}
+            className="h-4 w-4 accent-[hsl(var(--primary))]"
+          />
+          <span className="min-w-0 truncate text-sm">
+            <span className="font-bold">{s.naam}</span>
+            <span className="text-xs text-muted-foreground">
+              {s.dagbudget !== null && ` · ${euroUitCenten(s.dagbudget)}/dag`}
+              {tijdelijk.map((b) => (
+                <span key={b.id} className="text-warning">
+                  {" "}
+                  · {budgetKort(b, nu)}
+                </span>
+              ))}
+              <span className="hidden md:inline"> · {s.campagne}</span>
+            </span>
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8"
+            onClick={() => setBudgetOpen(budgetOpen === s.id ? null : s.id)}
+            disabled={Boolean(budgetNiet) || bezig}
+            title={budgetNiet || "Dagbudget tijdelijk verhogen of verlagen"}
+            aria-expanded={budgetOpen === s.id}
+          >
+            <Wallet />
+            <span className="sr-only sm:not-sr-only">Budget</span>
+          </Button>
+          <a
+            href={adsManagerLink("advertentieset", s.id, { campagneId: s.campagneId || undefined })}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Advertentieset openen in Ads Manager"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        </div>
+        {budgetOpen === s.id && (
+          <BudgetFormulier
+            set={s}
+            onSluit={() => setBudgetOpen(null)}
+            onKlaar={(body, tekst) => {
+              verwerk(body);
+              setBudgetOpen(null);
+              setBericht({ goed: true, tekst });
+            }}
+          />
+        )}
+        <ul>
+          {s.advertenties
+            .filter((a) => a.aan || toonUit)
+            .map((a) => (
+              <li key={a.id} className="flex items-center gap-2 border-t border-border/60 py-1.5 pl-8 pr-4 text-sm sm:pl-10 sm:pr-5">
+                <input
+                  type="checkbox"
+                  aria-label={`${a.naam} selecteren`}
+                  checked={gekozen.has(a.id)}
+                  onChange={() => zet([a.id], !gekozen.has(a.id))}
+                  disabled={bezig}
+                  className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
+                />
+                <span className={cn("min-w-0 flex-1 truncate", !a.aan && "text-muted-foreground")}>
+                  {a.naam}
+                  {!a.aan && <span className="text-xs"> · staat uit</span>}
+                </span>
+                {(geplandPer.get(a.id) ?? []).map((g) => {
+                  const m = momentTekst(g.op, nu);
+                  const live = actieVan(g) === "aan";
+                  return (
+                    <span
+                      key={g.id}
+                      className={cn(
+                        "flex shrink-0 items-center gap-1 text-xs",
+                        m.binnenkort ? "text-warning" : live ? "text-success" : "text-muted-foreground"
+                      )}
+                    >
+                      {live ? <Play className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                      {live ? "live" : "uit"} {m.tekst}
+                    </span>
+                  );
+                })}
+              </li>
+            ))}
+          {uitAds.length > 0 && !toonUit && (
+            <li className="border-t border-border/60 py-1 pl-8 pr-4 sm:pl-10 sm:pr-5">
+              <button
+                type="button"
+                onClick={() => setUitOpen((o) => new Set(o).add(s.id))}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                + {uitAds.length} {uitAds.length === 1 ? "advertentie die uit staat" : "advertenties die uit staan"}
+              </button>
+            </li>
+          )}
+        </ul>
+      </li>
+    );
   }
 
   return (
@@ -277,123 +400,28 @@ export function Planning() {
           {sets.length === 0 ? (
             <p className="border-t border-border px-4 py-4 text-sm text-muted-foreground sm:px-5">Er staan nu geen advertenties aan.</p>
           ) : (
-            <ul className="border-t border-border">
-              {sets.map((s) => {
-                // Het vinkje van de set kiest de advertenties die aan staan.
-                const ids = s.advertenties.filter((a) => a.aan).map((a) => a.id);
-                const alles = ids.length > 0 && ids.every((id) => gekozen.has(id));
-                const uitAds = s.advertenties.filter((a) => !a.aan);
-                const toonUit = uitOpen.has(s.id) || uitAds.some((a) => gekozen.has(a.id) || geplandPer.has(a.id));
-                const tijdelijk = budgetPer.get(s.id) ?? [];
-                const budgetNiet = BUDGET_NIET[s.budgetSoort];
-                return (
-                  <li key={s.id} className="border-b border-border last:border-0">
-                    <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto_2rem] items-center gap-x-2 bg-muted/40 px-4 py-1.5 sm:px-5">
-                      <input
-                        type="checkbox"
-                        aria-label={`Alle advertenties van ${s.naam} die aan staan selecteren`}
-                        checked={alles}
-                        onChange={() => zet(ids, !alles)}
-                        disabled={bezig || ids.length === 0}
-                        className="h-4 w-4 accent-[hsl(var(--primary))]"
-                      />
-                      <span className="min-w-0 truncate text-sm">
-                        <span className="font-bold">{s.naam}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {s.dagbudget !== null && ` · ${euroUitCenten(s.dagbudget)}/dag`}
-                          {tijdelijk.map((b) => (
-                            <span key={b.id} className="text-warning">
-                              {" "}
-                              · {budgetKort(b, nu)}
-                            </span>
-                          ))}
-                          <span className="hidden md:inline"> · {s.campagne}</span>
-                        </span>
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8"
-                        onClick={() => setBudgetOpen(budgetOpen === s.id ? null : s.id)}
-                        disabled={Boolean(budgetNiet) || bezig}
-                        title={budgetNiet || "Dagbudget tijdelijk verhogen of verlagen"}
-                        aria-expanded={budgetOpen === s.id}
-                      >
-                        <Wallet />
-                        <span className="sr-only sm:not-sr-only">Budget</span>
-                      </Button>
-                      <a
-                        href={adsManagerLink("advertentieset", s.id, { campagneId: s.campagneId || undefined })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Advertentieset openen in Ads Manager"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                    </div>
-                    {budgetOpen === s.id && (
-                      <BudgetFormulier
-                        set={s}
-                        onSluit={() => setBudgetOpen(null)}
-                        onKlaar={(body, tekst) => {
-                          verwerk(body);
-                          setBudgetOpen(null);
-                          setBericht({ goed: true, tekst });
-                        }}
-                      />
-                    )}
-                    <ul>
-                      {s.advertenties
-                        .filter((a) => a.aan || toonUit)
-                        .map((a) => (
-                          <li key={a.id} className="flex items-center gap-2 border-t border-border/60 py-1.5 pl-8 pr-4 text-sm sm:pl-10 sm:pr-5">
-                            <input
-                              type="checkbox"
-                              aria-label={`${a.naam} selecteren`}
-                              checked={gekozen.has(a.id)}
-                              onChange={() => zet([a.id], !gekozen.has(a.id))}
-                              disabled={bezig}
-                              className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
-                            />
-                            <span className={cn("min-w-0 flex-1 truncate", !a.aan && "text-muted-foreground")}>
-                              {a.naam}
-                              {!a.aan && <span className="text-xs"> · staat uit</span>}
-                            </span>
-                            {(geplandPer.get(a.id) ?? []).map((g) => {
-                              const m = momentTekst(g.op, nu);
-                              const live = actieVan(g) === "aan";
-                              return (
-                                <span
-                                  key={g.id}
-                                  className={cn(
-                                    "flex shrink-0 items-center gap-1 text-xs",
-                                    m.binnenkort ? "text-warning" : live ? "text-success" : "text-muted-foreground"
-                                  )}
-                                >
-                                  {live ? <Play className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-                                  {live ? "live" : "uit"} {m.tekst}
-                                </span>
-                              );
-                            })}
-                          </li>
-                        ))}
-                      {uitAds.length > 0 && !toonUit && (
-                        <li className="border-t border-border/60 py-1 pl-8 pr-4 sm:pl-10 sm:pr-5">
-                          <button
-                            type="button"
-                            onClick={() => setUitOpen((o) => new Set(o).add(s.id))}
-                            className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-                          >
-                            + {uitAds.length} {uitAds.length === 1 ? "advertentie die uit staat" : "advertenties die uit staan"}
-                          </button>
-                        </li>
-                      )}
-                    </ul>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              {liveSets.length === 0 ? (
+                <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-5">Er staat nu niets live.</p>
+              ) : (
+                <ul className="border-t border-border">{liveSets.map(setRegel)}</ul>
+              )}
+              {nietLive.length > 0 && (
+                <div className="border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setNietLiveOpen((o) => !o)}
+                    aria-expanded={nietLiveOpen}
+                    className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-muted-foreground hover:text-foreground sm:px-5"
+                  >
+                    <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", nietLiveOpen && "rotate-180")} />
+                    Niet live: {nietLive.length} {nietLive.length === 1 ? "advertentieset" : "advertentiesets"} waarvan alle
+                    advertenties uit staan
+                  </button>
+                  {nietLiveOpen && <ul className="border-t border-border">{nietLive.map(setRegel)}</ul>}
+                </div>
+              )}
+            </>
           )}
 
           {keuze.length > 0 && (
