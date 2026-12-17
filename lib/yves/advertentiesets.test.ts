@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { budgetVan, cijfersVoor, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
 import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
+import { CPA_TEAM_DOELEN } from "@/lib/paid-ads/cpa-doelen";
 import { derive } from "@/lib/paid-ads/derive";
 import type { CampaignContext, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { PaidAdsAd, PaidAdsAdSet, PaidMetrics } from "@/lib/paid-ads/types";
@@ -247,4 +248,42 @@ test("selecteer en tabelTekst: een eigen resultaat met zijn eigen CPA-doel", () 
   // Zonder Tours in de selectie geen uitleg over het eigen resultaat.
   const zonder = selecteer({ ...invoer, adSets: [invoer.adSets[1]] });
   assert.deepEqual(zonder.resultaten, []);
+});
+
+test("selecteer en tabelTekst: Kaartverkoop met een CPA-doel per team", () => {
+  const context = new Map<string, CampaignContext>([
+    ["c1", { phase: "conversie", businessUnit: "Ticketing", campaignGroup: null, name: "PSV | Ticketing | Conversie | PSV Vrouwen - Ajax" }],
+    ["c2", { phase: "conversie", businessUnit: "Ticketing", campaignGroup: null, name: "PSV | Ticketing | Conversie | December" }],
+    ["c3", { phase: "verkeer", businessUnit: "Ticketing", campaignGroup: null, name: "PSV | Ticketing | Verkeer | Jong PSV" }],
+  ]);
+  const actief = { effective_status: "ACTIVE", start_time: "2026-11-20T10:00:00+0100", daily_budget: "5000" };
+  const selectie = selecteer({
+    context,
+    adSets: [
+      set("s1", "Vrouwen | Broad", "c1", m(300, 100)),
+      set("s2", "Jong PSV | Retargeting", "c2", m(200, 100)),
+      set("s3", "PSV 1 | Broad", "c2", m(100, 10)),
+      { ...set("s4", "Jong PSV | Verkeer", "c3", m(50, 100)), phase: "verkeer" },
+    ],
+    ads: [],
+    vorige: [],
+    instellingen: new Map(["s1", "s2", "s3", "s4"].map((id) => [id, actief])),
+    totaal: new Map(),
+    // Het doel van Ticketing uit het dashboard telt alleen waar geen teamdoel is.
+    doelen: { Ticketing: 5 },
+    nu: NU,
+    minDagen: 10,
+    teamDoelen: CPA_TEAM_DOELEN,
+  });
+  const per = Object.fromEntries(selectie.regels.map((r) => [r.id, [r.team, r.cpaDoel]]));
+  assert.deepEqual(per, {
+    s1: ["PSV Vrouwen", 2.11],
+    s2: ["Jong PSV", 1.53],
+    s3: ["PSV 1", 3.19],
+    s4: [null, 5],
+  });
+
+  const tekst = tabelTekst(selectie, vensters("2026-12-09", 10), 10);
+  assert.match(tekst, /team: PSV Vrouwen \(CPA-doel € 2,11\)/);
+  assert.match(tekst, /CPA € 3,00 \(doel € 2,11, 42% erboven\)/);
 });

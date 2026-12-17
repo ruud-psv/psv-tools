@@ -1,6 +1,7 @@
 import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
 import type { Aanbeveling, AanbevelingCijfers, Niveau } from "./analyse";
 import { datumTekst, definitieTekst, definitieVoor, type ResultaatDefinitie } from "@/lib/paid-ads/resultaten";
+import { teamDoelVoor, type CpaTeamDoel } from "@/lib/paid-ads/cpa-doelen";
 import type { CampaignContext, EigenResultaatStatus, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
@@ -51,6 +52,8 @@ export interface AdvertentiesetRegel {
   /** Even lang daarvoor; `null` als hij toen niet of nauwelijks liep. */
   vorige: DerivedMetrics | null;
   cpaDoel: number | null;
+  /** Het team waar het CPA-doel bij hoort (zoals "PSV Vrouwen"), als er een doel per team is. */
+  team: string | null;
   /** Een eigen resultaat (zoals "Tours | bestel nu"); `null` voor de standaard. */
   resultaat: string | null;
   /** Advertenties die aan staan, de grootste besteding eerst. */
@@ -127,8 +130,10 @@ export interface SelectieInvoer {
   nu: Date;
   /** Leerfase in dagen: wie korter loopt, krijgt geen aanbeveling. */
   minDagen: number;
-  /** Eigen resultaten per exploitatie; hun CPA-doel gaat voor dat van het dashboard. */
+  /** Eigen resultaten per exploitatie; hun CPA-doel gaat voor alle andere. */
   definities?: ResultaatDefinitie[];
+  /** CPA-doelen per team (Kaartverkoop); gaan voor het doel van de exploitatie uit het dashboard. */
+  teamDoelen?: CpaTeamDoel[];
   /** Per definitie (op naam): hoe hij nu en daarvoor geteld is. */
   status?: Map<string, EigenResultaatStatus>;
   statusVorige?: Map<string, EigenResultaatStatus>;
@@ -162,6 +167,7 @@ export function selecteer(input: SelectieInvoer): Selectie {
     const ctx = input.context.get(set.campaignId);
     const exploitatie = ctx?.businessUnit ?? "Onbekend";
     const definitie = definitieVoor(exploitatie, set.phase, input.definities ?? []);
+    const team = definitie ? null : teamDoelVoor(exploitatie, set.phase, [ctx?.name ?? "", set.name], input.teamDoelen ?? []);
     const eerder = vorige.get(set.id);
     regels.push({
       id: set.id,
@@ -177,7 +183,8 @@ export function selecteer(input: SelectieInvoer): Selectie {
       totaalBesteed: input.totaal.get(set.id) ?? null,
       nu: derive(set.metrics),
       vorige: eerder ? derive(eerder.metrics) : null,
-      cpaDoel: definitie?.cpaDoel ?? input.doelen[exploitatie] ?? null,
+      cpaDoel: definitie?.cpaDoel ?? team?.cpaDoel ?? input.doelen[exploitatie] ?? null,
+      team: team?.team ?? null,
       resultaat: definitie?.naam ?? null,
       advertenties: input.ads
         .filter((a) => a.adSetId === set.id && a.active !== false)
@@ -305,6 +312,7 @@ export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number): s
     regels.push(`- ${r.naam} (advertentieset ${r.id})`);
     regels.push(`  campagne "${r.campagne}" (ID ${r.campagneId}), exploitatie ${r.exploitatie}, fase ${r.fase}`);
     if (r.resultaat) regels.push(`  resultaat: "${r.resultaat}" (de CPA is de kosten per "${r.resultaat}")`);
+    if (r.team && r.cpaDoel !== null) regels.push(`  team: ${r.team} (CPA-doel ${euro(r.cpaDoel)})`);
     regels.push(
       `  ${r.dagenOnline} dagen online, ${budgetTekst(r.budget)}, biedstrategie ${r.biedstrategie ?? "onbekend"}, optimalisatie ${r.optimalisatie ?? "onbekend"}${r.totaalBesteed !== null ? `, totaal besteed ${euro(r.totaalBesteed)}` : ""}`
     );

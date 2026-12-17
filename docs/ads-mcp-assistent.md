@@ -182,6 +182,23 @@ Voor de assistent komt daar bij:
 - De chat krijgt de afspraak in zijn instructies, en zoekt het ID zelf op met
   `ads_get_customconversions`.
 
+## CPA-doelen per team (Kaartverkoop)
+
+Voor conversiecampagnes van Ticketing (Kaartverkoop) verschilt het CPA-doel
+per team (`CPA_TEAM_DOELEN` in `lib/paid-ads/cpa-doelen.ts`, met tests):
+
+| Team | CPA-doel | Herkend aan |
+|---|---|---|
+| PSV Vrouwen | € 2,11 | "Vrouwen" in de naam van campagne of advertentieset |
+| Jong PSV | € 1,53 | "Jong PSV" in de naam van campagne of advertentieset |
+| PSV 1 | € 3,19 | de rest |
+
+In de analyse gaat dit doel voor het CPA-doel van Ticketing uit het
+dashboard; de tabel voor het model noemt per advertentieset het team, en de
+werklijst toetst de CPA eraan. De chat krijgt de doelen in zijn
+instructies. Een eigen resultaat met een eigen doel gaat hier weer voor.
+Het Paid Ads-dashboard zelf houdt één doel per exploitatie.
+
 ## De analyse van elke ochtend
 
 De cron `/api/yves/paid-ads/dagelijks` (`vercel.json`, om 05:35 UTC: 06:35
@@ -470,6 +487,7 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Tabbladen | `components/yves/paid-ads-test.tsx` |
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
+| CPA-doelen per team (Kaartverkoop) | `lib/paid-ads/cpa-doelen.ts` (met tests) |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
 | Planning (advertenties op een vast moment uit, tijdelijk budget) | `components/yves/planning.tsx`, `components/yves/tijdelijk-budget.tsx`, `app/api/yves/paid-ads/planning/budget/route.ts`, `lib/yves/tijdelijk-budget.ts` (met tests), `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |

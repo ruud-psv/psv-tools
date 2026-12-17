@@ -11,6 +11,7 @@ import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
 import { inFocus, selecteer, vensters, type Selectie, type Vensters } from "./advertentiesets";
 import { AD_ACCOUNT_ID } from "./meta-mcp";
+import { CPA_TEAM_DOELEN } from "@/lib/paid-ads/cpa-doelen";
 import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 
 /**
@@ -58,6 +59,7 @@ export async function haalAdvertentiesetsOp(focus: string, signal?: AbortSignal)
     nu: new Date(),
     minDagen: LEERFASE_DAGEN,
     definities: RESULTAAT_DEFINITIES,
+    teamDoelen: CPA_TEAM_DOELEN,
     status: nu.status,
     statusVorige: vorige.status,
   });

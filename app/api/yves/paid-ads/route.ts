@@ -8,6 +8,7 @@ import { meetModelgebruik } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { maakVoorstel } from "@/lib/yves/analyse";
+import { teamDoelenTekst } from "@/lib/paid-ads/cpa-doelen";
 import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import { isWijziging, invoerTekst, omschrijving, type LogRegel } from "@/lib/yves/logboek";
 import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, metaMcpToken } from "@/lib/yves/meta-mcp-lijst";
@@ -110,6 +111,8 @@ Aanbevelingen:
 Resultaten:
 - Waar hieronder een eigen resultaat staat, is dat het resultaat voor die campagnes, en is de CPA de kosten per dat resultaat. Zoek het ID van de aangepaste conversie op met ads_get_customconversions en vraag dat resultaat op; noem in je antwoord welk resultaat je gebruikt.
 ${definitiesTekst()}
+- CPA-doelen per team; toets de CPA daaraan en noem het team:
+${teamDoelenTekst()}
 
 Zo antwoord je:
 - In het Nederlands, kort en zakelijk. Begin met het antwoord, daarna de onderbouwing.

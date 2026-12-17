@@ -4,6 +4,7 @@ import { effortVoor, fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen
 import { modelVoor } from "@/lib/modellen/store";
 import { meetModelgebruik, type ModelMeter } from "@/lib/modellen/meten";
 import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
+import { teamDoelenTekst } from "@/lib/paid-ads/cpa-doelen";
 import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 
@@ -89,7 +90,10 @@ Schrijf in het Nederlands. Bedragen als "€ 1.250", percentages als "12,4%". Ge
 ${METHODE_TEKST}
 
 AFGESPROKEN RESULTATEN (gaan voor de standaard):
-${definitiesTekst()}`;
+${definitiesTekst()}
+
+CPA-DOELEN PER TEAM (gaan voor het doel van de exploitatie; in de tabel staat per advertentieset het team):
+${teamDoelenTekst()}`;
 }
 
 const OMZETTEN = `Zet de analyse van de gebruiker om naar JSON volgens het schema. Neem de inhoud over; verzin niets en laat niets weg.
