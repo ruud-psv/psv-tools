@@ -54,6 +54,8 @@ export interface AdvertentiesetRegel {
   /** Even lang daarvoor; `null` als hij toen niet of nauwelijks liep. */
   vorige: DerivedMetrics | null;
   cpaDoel: number | null;
+  /** Hoe lang de advertentieset in totaal loopt (start tot einddatum), in dagen; `null` zonder einddatum. */
+  looptijdDagen: number | null;
   /** Het team waar het CPA-doel bij hoort (zoals "PSV Vrouwen"), als er een doel per team is. */
   team: string | null;
   /** Een eigen resultaat (zoals "Tours | bestel nu"); `null` voor de standaard. */
@@ -65,7 +67,8 @@ export interface AdvertentiesetRegel {
 export interface Selectie {
   regels: AdvertentiesetRegel[];
   /** Advertentiesets die aan staan maar nog in de leerfase zitten. */
-  inLeerfase: { naam: string; dagenOnline: number }[];
+  /** Advertentiesets in de leerfase: alleen de levering bekijken (startcontrole), geen oordeel over de CPA. */
+  start: AdvertentiesetRegel[];
   /**
    * De eigen resultaten die meetelden. `precies`: alleen de aangepaste
    * conversie (nu en daarvoor); anders elke gebeurtenis van dat type.
@@ -149,13 +152,14 @@ export function inFocus(campagne: string, focus: string): boolean {
 
 /**
  * De advertentiesets voor de analyse: ze staan nu aan (effective_status
- * ACTIVE) en lopen langer dan de leerfase. De rest die aan staat, gaat als
- * "in leerfase" mee. De grootste besteding eerst.
+ * ACTIVE), zijn niet afgelopen en lopen langer dan de leerfase. Die in de
+ * leerfase gaan apart mee, voor de startcontrole (alleen de levering). De
+ * grootste besteding eerst.
  */
 export function selecteer(input: SelectieInvoer): Selectie {
   const vorige = new Map(input.vorige.map((s) => [s.id, s]));
   const regels: AdvertentiesetRegel[] = [];
-  const inLeerfase: Selectie["inLeerfase"] = [];
+  const start: AdvertentiesetRegel[] = [];
 
   for (const set of input.adSets) {
     const inst = input.instellingen.get(set.id);
@@ -163,16 +167,15 @@ export function selecteer(input: SelectieInvoer): Selectie {
     if (!inst || inst.effective_status !== "ACTIVE" || isAfgelopen(inst, input.nu)) continue;
     const dagen = dagenOnline(inst.start_time, input.nu);
     if (dagen === null) continue;
-    if (dagen <= input.minDagen) {
-      inLeerfase.push({ naam: set.name, dagenOnline: dagen });
-      continue;
-    }
     const ctx = input.context.get(set.campaignId);
     const exploitatie = ctx?.businessUnit ?? "Onbekend";
     const definitie = definitieVoor(exploitatie, set.phase, input.definities ?? []);
     const team = definitie ? null : teamDoelVoor(exploitatie, set.phase, [ctx?.name ?? "", set.name], input.teamDoelen ?? []);
     const eerder = vorige.get(set.id);
-    regels.push({
+    const begin = Date.parse((inst.start_time ?? "").replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    const eind = Date.parse((inst.end_time ?? "").replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    const lijst = dagen <= input.minDagen ? start : regels;
+    lijst.push({
       id: set.id,
       naam: set.name,
       campagneId: set.campaignId,
@@ -187,6 +190,7 @@ export function selecteer(input: SelectieInvoer): Selectie {
       nu: derive(set.metrics),
       vorige: eerder ? derive(eerder.metrics) : null,
       cpaDoel: definitie?.cpaDoel ?? team?.cpaDoel ?? input.doelen[exploitatie] ?? null,
+      looptijdDagen: Number.isFinite(begin) && Number.isFinite(eind) && eind > begin ? Math.round((eind - begin) / DAG_MS) : null,
       team: team?.team ?? null,
       resultaat: definitie?.naam ?? null,
       advertenties: input.ads
@@ -198,9 +202,9 @@ export function selecteer(input: SelectieInvoer): Selectie {
   }
 
   regels.sort((a, b) => b.nu.spend - a.nu.spend);
-  inLeerfase.sort((a, b) => b.dagenOnline - a.dagenOnline);
+  start.sort((a, b) => b.nu.spend - a.nu.spend);
   // Alleen de eigen resultaten die bij een advertentieset in de analyse horen.
-  const gebruikt = new Set(regels.map((r) => r.resultaat).filter(Boolean));
+  const gebruikt = new Set([...regels, ...start].map((r) => r.resultaat).filter(Boolean));
   const resultaten = (input.definities ?? [])
     .filter((d) => gebruikt.has(d.naam))
     .map((definitie) => {
@@ -208,7 +212,23 @@ export function selecteer(input: SelectieInvoer): Selectie {
       const vorige = input.statusVorige?.get(definitie.naam) ?? nu;
       return { definitie, precies: nu.precies, vorigePrecies: vorige.precies, sinds: nu.sinds };
     });
-  return { regels, inLeerfase, resultaten };
+  return { regels, start, resultaten };
+}
+
+/**
+ * Hoeveel van wat het budget zou uitgeven er werkelijk is uitgegeven, in
+ * procenten, voor de startcontrole: bij een dagbudget het dagbudget maal de
+ * dagen online, bij een looptijdbudget het deel van de looptijd. `null` als
+ * dat niet te zeggen is (budget op de campagne, geen einddatum, vandaag
+ * gestart).
+ */
+export function benutting(r: Pick<AdvertentiesetRegel, "budget" | "dagenOnline" | "looptijdDagen" | "nu">): number | null {
+  const b = r.budget;
+  if (!b || b.niveau !== "advertentieset" || r.dagenOnline < 1) return null;
+  const verwacht =
+    b.soort === "dag" ? b.euro * r.dagenOnline : r.looptijdDagen ? (b.euro * r.dagenOnline) / r.looptijdDagen : null;
+  if (!verwacht) return null;
+  return Math.round((r.nu.spend / verwacht) * 100);
 }
 
 /** De cijfers van een advertentieset voor bij een aanbeveling. */
@@ -331,10 +351,18 @@ export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number, be
     }
     regels.push("");
   }
-  if (selectie.inLeerfase.length) {
-    regels.push(
-      `Nog in de leerfase (geen aanbeveling): ${selectie.inLeerfase.map((s) => `${s.naam} (${s.dagenOnline} dagen)`).join("; ")}.`
-    );
+  if (selectie.start.length) {
+    regels.push(`STARTCONTROLE: advertentiesets in de leerfase (${minDagen} dagen of korter). Alleen de levering; geen oordeel over de CPA.`);
+    for (const r of selectie.start) {
+      const pct = benutting(r);
+      regels.push(`- ${r.naam} (advertentieset ${r.id})`);
+      regels.push(
+        `  campagne "${r.campagne}" (ID ${r.campagneId}), exploitatie ${r.exploitatie}, fase ${r.fase}${r.team ? `, team ${r.team}` : ""}`
+      );
+      regels.push(
+        `  ${r.dagenOnline} dagen online, ${budgetTekst(r.budget)}; besteed ${euro(r.nu.spend)}${pct !== null ? ` (${pct}% van wat het budget in die dagen zou uitgeven)` : ""}, ${r.nu.results} resultaten${r.resultaat ? ` ("${r.resultaat}")` : ""}${r.nu.ctr !== null ? `, CTR ${r.nu.ctr.toFixed(2).replace(".", ",")}%` : ""}${r.nu.frequency !== null ? `, frequentie ${r.nu.frequency.toFixed(1).replace(".", ",")}` : ""}`
+      );
+    }
   }
   return regels.join("\n").trim();
 }

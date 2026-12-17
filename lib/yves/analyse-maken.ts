@@ -60,7 +60,9 @@ export type AnalyseVoortgang =
 function instructies(schema: Record<string, unknown>, werkwijze: string, learnings: string): string {
   return `Je bent de paid social-analist van PSV in PSV Tools. Je werkt met de MCP-server van Meta Ads, en alleen met advertentieaccount ${AD_ACCOUNT_ID} (PSV). Je kunt alleen lezen: je wijzigt niets.
 
-De opdracht: beoordeel de advertentiesets die nu aan staan en langer dan ${LEERFASE_DAGEN} dagen lopen. Jongere advertentiesets zitten nog in de leerfase en krijgen geen aanbeveling.
+De opdracht: beoordeel de advertentiesets die nu aan staan en langer dan ${LEERFASE_DAGEN} dagen lopen. Jongere advertentiesets zitten nog in de leerfase: die staan onder STARTCONTROLE, met alleen de levering.
+
+Startcontrole: de piek ligt bij de start, dan moet een advertentieset snel conversies opleveren. Geef bij een advertentieset onder STARTCONTROLE geen oordeel over de CPA. Geef alleen een aanbeveling (uitvoering ZELF, de titel begint met "Start:") als de levering niet op gang komt: het budget wordt nauwelijks uitgegeven (onder de 50% van wat het zou uitgeven), of er is na minstens 3 dagen en een besteding van meer dan een dagbudget nog geen enkel resultaat. Zeg wat het Paid Team kan nakijken (doelgroep te klein, bod of biedstrategie, afgekeurde advertenties, het pixelresultaat).
 
 Zo werk je:
 - De cijfers staan in het bericht van de gebruiker, per advertentieset: de instellingen (budget en waar het staat, biedstrategie, dagen online, totaal besteed), de cijfers van de laatste ${LEERFASE_DAGEN} volledige dagen en de ${LEERFASE_DAGEN} dagen daarvoor, het CPA-doel van de exploitatie, de benchmark van dezelfde exploitatie, fase en team (de laatste 90 dagen van het account), en de advertenties die aan staan. Ze zijn berekend zoals het Paid Ads-dashboard. Haal ze niet opnieuw op.
@@ -144,14 +146,11 @@ async function analyseMetMeter(opties: AnalyseOpties, meter: ModelMeter): Promis
   ]);
   const meta = { id: nieuwId(), gemaakt: new Date().toISOString(), door: opties.door, focus };
 
-  if (selectie.regels.length === 0) {
+  if (selectie.regels.length === 0 && selectie.start.length === 0) {
     // Niets te beoordelen: geen model nodig.
-    const leerfase = selectie.inLeerfase.length
-      ? ` ${selectie.inLeerfase.length} advertentieset${selectie.inLeerfase.length === 1 ? " zit" : "s zitten"} nog in de leerfase: ${selectie.inLeerfase.map((s) => `${s.naam} (${s.dagenOnline} dagen)`).join(", ")}.`
-      : "";
     const analyse = leesAnalyse(
       {
-        samenvatting: `Er staan${focus ? ` in campagnes met "${focus}"` : ""} geen advertentiesets aan die langer dan ${LEERFASE_DAGEN} dagen lopen.${leerfase}`,
+        samenvatting: `Er staan${focus ? ` in campagnes met "${focus}"` : ""} geen advertentiesets aan.`,
         aanbevelingen: [],
         adviezen: [],
       },
@@ -163,7 +162,7 @@ async function analyseMetMeter(opties: AnalyseOpties, meter: ModelMeter): Promis
   }
 
   // Stap 2: analyseren, met de tabel; de leestools alleen voor wat er niet in staat.
-  const aantal = selectie.regels.length;
+  const aantal = selectie.regels.length + selectie.start.length;
   melden({ t: "fase", d: `${aantal} advertentieset${aantal === 1 ? "" : "s"} beoordelen` });
   const vraag = `${tabelTekst(selectie, vensters, LEERFASE_DAGEN, benchmarks)}\n\nMaak de analyse${focus ? `, alleen voor campagnes met "${focus}" in de naam` : ""}.`;
   const berichten: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: vraag }];
@@ -235,7 +234,7 @@ async function analyseMetMeter(opties: AnalyseOpties, meter: ModelMeter): Promis
 
   const analyse = leesAnalyse(ruw, meta, nieuwId);
   // De cijfers uit stap 1 bij elke aanbeveling, en het item voor de link naar Ads Manager.
-  const perSet = new Map(selectie.regels.map((r) => [r.id, r]));
+  const perSet = new Map([...selectie.regels, ...selectie.start].map((r) => [r.id, r]));
   for (const a of analyse.aanbevelingen) {
     const regel = perSet.get(a.advertentiesetId);
     if (!regel) continue;

@@ -105,7 +105,7 @@ Concepten:
 - Weigert Meta een actie, zeg dat dan gewoon, met de reden die Meta geeft.
 
 Aanbevelingen:
-- Kijk naar advertentiesets die nu lopen (effective_status ACTIVE) en langer dan ${LEERFASE_DAGEN} dagen online staan: de starttijd ligt meer dan ${LEERFASE_DAGEN} dagen voor vandaag. Jongere advertentiesets zitten nog in de leerfase; noem die hooguit in één zin, zonder aanbeveling.
+- Kijk naar advertentiesets die nu lopen (effective_status ACTIVE) en langer dan ${LEERFASE_DAGEN} dagen online staan: de starttijd ligt meer dan ${LEERFASE_DAGEN} dagen voor vandaag. Jongere advertentiesets zitten nog in de leerfase: bekijk daar alleen de levering (wordt het budget uitgegeven, komen er conversies), zonder oordeel over de CPA.
 - Kijk per advertentieset naar de afgelopen ${LEERFASE_DAGEN} dagen en de hele looptijd. Gebruik de inzichttools (trend, afwijkingen, vergelijking met vergelijkbare adverteerders, veiling) waar ze iets toevoegen.
 - Geef per advertentieset de naam en ID, wat je ziet (met cijfers en periode), wat je aanraadt en waarom. De advertentiesets met de meeste winst bovenaan; een advertentieset zonder duidelijke verbetering hoeft er niet in.
 - Volg de werkwijze hieronder, en vergelijk met de benchmarks van dezelfde exploitatie, fase en team.

@@ -110,6 +110,16 @@ stappen:
      CPA-doel van die afspraak;
    - de advertenties die aan staan (maximaal 6, grootste besteding eerst).
 
+   Advertentiesets in de leerfase (10 dagen of korter) staan apart onder
+   **STARTCONTROLE**, met alleen de levering: dagen online, budget,
+   besteding en hoeveel procent dat is van wat het budget in die dagen zou
+   uitgeven (`benutting`), resultaten, CTR en frequentie. De piek ligt bij
+   de start; het model geeft daar geen oordeel over de CPA, maar wel een
+   aanbeveling ("Start: …", zelf doen) als de levering niet op gang komt:
+   minder dan de helft van het budget uitgegeven, of na minstens 3 dagen en
+   meer dan een dagbudget besteed nog geen enkel resultaat. Afgelopen
+   advertentiesets doen niet mee.
+
    De regels staan in `lib/yves/advertentiesets.ts` (met tests). Leest Paid
    Ads een ander account dan de assistent, dan stopt de analyse met een
    melding. Is er niets te beoordelen, dan ook, zonder model.

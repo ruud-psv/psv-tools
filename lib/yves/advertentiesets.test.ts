@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { budgetVan, cijfersVoor, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
+import { benutting, budgetVan, cijfersVoor, cpaTekst, dagenOnline, euro, inFocus, itemVoor, selecteer, tabelTekst, vensters } from "./advertentiesets";
 import { RESULTAAT_DEFINITIES } from "@/lib/paid-ads/resultaten";
 import { CPA_TEAM_DOELEN } from "@/lib/paid-ads/cpa-doelen";
 import { derive } from "@/lib/paid-ads/derive";
@@ -110,7 +110,7 @@ test("selecteer: aan, langer dan de leerfase, met CPA-doel, trend en advertentie
 
   // Grootste besteding eerst; de gepauzeerde, de afgelopen en de jonge doen niet mee.
   assert.deepEqual(uit.regels.map((r) => r.id), ["s4", "s1"]);
-  assert.deepEqual(uit.inLeerfase, [{ naam: "Museum | Nieuw", dagenOnline: 3 }]);
+  assert.deepEqual(uit.start.map((r) => [r.naam, r.dagenOnline]), [["Museum | Nieuw", 3]]);
 
   const [fanclub, museum] = uit.regels;
   assert.equal(museum.exploitatie, "Museum");
@@ -143,22 +143,25 @@ test("inFocus: tekst in de campagnenaam, hoofdletters maken niet uit", () => {
   assert.ok(!inFocus("PSV | FANclub | Conversie", "museum"));
 });
 
-test("tabelTekst: periodes, instellingen, cijfers en de leerfase", () => {
+test("tabelTekst: periodes, instellingen, cijfers en de startcontrole", () => {
   const context = new Map<string, CampaignContext>([
     ["c1", { phase: "conversie", businessUnit: "Museum", campaignGroup: null, name: "PSV | Museum | Conversie | Kerst" }],
   ]);
   const selectie = selecteer({
     context,
-    adSets: [set("s1", "Museum | Nostalgie", "c1", m(400, 100))],
+    adSets: [set("s1", "Museum | Nostalgie", "c1", m(400, 100)), set("s2", "Museum | Nieuw", "c1", m(30, 0))],
     ads: [ad("a1", "s1", 100, true)],
     vorige: [],
-    instellingen: new Map([["s1", { effective_status: "ACTIVE", start_time: "2026-11-20T10:00:00+0100", daily_budget: "5000" }]]),
+    instellingen: new Map([
+      ["s1", { effective_status: "ACTIVE", start_time: "2026-11-20T10:00:00+0100", daily_budget: "5000" }],
+      // Drie dagen online met € 50 per dag: € 30 is 20% van wat het budget zou uitgeven.
+      ["s2", { effective_status: "ACTIVE", start_time: "2026-12-06T08:00:00+0100", daily_budget: "5000" }],
+    ]),
     totaal: new Map(),
     doelen: { Museum: 6 },
     nu: NU,
     minDagen: 10,
   });
-  selectie.inLeerfase.push({ naam: "Museum | Nieuw", dagenOnline: 3 });
   const tekst = tabelTekst(selectie, vensters("2026-12-09", 10), 10);
   assert.match(tekst, /"Nu" is 29 november t\/m 8 december; "daarvoor" is 19 november t\/m 28 november/);
   assert.match(tekst, /- Museum \| Nostalgie \(advertentieset s1\)/);
@@ -166,7 +169,9 @@ test("tabelTekst: periodes, instellingen, cijfers en de leerfase", () => {
   assert.match(tekst, /nu: besteed € 400, 100 resultaten, CPA € 4,00 \(doel € 6,00, 33% eronder\), CTR 1,50%, frequentie 2,0, CPM € 40,00/);
   assert.match(tekst, /daarvoor: liep toen niet of nauwelijks/);
   assert.match(tekst, /"Advertentie a1" \(ID a1, Video 9:16\)/);
-  assert.match(tekst, /Nog in de leerfase \(geen aanbeveling\): Museum \| Nieuw \(3 dagen\)/);
+  assert.match(tekst, /STARTCONTROLE: advertentiesets in de leerfase \(10 dagen of korter\)\. Alleen de levering; geen oordeel over de CPA\./);
+  assert.match(tekst, /- Museum \| Nieuw \(advertentieset s2\)/);
+  assert.match(tekst, /3 dagen online, dagbudget € 50,00 op de advertentieset \(ID s2\); besteed € 30,00 \(20% van wat het budget in die dagen zou uitgeven\), 0 resultaten/);
 });
 
 test("itemVoor: de advertentie, de campagne of de advertentieset waar de aanbeveling over gaat", () => {
@@ -321,4 +326,17 @@ test("selecteer en tabelTekst: Kaartverkoop met een CPA-doel per team", () => {
   assert.match(tekst, /benchmark 2026-09-10 t\/m 2026-12-08: Ticketing · conversie · PSV Vrouwen: CPA € 2,40, CPA per advertentieset: beste kwart ≤ € 1,90/);
   assert.equal(tekst.match(/benchmark 2026/g)?.length, 1);
   assert.match(tekst, /CPA € 3,00 \(doel € 2,11, 42% erboven\)/);
+});
+
+test("benutting: wat er is uitgegeven tegen wat het budget zou uitgeven", () => {
+  const nu = derive(m(150, 0));
+  const dag = { niveau: "advertentieset" as const, soort: "dag" as const, euro: 50, entityId: "s1" };
+  assert.equal(benutting({ budget: dag, dagenOnline: 3, looptijdDagen: null, nu }), 100);
+  const looptijd = { ...dag, soort: "looptijd" as const, euro: 1000 };
+  // 3 van 20 dagen: € 150 verwacht.
+  assert.equal(benutting({ budget: looptijd, dagenOnline: 3, looptijdDagen: 20, nu }), 100);
+  assert.equal(benutting({ budget: looptijd, dagenOnline: 3, looptijdDagen: null, nu }), null);
+  assert.equal(benutting({ budget: { ...dag, niveau: "campagne" }, dagenOnline: 3, looptijdDagen: null, nu }), null);
+  assert.equal(benutting({ budget: dag, dagenOnline: 0, looptijdDagen: null, nu }), null);
+  assert.equal(benutting({ budget: null, dagenOnline: 3, looptijdDagen: null, nu }), null);
 });
