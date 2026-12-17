@@ -3,6 +3,7 @@ import type { Aanbeveling, AanbevelingCijfers, Niveau } from "./analyse";
 import { datumTekst, definitieTekst, definitieVoor, type ResultaatDefinitie } from "@/lib/paid-ads/resultaten";
 import { teamDoelVoor, type CpaTeamDoel } from "@/lib/paid-ads/cpa-doelen";
 import { benchmarkRegel, benchmarkVoor, type Benchmarks } from "./benchmarks";
+import { isAfgelopen } from "./planning";
 import type { CampaignContext, EigenResultaatStatus, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
@@ -158,7 +159,8 @@ export function selecteer(input: SelectieInvoer): Selectie {
 
   for (const set of input.adSets) {
     const inst = input.instellingen.get(set.id);
-    if (!inst || inst.effective_status !== "ACTIVE") continue;
+    // Afgelopen (einddatum van set of campagne voorbij): Meta laat hem op aan staan, maar hij levert niets.
+    if (!inst || inst.effective_status !== "ACTIVE" || isAfgelopen(inst, input.nu)) continue;
     const dagen = dagenOnline(inst.start_time, input.nu);
     if (dagen === null) continue;
     if (dagen <= input.minDagen) {

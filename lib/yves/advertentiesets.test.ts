@@ -87,10 +87,18 @@ test("selecteer: aan, langer dan de leerfase, met CPA-doel, trend en advertentie
     ["s2", { effective_status: "ACTIVE", start_time: "2026-12-05T10:00:00+0100", daily_budget: "2000" }],
     ["s3", { effective_status: "ADSET_PAUSED", start_time: "2026-10-01T10:00:00+0100" }],
     ["s4", { effective_status: "ACTIVE", start_time: "2026-10-01T10:00:00+0100", campaign: { id: "c2", daily_budget: "10000" } }],
+    // Afgelopen: Meta laat hem op ACTIVE staan, maar hij levert niets.
+    ["s5", { effective_status: "ACTIVE", start_time: "2026-10-01T10:00:00+0100", end_time: "2026-12-05T23:59:00+0100" }],
   ]);
   const uit = selecteer({
     context,
-    adSets: [set("s1", "Museum | Nostalgie", "c1", m(400, 100)), set("s2", "Museum | Nieuw", "c1", m(100, 5)), set("s3", "Museum | Uit", "c1", m(50, 1)), set("s4", "FANclub | Trots", "c2", m(800, 40))],
+    adSets: [
+      set("s1", "Museum | Nostalgie", "c1", m(400, 100)),
+      set("s2", "Museum | Nieuw", "c1", m(100, 5)),
+      set("s3", "Museum | Uit", "c1", m(50, 1)),
+      set("s4", "FANclub | Trots", "c2", m(800, 40)),
+      set("s5", "Museum | Afgelopen", "c1", m(900, 10)),
+    ],
     ads: [ad("a1", "s1", 100, true), ad("a2", "s1", 300, true), ad("a3", "s1", 50, false)],
     vorige: [set("s1", "Museum | Nostalgie", "c1", m(300, 100))],
     instellingen,
@@ -100,7 +108,7 @@ test("selecteer: aan, langer dan de leerfase, met CPA-doel, trend en advertentie
     minDagen: 10,
   });
 
-  // Grootste besteding eerst; de gepauzeerde en de jonge doen niet mee.
+  // Grootste besteding eerst; de gepauzeerde, de afgelopen en de jonge doen niet mee.
   assert.deepEqual(uit.regels.map((r) => r.id), ["s4", "s1"]);
   assert.deepEqual(uit.inLeerfase, [{ naam: "Museum | Nieuw", dagenOnline: 3 }]);
 

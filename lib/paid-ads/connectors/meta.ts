@@ -1415,7 +1415,7 @@ export interface MetaAdSetInstellingen {
   optimization_goal?: string;
   bid_strategy?: string;
   /** Bij een budget op campagneniveau staat het hier. */
-  campaign?: { id?: string; daily_budget?: string; lifetime_budget?: string; bid_strategy?: string };
+  campaign?: { id?: string; daily_budget?: string; lifetime_budget?: string; bid_strategy?: string; stop_time?: string };
 }
 
 /** Status, start, budget en biedstrategie per advertentieset. Een mislukt blok laat de rest staan. */
@@ -1429,7 +1429,7 @@ export async function fetchMetaAdSetInstellingen(
     config,
     "adsets",
     ids,
-    "name,status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy}",
+    "name,status,effective_status,start_time,end_time,daily_budget,lifetime_budget,optimization_goal,bid_strategy,campaign{id,daily_budget,lifetime_budget,bid_strategy,stop_time}",
     signal
   );
   if (result.error) console.warn(`[paid-ads] meta instellingen: ${result.failed} van ${ids.length} niet opgehaald`, result.error);
@@ -1445,7 +1445,7 @@ export interface MetaAdSetPlanning {
   end_time?: string;
   daily_budget?: string;
   lifetime_budget?: string;
-  campaign?: { id?: string; name?: string; daily_budget?: string; lifetime_budget?: string };
+  campaign?: { id?: string; name?: string; daily_budget?: string; lifetime_budget?: string; stop_time?: string };
 }
 
 /** Een advertentie die aan staat, met zijn advertentieset en campagne. */
@@ -1495,7 +1495,7 @@ export async function fetchMetaAdSetPlanning(signal?: AbortSignal): Promise<Meta
   const nodes = await fetchAccountList<MetaAdSetPlanning>(
     config,
     "adsets",
-    "name,effective_status,start_time,end_time,daily_budget,lifetime_budget,campaign{id,name,daily_budget,lifetime_budget}",
+    "name,effective_status,start_time,end_time,daily_budget,lifetime_budget,campaign{id,name,daily_budget,lifetime_budget,stop_time}",
     [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
     PAGE_SIZE,
     signal

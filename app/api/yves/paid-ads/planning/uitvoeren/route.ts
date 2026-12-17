@@ -153,7 +153,7 @@ async function zetAan(
     await vastleggen({ status: "aangezet", melding: "Stond al aan." }, nu);
     return "aangezet";
   }
-  const reden = magLiveZetten(ad, sets.get(ad?.adset_id ?? g.advertentiesetId));
+  const reden = magLiveZetten(ad, sets.get(ad?.adset_id ?? g.advertentiesetId), nu);
   if (reden) {
     await vastleggen({ status: "mislukt", melding: `Niet live gezet: ${reden}.` }, nu);
     return "mislukt";

@@ -8,6 +8,7 @@ import {
   amsterdamTijdstip,
   annuleer,
   controleerMoment,
+  isAfgelopen,
   magLiveZetten,
   magUitzetten,
   MAX_POGINGEN,
@@ -71,7 +72,8 @@ test("planningOverzicht: per advertentieset de advertenties die aan staan, en di
       { id: "a4", name: "Zonder set" },
       { id: "a5", name: "Afgekeurd", adset_id: "s2", effective_status: "DISAPPROVED" },
       { id: "a6", name: "Aankondiging", adset_id: "s1", status: "PAUSED", effective_status: "PAUSED" },
-    ]
+    ],
+    NU
   );
   // s2 heeft alleen een afgekeurde advertentie: weg.
   assert.deepEqual(sets.map((s) => s.id), ["s3", "s1"]);
@@ -176,13 +178,13 @@ test("momentTekst: zoals het Paid Team het leest", () => {
 
 test("magLiveZetten: alleen een advertentie die zelf uit staat, niet is afgekeurd, in een set die aan staat", () => {
   const set = { effective_status: "ACTIVE" };
-  assert.equal(magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, set), null);
-  assert.match(magLiveZetten({ status: "ACTIVE", effective_status: "ACTIVE" }, set) ?? "", /staat al aan/);
-  assert.match(magLiveZetten({ status: "PAUSED", effective_status: "DISAPPROVED" }, set) ?? "", /afgekeurd/);
-  assert.match(magLiveZetten({ status: "ARCHIVED", effective_status: "ARCHIVED" }, set) ?? "", /gearchiveerd/);
-  assert.match(magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, { effective_status: "PAUSED" }) ?? "", /advertentieset staat uit/);
-  assert.match(magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, undefined) ?? "", /advertentieset staat uit/);
-  assert.match(magLiveZetten(undefined, set) ?? "", /niet \(meer\) in het account/);
+  assert.equal(magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, set, NU), null);
+  assert.match(magLiveZetten({ status: "ACTIVE", effective_status: "ACTIVE" }, set, NU) ?? "", /staat al aan/);
+  assert.match(magLiveZetten({ status: "PAUSED", effective_status: "DISAPPROVED" }, set, NU) ?? "", /afgekeurd/);
+  assert.match(magLiveZetten({ status: "ARCHIVED", effective_status: "ARCHIVED" }, set, NU) ?? "", /gearchiveerd/);
+  assert.match(magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, { effective_status: "PAUSED" }, NU) ?? "", /advertentieset staat uit/);
+  assert.match(magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, undefined, NU) ?? "", /advertentieset staat uit/);
+  assert.match(magLiveZetten(undefined, set, NU) ?? "", /niet \(meer\) in het account/);
 });
 
 test("magUitzetten: als hij aan staat, of eerder live gaat volgens de planning", () => {
@@ -248,4 +250,29 @@ test("aanzetArgumenten: alleen deze advertentie, met wat Meta vraagt, en niets o
   assert.equal(onbekend.ok, false);
   assert.equal(aanzetArgumenten("120200000000777", { properties: { naam: {} } }, ACCOUNT).ok, false);
   assert.equal(aanzetArgumenten("Video", null, ACCOUNT).ok, false);
+});
+
+test("isAfgelopen: einddatum van de advertentieset of van de campagne voorbij", () => {
+  assert.equal(isAfgelopen({ end_time: "2026-12-10T23:59:00+0100" }, NU), true);
+  assert.equal(isAfgelopen({ campaign: { stop_time: "2026-12-15T23:59:00+0100" } }, NU), true);
+  assert.equal(isAfgelopen({ end_time: "2026-12-31T23:59:00+0100", campaign: { stop_time: "2027-01-31T23:59:00+0100" } }, NU), false);
+  assert.equal(isAfgelopen({}, NU), false);
+  assert.equal(isAfgelopen(undefined, NU), false);
+});
+
+test("planningOverzicht en magLiveZetten: afgelopen advertentiesets doen niet mee", () => {
+  const sets = planningOverzicht(
+    [
+      { id: "s1", name: "Loopt", campaign: { id: "c1", name: "A" } },
+      { id: "s2", name: "Set voorbij", end_time: "2026-12-10T23:59:00+0100", campaign: { id: "c1", name: "A" } },
+      { id: "s3", name: "Campagne voorbij", campaign: { id: "c2", name: "B", stop_time: "2026-12-01T00:00:00+0100" } },
+    ],
+    ["s1", "s2", "s3"].map((setId, i) => ({ id: `a${i}`, name: `Ad ${i}`, adset_id: setId, effective_status: "ACTIVE" })),
+    NU
+  );
+  assert.deepEqual(sets.map((s) => s.naam), ["Loopt"]);
+  assert.match(
+    magLiveZetten({ status: "PAUSED", effective_status: "PAUSED" }, { effective_status: "ACTIVE", end_time: "2026-12-10T23:59:00+0100" }, NU) ?? "",
+    /advertentieset is afgelopen/
+  );
 });

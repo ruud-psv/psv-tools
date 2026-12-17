@@ -98,6 +98,19 @@ export function actieVan(g: Pick<GeplandeUitzet, "actie">): PlanActie {
   return g.actie ?? "uit";
 }
 
+/**
+ * Is de advertentieset afgelopen: zijn einddatum, of die van zijn campagne,
+ * ligt in het verleden? Meta laat zo'n set op "aan" staan, maar hij levert
+ * niets meer.
+ */
+export function isAfgelopen(set: { end_time?: string; campaign?: { stop_time?: string } } | undefined, nu: Date): boolean {
+  if (!set) return false;
+  return [set.end_time, set.campaign?.stop_time].some((t) => {
+    const ms = tijdstip(t);
+    return ms !== null && ms <= nu.getTime();
+  });
+}
+
 /** Meta schrijft "+0100"; `Date.parse` wil "+01:00". */
 export function tijdstip(v: string | null | undefined): number | null {
   if (!v) return null;
@@ -149,15 +162,17 @@ export function controleerMoment(op: string, nu: Date): string | null {
 /**
  * De advertentiesets met hun advertenties die aan staan of zelf uit staan
  * (gepauzeerd, niet afgekeurd of gearchiveerd). Advertentiesets zonder zulke
- * advertenties vallen weg. Wat aan staat eerst.
+ * advertenties, en die afgelopen zijn (`isAfgelopen`), vallen weg. Wat aan
+ * staat eerst.
  */
-export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning[]): PlanningSet[] {
+export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning[], nu: Date): PlanningSet[] {
   const perSet = new Map<string, MetaAdPlanning[]>();
   for (const ad of ads) {
     if (!ad.adset_id) continue;
     perSet.set(ad.adset_id, [...(perSet.get(ad.adset_id) ?? []), ad]);
   }
   return sets
+    .filter((s) => !isAfgelopen(s, nu))
     .map((s): PlanningSet => {
       const basis = {
         advertentiesetId: s.id,
@@ -187,18 +202,22 @@ export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning
 export interface AdStand {
   status?: string;
   effective_status?: string;
+  end_time?: string;
+  campaign?: { stop_time?: string };
 }
 
 /**
  * Mag deze advertentie op een moment live? Alleen als hij zelf uit staat
  * (gepauzeerd, niet afgekeurd, gearchiveerd of verwijderd) en zijn
- * advertentieset aan staat. `null` als het mag, anders de reden.
+ * advertentieset aan staat en niet is afgelopen. `null` als het mag, anders
+ * de reden.
  */
-export function magLiveZetten(ad: AdStand | undefined, set: AdStand | undefined): string | null {
+export function magLiveZetten(ad: AdStand | undefined, set: AdStand | undefined, nu: Date): string | null {
   if (!ad) return "de advertentie staat niet (meer) in het account";
   if (ad.status === "ACTIVE") return "de advertentie staat al aan";
   if (ad.status !== "PAUSED" || ad.effective_status !== "PAUSED") return "de advertentie is afgekeurd, gearchiveerd of verwijderd";
   if (!set || set.effective_status !== "ACTIVE") return "de advertentieset staat uit";
+  if (isAfgelopen(set, nu)) return "de advertentieset is afgelopen";
   return null;
 }
 

@@ -15,6 +15,7 @@ import {
   amsterdamTijdstip,
   annuleer,
   controleerMoment,
+  isAfgelopen,
   magLiveZetten,
   magUitzetten,
   plan,
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
   if (niet) return fout(niet, 503);
   try {
     const [sets, ads, bestand] = await Promise.all([fetchMetaAdSetPlanning(), fetchMetaAdPlanning(), leesPlanning()]);
-    return NextResponse.json({ sets: planningOverzicht(sets, ads), ...stand(bestand, new Date()) });
+    return NextResponse.json({ sets: planningOverzicht(sets, ads, new Date()), ...stand(bestand, new Date()) });
   } catch (err) {
     console.error("[yves/paid-ads/planning]", err instanceof Error ? err.message : err);
     return fout("De advertenties konden niet worden opgehaald. Probeer het opnieuw.", 502);
@@ -107,10 +108,12 @@ export async function POST(req: NextRequest) {
       const set = ad?.adset_id ? setNaar.get(ad.adset_id) : undefined;
       const reden =
         actie === "aan"
-          ? magLiveZetten(ad, set)
+          ? magLiveZetten(ad, set, nu)
           : !set
             ? "de advertentieset staat uit"
-            : magUitzetten(ad, id, op, huidig.items);
+            : isAfgelopen(set, nu)
+              ? "de advertentieset is afgelopen"
+              : magUitzetten(ad, id, op, huidig.items);
       if (!ad || !set || reden) {
         overgeslagen.push(`${ad?.name ?? id}: ${reden ?? "niet gevonden"}`);
         continue;
