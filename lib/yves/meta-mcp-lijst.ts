@@ -11,8 +11,11 @@ import { META_MCP_TOKEN_ENV, META_MCP_URL, resultaatTekst } from "./meta-mcp";
  * - de tools ophalen (de echte namen voor de allowlist, en of Meta het token
  *   aanneemt);
  * - het invoerschema van `ads_update_entity` voor de analyse;
- * - een aanbeveling doorvoeren nadat een admin op "Doorvoeren" klikte. Dat
- *   is de enige tool die PSV Tools zelf aanroept.
+ * - een aanbeveling doorvoeren nadat een admin op "Doorvoeren" klikte
+ *   (`ads_update_entity`, ook voor de planning);
+ * - een ingeplande advertentie live zetten (`ads_activate_entity`), alleen
+ *   vanuit de planning.
+ * Dat zijn de enige tools die PSV Tools zelf aanroept.
  *
  * Bewust niet via `lib/mcp/client.ts`: dit token mag beheren in het
  * advertentieaccount en hoort niet bij de MCP-servers van de assistent. Het
@@ -23,8 +26,10 @@ const TIMEOUT_MS = 20_000;
 const CALL_TIMEOUT_MS = 60_000;
 const MAX_PAGINAS = 20;
 const MAX_BESCHRIJVING = 1_000;
-/** De enige tool die PSV Tools zelf (zonder model) bij Meta aanroept. */
+/** De tool waarmee PSV Tools zelf (zonder model) wijzigt bij Meta. */
 export const DOORVOER_TOOL = "ads_update_entity";
+/** De tool waarmee de planning een advertentie live zet; nergens anders. */
+export const AANZET_TOOL = "ads_activate_entity";
 
 export class MetaMcpConfigFout extends Error {}
 
@@ -90,24 +95,47 @@ export async function metaMcpTools(): Promise<{ ms: number; tools: McpToolSnapsh
   return { ms: Date.now() - start, tools };
 }
 
-let schemaCache: { schema: Record<string, unknown>; at: number } | null = null;
+const schemaCache = new Map<string, { schema: Record<string, unknown>; at: number }>();
 const SCHEMA_CACHE_MS = 60 * 60 * 1000;
 
-/** Het invoerschema van `ads_update_entity`, zoals Meta het nu beschrijft (een uur bewaard). */
-export async function doorvoerSchema(): Promise<Record<string, unknown>> {
-  if (schemaCache && Date.now() - schemaCache.at < SCHEMA_CACHE_MS) return schemaCache.schema;
+/** Het invoerschema van een tool, zoals Meta het nu beschrijft (een uur bewaard). */
+async function toolSchema(naam: string): Promise<Record<string, unknown>> {
+  const bewaard = schemaCache.get(naam);
+  if (bewaard && Date.now() - bewaard.at < SCHEMA_CACHE_MS) return bewaard.schema;
   const tools = await metVerbinding(alleTools);
-  const tool = tools.find((t) => t.name === DOORVOER_TOOL);
-  if (!tool) throw new Error(`Meta biedt ${DOORVOER_TOOL} niet (meer) aan.`);
-  schemaCache = { schema: tool.inputSchema, at: Date.now() };
+  const tool = tools.find((t) => t.name === naam);
+  if (!tool) throw new Error(`Meta biedt ${naam} niet (meer) aan.`);
+  schemaCache.set(naam, { schema: tool.inputSchema, at: Date.now() });
   return tool.inputSchema;
 }
 
-/** Voert een goedgekeurde wijziging uit met `ads_update_entity`. Meta houdt zijn eigen blokkades aan. */
-export async function voerDoor(args: Record<string, unknown>): Promise<{ gelukt: boolean; melding: string }> {
+/** Het invoerschema van `ads_update_entity`. */
+export function doorvoerSchema(): Promise<Record<string, unknown>> {
+  return toolSchema(DOORVOER_TOOL);
+}
+
+/** Het invoerschema van `ads_activate_entity`. */
+export function aanzetSchema(): Promise<Record<string, unknown>> {
+  return toolSchema(AANZET_TOOL);
+}
+
+async function roepAan(naam: string, args: Record<string, unknown>): Promise<{ gelukt: boolean; melding: string }> {
   return metVerbinding(async (client) => {
-    const res = await client.callTool({ name: DOORVOER_TOOL, arguments: args }, undefined, { timeout: CALL_TIMEOUT_MS });
+    const res = await client.callTool({ name: naam, arguments: args }, undefined, { timeout: CALL_TIMEOUT_MS });
     const content = Array.isArray(res.content) ? (res.content as { type: string; text?: string }[]) : [];
     return { gelukt: !res.isError, melding: resultaatTekst(content) };
   });
+}
+
+/** Voert een goedgekeurde wijziging uit met `ads_update_entity`. Meta houdt zijn eigen blokkades aan. */
+export function voerDoor(args: Record<string, unknown>): Promise<{ gelukt: boolean; melding: string }> {
+  return roepAan(DOORVOER_TOOL, args);
+}
+
+/**
+ * Zet een ingeplande advertentie live met `ads_activate_entity`. Alleen voor
+ * de planning, met argumenten uit `aanzetArgumenten` (`lib/yves/planning.ts`).
+ */
+export function zetLive(args: Record<string, unknown>): Promise<{ gelukt: boolean; melding: string }> {
+  return roepAan(AANZET_TOOL, args);
 }

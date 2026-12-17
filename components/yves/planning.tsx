@@ -1,16 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Ban, Clock, ExternalLink, Loader2, RefreshCw, Wallet, X } from "lucide-react";
+import { AlertTriangle, Ban, Clock, ExternalLink, Loader2, Play, RefreshCw, Wallet, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  actieVan,
   amsterdamTijdstip,
   momentTekst,
   tijdKort,
   tijdstip,
   type GeplandeUitzet,
+  type PlanActie,
   type PlanningAdvertentie,
   type PlanningSet,
 } from "@/lib/yves/planning";
@@ -51,6 +53,10 @@ export function Planning() {
   const [bezig, setBezig] = useState(false);
   const [bericht, setBericht] = useState<{ goed: boolean; tekst: string } | null>(null);
   const [budgetOpen, setBudgetOpen] = useState<string | null>(null);
+  /** Gekozen actie; `null` = vanzelf: live zetten als alles wat gekozen is uit staat. */
+  const [actieKeuze, setActieKeuze] = useState<PlanActie | null>(null);
+  /** Advertentiesets waarvan de advertenties die uit staan zichtbaar zijn. */
+  const [uitOpen, setUitOpen] = useState<Set<string>>(new Set());
 
   const haalOp = useCallback(async () => {
     setLaadt(true);
@@ -81,7 +87,11 @@ export function Planning() {
   const gepland = stand.status === "klaar" ? stand.gepland : [];
   const mislukt = stand.status === "klaar" ? stand.mislukt : [];
   const budgetten = stand.status === "klaar" ? stand.budgetten : GEEN_BUDGETTEN;
-  const geplandPer = useMemo(() => new Map(gepland.map((g) => [g.advertentieId, g])), [gepland]);
+  const geplandPer = useMemo(() => {
+    const m = new Map<string, GeplandeUitzet[]>();
+    for (const g of gepland) m.set(g.advertentieId, [...(m.get(g.advertentieId) ?? []), g]);
+    return m;
+  }, [gepland]);
   const budgetPer = useMemo(() => {
     const m = new Map<string, TijdelijkBudget[]>();
     for (const b of budgetten.lopend) m.set(b.advertentiesetId, [...(m.get(b.advertentiesetId) ?? []), b]);
@@ -91,7 +101,8 @@ export function Planning() {
   const alleAds = useMemo(() => new Map(sets.flatMap((s) => s.advertenties.map((a) => [a.id, a] as const))), [sets]);
   const keuze = [...gekozen].map((id) => alleAds.get(id)).filter((a): a is PlanningAdvertentie => Boolean(a));
   const op = datum ? amsterdamTijdstip(datum, tijd) : null;
-  const alGepland = keuze.filter((a) => geplandPer.has(a.id)).length;
+  const actie: PlanActie = actieKeuze ?? (keuze.length > 0 && keuze.every((a) => !a.aan) ? "aan" : "uit");
+  const alGepland = keuze.filter((a) => (geplandPer.get(a.id) ?? []).some((g) => actieVan(g) === actie)).length;
   const ingepland = gepland.length + budgetten.lopend.length;
   const misluktAantal = mislukt.length + budgetten.mislukt.length;
 
@@ -131,32 +142,41 @@ export function Planning() {
     }
   }
 
+  function wisSelectie() {
+    setGekozen(new Set());
+    setActieKeuze(null);
+  }
+
   async function plan() {
     if (!op || !keuze.length) return;
     const t = tijdstip(op);
     const wanneer = t === null ? op : tijdKort(t);
+    const werkwoord = actie === "aan" ? "live zetten" : "uitzetten";
     const regels = keuze.slice(0, MAX_IN_VENSTER).map((a) => `- ${a.naam} (${a.advertentieset})`);
     if (keuze.length > MAX_IN_VENSTER) regels.push(`- en nog ${keuze.length - MAX_IN_VENSTER}`);
     const tekst = [
-      keuze.length === 1 ? `Deze advertentie uitzetten op ${wanneer}?` : `Deze ${keuze.length} advertenties uitzetten op ${wanneer}?`,
+      keuze.length === 1 ? `Deze advertentie ${werkwoord} op ${wanneer}?` : `Deze ${keuze.length} advertenties ${werkwoord} op ${wanneer}?`,
       ...regels,
+      ...(actie === "aan"
+        ? ["Ze gaan dan live en geven geld uit, ook als niemand meekijkt. PSV Tools kijkt vlak ervoor of ze nog uit staan, niet zijn afgekeurd en hun advertentieset aan staat."]
+        : []),
       ...(alGepland ? [`${alGepland} ${alGepland === 1 ? "had" : "hadden"} al een moment; dat wordt vervangen.`] : []),
     ].join("\n");
     if (!window.confirm(tekst)) return;
     const body = await verstuur(
       "/api/yves/paid-ads/planning",
       "POST",
-      { advertenties: keuze.map((a) => a.id), datum, tijd },
+      { advertenties: keuze.map((a) => a.id), datum, tijd, actie },
       "Inplannen lukte niet."
     );
     if (!body) return;
-    setGekozen(new Set());
+    wisSelectie();
     const overgeslagen: string[] = body.overgeslagen ?? [];
     setBericht({
       goed: true,
       tekst:
-        `${body.ingepland} ${body.ingepland === 1 ? "advertentie gaat" : "advertenties gaan"} uit op ${wanneer}.` +
-        (overgeslagen.length ? ` Niet ingepland, want staat niet meer aan: ${overgeslagen.join(", ")}.` : ""),
+        `${body.ingepland} ${body.ingepland === 1 ? "advertentie gaat" : "advertenties gaan"} ${actie === "aan" ? "live" : "uit"} op ${wanneer}.` +
+        (overgeslagen.length ? ` Niet ingepland: ${overgeslagen.join("; ")}.` : ""),
     });
   }
 
@@ -173,7 +193,7 @@ export function Planning() {
         <div className="min-w-0">
           <h2 className="font-heading text-lg uppercase leading-tight">Planning</h2>
           <p className="text-xs text-muted-foreground">
-            Advertenties op een moment uitzetten en het dagbudget tijdelijk aanpassen. Nederlandse tijd.
+            Advertenties op een moment uit- of live zetten en het dagbudget tijdelijk aanpassen. Nederlandse tijd.
           </p>
         </div>
         <button
@@ -207,7 +227,8 @@ export function Planning() {
                   <li key={g.id} className="flex items-start gap-2 py-1.5 text-sm text-error">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      {g.advertentie}: uitzetten mislukt{g.melding ? ` (${g.melding})` : ""}. Zet hem zelf uit in Ads Manager.
+                      {g.advertentie}: {actieVan(g) === "aan" ? "live zetten" : "uitzetten"} mislukt
+                      {g.melding ? ` (${g.melding})` : ""}. Doe het zelf in Ads Manager.
                     </span>
                   </li>
                 ))}
@@ -224,13 +245,16 @@ export function Planning() {
                 ))}
                 {gepland.map((g) => {
                   const m = momentTekst(g.op, nu);
+                  const live = actieVan(g) === "aan";
                   return (
                     <li
                       key={g.id}
                       className="grid grid-cols-[1rem_minmax(0,1fr)_2rem] items-center gap-x-2 py-1.5 text-sm sm:grid-cols-[1rem_15rem_minmax(0,1fr)_7rem_2rem]"
                     >
-                      <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                      <span className={cn("truncate", m.binnenkort && "text-warning")}>{m.tekst}</span>
+                      {live ? <Play className="h-3.5 w-3.5 text-success" /> : <Clock className="h-3.5 w-3.5 text-muted-foreground" />}
+                      <span className={cn("truncate", m.binnenkort && "text-warning")}>
+                        {live ? "live" : "uit"} {m.tekst}
+                      </span>
                       <span className="col-start-2 truncate sm:col-span-2 sm:col-start-auto">{g.advertentie}</span>
                       <Button
                         size="icon"
@@ -255,8 +279,11 @@ export function Planning() {
           ) : (
             <ul className="border-t border-border">
               {sets.map((s) => {
-                const ids = s.advertenties.map((a) => a.id);
-                const alles = ids.every((id) => gekozen.has(id));
+                // Het vinkje van de set kiest de advertenties die aan staan.
+                const ids = s.advertenties.filter((a) => a.aan).map((a) => a.id);
+                const alles = ids.length > 0 && ids.every((id) => gekozen.has(id));
+                const uitAds = s.advertenties.filter((a) => !a.aan);
+                const toonUit = uitOpen.has(s.id) || uitAds.some((a) => gekozen.has(a.id) || geplandPer.has(a.id));
                 const tijdelijk = budgetPer.get(s.id) ?? [];
                 const budgetNiet = BUDGET_NIET[s.budgetSoort];
                 return (
@@ -264,10 +291,10 @@ export function Planning() {
                     <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto_2rem] items-center gap-x-2 bg-muted/40 px-4 py-1.5 sm:px-5">
                       <input
                         type="checkbox"
-                        aria-label={`Alle advertenties van ${s.naam} selecteren`}
+                        aria-label={`Alle advertenties van ${s.naam} die aan staan selecteren`}
                         checked={alles}
                         onChange={() => zet(ids, !alles)}
-                        disabled={bezig}
+                        disabled={bezig || ids.length === 0}
                         className="h-4 w-4 accent-[hsl(var(--primary))]"
                       />
                       <span className="min-w-0 truncate text-sm">
@@ -317,10 +344,9 @@ export function Planning() {
                       />
                     )}
                     <ul>
-                      {s.advertenties.map((a) => {
-                        const g = geplandPer.get(a.id);
-                        const m = g ? momentTekst(g.op, nu) : null;
-                        return (
+                      {s.advertenties
+                        .filter((a) => a.aan || toonUit)
+                        .map((a) => (
                           <li key={a.id} className="flex items-center gap-2 border-t border-border/60 py-1.5 pl-8 pr-4 text-sm sm:pl-10 sm:pr-5">
                             <input
                               type="checkbox"
@@ -330,16 +356,39 @@ export function Planning() {
                               disabled={bezig}
                               className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
                             />
-                            <span className="min-w-0 flex-1 truncate">{a.naam}</span>
-                            {m && (
-                              <span className={cn("flex shrink-0 items-center gap-1 text-xs", m.binnenkort ? "text-warning" : "text-muted-foreground")}>
-                                <Clock className="h-3 w-3" />
-                                uit {m.tekst}
-                              </span>
-                            )}
+                            <span className={cn("min-w-0 flex-1 truncate", !a.aan && "text-muted-foreground")}>
+                              {a.naam}
+                              {!a.aan && <span className="text-xs"> · staat uit</span>}
+                            </span>
+                            {(geplandPer.get(a.id) ?? []).map((g) => {
+                              const m = momentTekst(g.op, nu);
+                              const live = actieVan(g) === "aan";
+                              return (
+                                <span
+                                  key={g.id}
+                                  className={cn(
+                                    "flex shrink-0 items-center gap-1 text-xs",
+                                    m.binnenkort ? "text-warning" : live ? "text-success" : "text-muted-foreground"
+                                  )}
+                                >
+                                  {live ? <Play className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                                  {live ? "live" : "uit"} {m.tekst}
+                                </span>
+                              );
+                            })}
                           </li>
-                        );
-                      })}
+                        ))}
+                      {uitAds.length > 0 && !toonUit && (
+                        <li className="border-t border-border/60 py-1 pl-8 pr-4 sm:pl-10 sm:pr-5">
+                          <button
+                            type="button"
+                            onClick={() => setUitOpen((o) => new Set(o).add(s.id))}
+                            className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+                          >
+                            + {uitAds.length} {uitAds.length === 1 ? "advertentie die uit staat" : "advertenties die uit staan"}
+                          </button>
+                        </li>
+                      )}
                     </ul>
                   </li>
                 );
@@ -350,18 +399,26 @@ export function Planning() {
           {keuze.length > 0 && (
             <div className="sticky bottom-0 border-t border-border bg-card px-4 py-2 sm:px-5">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span>
-                  {keuze.length} {keuze.length === 1 ? "advertentie" : "advertenties"} uitzetten op
-                </span>
+                <span>{keuze.length === 1 ? "1 advertentie" : `${keuze.length} advertenties`}</span>
+                <select
+                  aria-label="Wat er gebeurt"
+                  value={actie}
+                  onChange={(e) => setActieKeuze(e.target.value as PlanActie)}
+                  className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                >
+                  <option value="uit">uitzetten</option>
+                  <option value="aan">live zetten</option>
+                </select>
+                <span>op</span>
                 <Input type="date" aria-label="Datum" value={datum} onChange={(e) => setDatum(e.target.value)} className="h-8 w-36" />
                 <Input type="time" aria-label="Tijd" value={tijd} onChange={(e) => setTijd(e.target.value)} className="h-8 w-28" />
                 <Button size="sm" className="h-8" onClick={plan} disabled={!op || bezig}>
-                  {bezig ? <Loader2 className="animate-spin" /> : <Clock />}
+                  {bezig ? <Loader2 className="animate-spin" /> : actie === "aan" ? <Play /> : <Clock />}
                   Inplannen
                 </Button>
                 <button
                   type="button"
-                  onClick={() => setGekozen(new Set())}
+                  onClick={wisSelectie}
                   disabled={bezig}
                   title="Selectie wissen"
                   className="text-muted-foreground hover:text-foreground"

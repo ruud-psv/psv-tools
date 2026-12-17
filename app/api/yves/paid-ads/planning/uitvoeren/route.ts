@@ -8,9 +8,28 @@ import {
 } from "@/lib/paid-ads/connectors/meta";
 import { magCronDraaien } from "@/lib/yves/cron-toegang";
 import { invoerTekst, type LogRegel } from "@/lib/yves/logboek";
-import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, voerDoor } from "@/lib/yves/meta-mcp-lijst";
+import { AD_ACCOUNT_ID } from "@/lib/yves/meta-mcp";
+import {
+  AANZET_TOOL,
+  DOORVOER_TOOL,
+  MetaMcpConfigFout,
+  aanzetSchema,
+  doorvoerSchema,
+  voerDoor,
+  zetLive,
+} from "@/lib/yves/meta-mcp-lijst";
 import { leesPlanning, nieuwId, schrijfLogboek, wijzigPlanning, type PlanningBestand } from "@/lib/yves/opslag";
-import { afgehandeld, pauzeArgumenten, teDoen, tijdKort, tijdstip, type GeplandeUitzet } from "@/lib/yves/planning";
+import {
+  aanzetArgumenten,
+  actieVan,
+  afgehandeld,
+  magLiveZetten,
+  pauzeArgumenten,
+  teDoen,
+  tijdKort,
+  tijdstip,
+  type GeplandeUitzet,
+} from "@/lib/yves/planning";
 import {
   beslisTerugzetten,
   budgetAanDeBeurt,
@@ -25,13 +44,15 @@ import {
 /**
  * Voert de planning van `/yves/paid-ads` uit (cron in `vercel.json`, elke vijf
  * minuten):
- * - advertenties waarvan het moment voorbij is, gaan op pauze;
+ * - advertenties waarvan het moment voorbij is, gaan op pauze of live;
  * - tijdelijke budgetten: aan het begin het dagbudget op het nieuwe bedrag,
  *   aan het eind terug naar wat het was (niet als iemand het intussen zelf
  *   aanpaste).
- * Alles met `ads_update_entity`, langs de harde grens van de knop: nooit
- * iets aanzetten. Elke wijziging komt in het logboek, op naam van wie hem
- * inplande.
+ * Wijzigen met `ads_update_entity`, langs de harde grens van de knop. Live
+ * zetten met `ads_activate_entity`, alleen voor een advertentie die iemand
+ * daarvoor inplande, en alleen als hij vlak ervoor nog uit staat, niet is
+ * afgekeurd en zijn advertentieset aan staat; zonder die stand niet. Elke
+ * wijziging komt in het logboek, op naam van wie hem inplande.
  *
  * Alleen met `CRON_SECRET`, of als ingelogde admin (om hem met de hand te
  * starten). Is er niets te doen, dan leest hij alleen het planningsbestand.
@@ -45,17 +66,17 @@ const MAX_PER_RONDE = 25;
 
 type Uitkomst = { gelukt: boolean; melding: string };
 
-async function naarMeta(args: Record<string, unknown>): Promise<Uitkomst> {
+async function naarMeta(args: Record<string, unknown>, live = false): Promise<Uitkomst> {
   try {
-    return await voerDoor(args);
+    return await (live ? zetLive(args) : voerDoor(args));
   } catch (err) {
     if (!(err instanceof MetaMcpConfigFout)) console.error("[yves/paid-ads/planning/uitvoeren]", err instanceof Error ? err.message : err);
     return { gelukt: false, melding: err instanceof MetaMcpConfigFout ? err.message : "Meta was niet bereikbaar." };
   }
 }
 
-async function logboek(regel: Omit<LogRegel, "id" | "bron" | "tool">): Promise<void> {
-  await schrijfLogboek([{ id: nieuwId(), bron: "planning", tool: DOORVOER_TOOL, ...regel }]).catch((err) =>
+async function logboek(regel: Omit<LogRegel, "id" | "bron" | "tool">, tool: string = DOORVOER_TOOL): Promise<void> {
+  await schrijfLogboek([{ id: nieuwId(), bron: "planning", tool, ...regel }]).catch((err) =>
     console.error("[yves/paid-ads/planning/uitvoeren] logboek schrijven mislukt:", err instanceof Error ? err.message : err)
   );
 }
@@ -108,6 +129,56 @@ async function zetUit(g: GeplandeUitzet, stand: Map<string, MetaAdPlanning> | nu
     });
   }
   return uitkomst.status;
+}
+
+/* ---------------------------------------------- advertenties live zetten -- */
+
+async function zetAan(
+  g: GeplandeUitzet,
+  ads: Map<string, MetaAdPlanning> | null,
+  sets: Map<string, MetaAdSetInstellingen> | null,
+  schema: Record<string, unknown> | null
+) {
+  const nu = new Date();
+  const vastleggen = (uitkomst: Parameters<typeof afgehandeld>[2], op: Date) =>
+    bewaar((b) => ({ ...b, items: afgehandeld(b.items, g.id, uitkomst, op) }));
+
+  // Zonder de stand bij Meta zet PSV Tools niets aan: volgende ronde opnieuw.
+  if (!ads || !sets) {
+    await vastleggen({ status: "fout", melding: "De stand bij Meta kon niet worden gelezen." }, nu);
+    return "opnieuw";
+  }
+  const ad = ads.get(g.advertentieId);
+  if (ad?.status === "ACTIVE") {
+    await vastleggen({ status: "aangezet", melding: "Stond al aan." }, nu);
+    return "aangezet";
+  }
+  const reden = magLiveZetten(ad, sets.get(ad?.adset_id ?? g.advertentiesetId));
+  if (reden) {
+    await vastleggen({ status: "mislukt", melding: `Niet live gezet: ${reden}.` }, nu);
+    return "mislukt";
+  }
+  const a = aanzetArgumenten(g.advertentieId, schema, AD_ACCOUNT_ID);
+  if (!a.ok) {
+    await vastleggen({ status: "mislukt", melding: `Niet live gezet: ${a.reden}.` }, nu);
+    return "mislukt";
+  }
+  const r = await naarMeta(a.argumenten, true);
+  const klaar = new Date();
+  await vastleggen(r.gelukt ? { status: "aangezet", melding: r.melding } : { status: "fout", melding: r.melding }, klaar);
+  const t = tijdstip(g.op);
+  await logboek(
+    {
+      tijd: klaar.toISOString(),
+      door: g.door,
+      wat: `Live zetten, gepland op ${t === null ? g.op : tijdKort(t)}: ${g.advertentie} (${g.advertentieset})`.slice(0, 400),
+      invoer: invoerTekst(a.argumenten),
+      gelukt: r.gelukt,
+      melding: r.melding,
+    },
+    AANZET_TOOL
+  );
+  return r.gelukt ? "aangezet" : "opnieuw";
 }
 
 /* --------------------------------------------------- tijdelijk budget -- */
@@ -219,27 +290,30 @@ export async function GET(req: NextRequest) {
     console.error("[yves/paid-ads/planning/uitvoeren] planning lezen mislukt:", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "De planning kon niet worden gelezen." }, { status: 500 });
   }
-  const uitzetten = teDoen(bestand.items, nu).slice(0, MAX_PER_RONDE);
+  const advertenties = teDoen(bestand.items, nu).slice(0, MAX_PER_RONDE);
+  const live = advertenties.filter((g) => actieVan(g) === "aan");
   const { verhogen, terugzetten } = budgetAanDeBeurt(bestand.budgetten, nu);
   // Terugzetten eerst: een budget dat te lang hoog staat, kost geld.
   const budget = [...terugzetten.map((b) => ({ b, stap: "terug" as const })), ...verhogen.map((b) => ({ b, stap: "op" as const }))].slice(
     0,
     MAX_PER_RONDE
   );
-  if (!uitzetten.length && !budget.length) return NextResponse.json({ uitgevoerd: 0 });
+  if (!advertenties.length && !budget.length) return NextResponse.json({ uitgevoerd: 0 });
 
   const schema = await doorvoerSchema().catch(() => null);
+  const liveSchema = live.length ? await aanzetSchema().catch(() => null) : null;
   // Hoe het er nu bij staat. Lukt dat niet (`null`), dan toch pauzeren; een
-  // budget alleen als we het huidige weten.
+  // budget aanpassen of iets live zetten alleen als we de stand weten.
+  const setIds = [...new Set([...budget.map((x) => x.b.advertentiesetId), ...live.map((g) => g.advertentiesetId)])];
   const [ads, sets] = await Promise.all([
-    uitzetten.length
-      ? fetchMetaAdsOpId(uitzetten.map((g) => g.advertentieId)).catch((err) => {
+    advertenties.length
+      ? fetchMetaAdsOpId(advertenties.map((g) => g.advertentieId)).catch((err) => {
           console.warn("[yves/paid-ads/planning/uitvoeren] advertenties niet opgehaald:", err instanceof Error ? err.message : err);
           return null;
         })
       : Promise.resolve(null),
-    budget.length
-      ? fetchMetaAdSetInstellingen([...new Set(budget.map((x) => x.b.advertentiesetId))]).catch((err) => {
+    setIds.length
+      ? fetchMetaAdSetInstellingen(setIds).catch((err) => {
           console.warn("[yves/paid-ads/planning/uitvoeren] advertentiesets niet opgehaald:", err instanceof Error ? err.message : err);
           return null;
         })
@@ -253,9 +327,10 @@ export async function GET(req: NextRequest) {
     const inst = sets ? sets.get(b.advertentiesetId) : null;
     uitkomsten.push({ id: b.id, status: stap === "terug" ? await zetTerug(b, inst, schema) : await verhoog(b, inst, schema) });
   }
-  for (const g of uitzetten) {
+  for (const g of advertenties) {
     if (!(await nogSteeds("items", g.id, "gepland"))) continue;
-    uitkomsten.push({ id: g.id, status: await zetUit(g, ads, schema) });
+    const status = actieVan(g) === "aan" ? await zetAan(g, ads, sets, liveSchema) : await zetUit(g, ads, schema);
+    uitkomsten.push({ id: g.id, status });
   }
   console.info("[yves/paid-ads/planning/uitvoeren]", JSON.stringify(uitkomsten));
   return NextResponse.json({ uitgevoerd: uitkomsten.length, uitkomsten });

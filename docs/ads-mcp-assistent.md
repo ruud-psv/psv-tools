@@ -250,24 +250,29 @@ Het tabblad **Vandaag** (`components/yves/vandaag.tsx`) is het startpunt:
 De regels voor de werklijst (de actie, CPA tegenover doel, trend, links naar
 Ads Manager) staan in `lib/yves/werklijst.ts` (met tests).
 
-## Planning: advertenties op een vast moment uit
+## Planning: advertenties op een vast moment uit of live
 
-Voor advertenties die op een bepaald moment uit moeten, zoals als een
-vakantie begint, terwijl de advertentieset blijft lopen. Meta kent geen
-einddatum per advertentie (alleen per advertentieset en campagne), dus PSV
-Tools onthoudt het moment en zet de advertentie dan zelf op pauze.
+Voor advertenties die op een bepaald moment uit moeten (zoals als een
+vakantie begint) of live moeten, terwijl de advertentieset blijft lopen.
+Meta kent geen start- of einddatum per advertentie (alleen per
+advertentieset en campagne), dus PSV Tools onthoudt het moment en voert het
+dan zelf uit.
 
 Het tabblad **Planning** is bewust kaal: per advertentieset (die aan staat)
-de advertenties die aan staan, met wat er per advertentie is ingepland, en
+de advertenties die aan staan (die zelf uit staan achter "+ N advertenties
+die uit staan"), met wat er per advertentie is ingepland, en
 bovenaan de lijst **Ingepland** (eerstvolgende eerst, met Annuleren). Wat
 de afgelopen week mislukte staat daar ook, in rood; wat lukte staat in het
 logboek.
 
-1. Vink advertenties aan (of een hele advertentieset), kies een datum en tijd
-   (Nederlandse tijd) en klik **Inplannen**. Na bevestigen bewaart
-   de route (`app/api/yves/paid-ads/planning/route.ts`) het moment. Er
-   verandert dan nog niets bij Meta. Had een advertentie al een moment, dan
-   komt het nieuwe ervoor in de plaats.
+1. Vink advertenties aan (het vinkje van een advertentieset kiest die aan
+   staan), kies **uitzetten** of **live zetten** (vanzelf live zetten als
+   alles wat je koos uit staat), een datum en tijd (Nederlandse tijd) en klik
+   **Inplannen**. Na bevestigen bewaart de route
+   (`app/api/yves/paid-ads/planning/route.ts`) het moment. Er verandert dan
+   nog niets bij Meta. Had een advertentie al een moment voor dezelfde actie,
+   dan komt het nieuwe ervoor in de plaats; een moment om live te gaan en een
+   om weer uit te gaan kunnen naast elkaar.
 2. De cron `/api/yves/paid-ads/planning/uitvoeren` (`vercel.json`, elke vijf
    minuten) pauzeert elke advertentie waarvan het moment voorbij is, met
    `ads_update_entity` (`status: PAUSED`), zonder model ertussen. Hij slaat
@@ -276,15 +281,33 @@ logboek.
    zodat die uit blijft als de set weer aangaat. Elke uitvoering komt in het
    logboek (bron Planning), op naam van wie hem inplande. Zijn er geen
    momenten voorbij, dan leest hij alleen het planningsbestand.
+3. Live zetten gaat met `ads_activate_entity` (`zetLive` in
+   `lib/yves/meta-mcp-lijst.ts`). Vlak ervoor leest de cron de stand bij
+   Meta: alleen als de advertentie nog zelf uit staat (gepauzeerd, niet
+   afgekeurd, gearchiveerd of verwijderd) en zijn advertentieset aan staat
+   (`magLiveZetten`). Lukt het lezen niet, dan zet hij niets aan en probeert
+   hij het de volgende ronde opnieuw, tot drie keer. De argumenten komen uit
+   `aanzetArgumenten`: alleen het ID van deze advertentie, en wat Meta
+   verplicht vraagt aan soort en account; iets anders verplichts vult PSV
+   Tools niet in.
 
 Grenzen (`lib/yves/planning.ts`, met tests):
 
-- alleen advertenties die nu aan staan, gecontroleerd bij Meta zelf;
+- uitzetten: alleen advertenties die nu aan staan, of die volgens de
+  planning eerder live gaan; gecontroleerd bij Meta zelf;
+- live zetten: alleen advertenties (nooit een advertentieset of campagne)
+  die zelf uit staan, niet zijn afgekeurd, in een advertentieset die aan
+  staat. Dit is de enige plek waar PSV Tools iets aanzet, op verzoek van het
+  Paid Team (17 december 2026); Doorvoeren en de chat zetten nooit iets aan;
 - het moment ligt minstens tien minuten en hoogstens een jaar vooruit;
-- alleen pauzeren, langs dezelfde harde grens als Doorvoeren
-  (`controleerToolArgumenten`). Weer aanzetten na de vakantie doet het Paid
-  Team zelf in Ads Manager;
 - hoogstens 50 advertenties per keer inplannen, 25 per cronronde uitvoeren.
+
+Niet gecontroleerd: of Meta live zetten via de MCP-server toestaat met de
+instellingen hieronder ("status bewerken" staat aan), en wat
+`ads_activate_entity` precies vraagt. Volgens Meta publiceert die tool bij
+een account met concepten ("draft publishing") ook klaargezette wijzigingen;
+kijk dat na voordat je er veel mee inplant. Weigert Meta, dan staat het in
+rood onder Ingepland en in het logboek.
 
 Opslag: `yves-paid-ads/planning.json` in Vercel Blob, één bestand (ook de
 tijdelijke budgetten hieronder). Wijzigen
@@ -359,10 +382,12 @@ twee wijzigingen tegelijk elkaar niet overschrijven).
    verzoek zet alle tools uit (`default_config: { enabled: false }`) en alleen
    die op de lijst aan: rapportage, het activiteitenlogboek en concepten
    maken. Wijzigen kan het model niet.
-3. **De knop Doorvoeren**: de enige weg om een bestaand item te wijzigen, bij
-   een aanbeveling of een voorstel uit de chat. Een admin keurt elke
-   wijziging goed, en `controleerToolArgumenten` bewaakt de grenzen (nooit
-   aanzetten, geen doelgroep of creative).
+3. **De knop Doorvoeren** en de **Planning**: de enige wegen om een bestaand
+   item te wijzigen. Een admin keurt elke wijziging goed, en
+   `controleerToolArgumenten` bewaakt de grenzen (nooit aanzetten, geen
+   doelgroep of creative). De enige uitzondering: een advertentie die in de
+   Planning is ingepland om live te gaan (`magLiveZetten`,
+   `aanzetArgumenten`).
 
 ## Wat er in Meta aan staat
 

@@ -1460,14 +1460,18 @@ export interface MetaAdPlanning {
 
 const AD_PLANNING_FIELDS = "name,status,effective_status,adset_id,campaign_id";
 
-/** Alle advertenties van het account die aan staan. Voor de planning op `/yves/paid-ads`. */
+/**
+ * Alle advertenties van het account die aan staan of zelf gepauzeerd zijn
+ * (niet afgekeurd, gearchiveerd of verwijderd). Voor de planning op
+ * `/yves/paid-ads`.
+ */
 export async function fetchMetaAdPlanning(signal?: AbortSignal): Promise<MetaAdPlanning[]> {
   const config = getConfig();
   const nodes = await fetchAccountList<MetaAdPlanning>(
     config,
     "ads",
     AD_PLANNING_FIELDS,
-    [{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }],
+    [{ field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED"] }],
     PAGE_SIZE,
     signal
   );
