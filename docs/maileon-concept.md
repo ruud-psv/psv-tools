@@ -331,8 +331,8 @@ telt niet mee.
 | Copy: ingesprongen regels of "- …" | Opsomming met • |
 | Copy: "* …" als losse alinea | Voetnoot (geen opsomming) |
 | Copy: "DYNAMISCH: (Relatienummer, Voornaam, …)" | Velden met Maileon-tokens; een onbekend veld wordt `[onbekend veld]` en een punt |
-| Copy: "Met vriendelijke groet," en wat erna komt | Afsluitende regel |
-| Copy: een slotzin als laatste alinea ("Tot ziens in het Philips Stadion!") | Afsluitende regel; bij templates zonder afsluitregel onder het laatste blok |
+| Copy: "Met vriendelijke groet," en wat erna komt (met een slotzin direct ervoor) | Afsluitende regel |
+| Copy: een slotzin en/of ondertekening als laatste alinea's ("Tot ziens in het Philips Stadion!", "Tot in De Herdgang!", "Zien we je daar?", met "PSV" of "Team PSV" eronder) | Afsluitende regel; bij templates zonder afsluitregel onder het laatste blok (`afsluitingVanaf` in `lib/asana/brief.ts`) |
 | DMID (custom field, of in de tekst) | DMID, utm_campaign en de naam |
 | Deadline van de taak | Datum in de naam |
 

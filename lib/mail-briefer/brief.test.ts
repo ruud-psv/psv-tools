@@ -186,6 +186,32 @@ test("splitsAfsluiting: groet tot het eind, of een slotzin als laatste alinea", 
   assert.deepEqual(splitsAfsluiting("Hoi,\n\nTekst.\n\nMet sportieve groet,\nPSV"), { tekst: "Hoi,\n\nTekst.", afsluiting: "Met sportieve groet,\nPSV" });
   assert.deepEqual(splitsAfsluiting("Tekst.\n\nTot ziens bij PSV - Vitesse!"), { tekst: "Tekst.", afsluiting: "Tot ziens bij PSV - Vitesse!" });
   assert.deepEqual(splitsAfsluiting("Alleen tekst."), { tekst: "Alleen tekst.", afsluiting: "" });
+  // Een slotzin met een ondertekening eronder, los of in één alinea.
+  assert.deepEqual(splitsAfsluiting("Tekst.\n\nTot in De Herdgang!\n\nPSV"), { tekst: "Tekst.", afsluiting: "Tot in De Herdgang!\n\nPSV" });
+  assert.deepEqual(splitsAfsluiting("Tekst.\n\nTot in De Herdgang!\nTeam PSV"), { tekst: "Tekst.", afsluiting: "Tot in De Herdgang!\nTeam PSV" });
+  assert.deepEqual(splitsAfsluiting("Tekst.\n\nZien we je zaterdag?"), { tekst: "Tekst.", afsluiting: "Zien we je zaterdag?" });
+  // Een gewone laatste alinea blijft tekst.
+  assert.deepEqual(splitsAfsluiting("Tekst.\n\nTot en met zondag kun je tickets kopen."), { tekst: "Tekst.\n\nTot en met zondag kun je tickets kopen.", afsluiting: "" });
+  assert.deepEqual(splitsAfsluiting("Tekst.\n\nKoop je tickets bij PSV."), { tekst: "Tekst.\n\nKoop je tickets bij PSV.", afsluiting: "" });
+});
+
+test("de knop staat altijd boven de afsluiting, ook als die nog in de tekst staat", () => {
+  const knoppen = [{ tekst: "Koop tickets", link: "https://www.psv.nl/tickets" }];
+  const tekst = "Hoi [voornaam],\n\nJong PSV speelt thuis.\n\nKlik op de knop en koop nu je tickets.\n\nTot in De Herdgang!\n\nPSV";
+  assert.equal(
+    briefCopy({ tekst, knoppen, afsluiting: "" }),
+    "Hoi [voornaam],\n\nJong PSV speelt thuis.\n\nKlik op de knop en koop nu je tickets.\n\nButton: Koop tickets: https://www.psv.nl/tickets\n\nTot in De Herdgang!\n\nPSV"
+  );
+
+  // In de mail: de knop in het laatste blok, de slotzin en de ondertekening als afsluiting.
+  const b: Briefing = { ...COMPLEET, tekst, knoppen, afsluiting: "" };
+  const opzet = briefNaarMail(alsTaak(b, { test: true }), { test: true, vandaag: "2027-02-01", uniek: "12345" }).opzet!;
+  const laatste = opzet.blocks[opzet.blocks.length - 1];
+  assert.equal(laatste.ctaLabel, "KOOP TICKETS");
+  assert.doesNotMatch(laatste.content, /Herdgang|PSV$/);
+  assert.equal(opzet.afsluitRegel, "Tot in De Herdgang!<br><br>PSV");
+  const html = mailUitOpzet(opzet).html;
+  assert.ok(html.indexOf("KOOP TICKETS") < html.indexOf("Tot in De Herdgang!"), "de knop staat onder de afsluiting");
 });
 
 test("taakNaam: exploitatie in hoofdletters vooraan, TEST in het testbord", () => {

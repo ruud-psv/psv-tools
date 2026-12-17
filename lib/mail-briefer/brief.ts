@@ -1,4 +1,4 @@
-import { TEMPLATES, kiesTemplate, type TaakInvoer } from "@/lib/asana/brief";
+import { TEMPLATES, afsluitingVanaf, kiesTemplate, type TaakInvoer } from "@/lib/asana/brief";
 import type { Template } from "@/lib/mail-builder/html";
 
 /**
@@ -194,24 +194,18 @@ export function zonderAfmeldregel(tekst: string): string {
 
 /* ---------- Afsluiting ---------- */
 
-const AFSLUITING = /^\s*(met\s+)?((vriendelijke|sportieve|hartelijke|rood-witte)\s+)?groet(en)?\b/i;
-const SLOTZIN = /^\s*(hopelijk\s+)?tot\s+(ziens|snel|dan|straks|morgen|zaterdag|zondag|vrijdag|later)\b/i;
-
 /**
- * Haalt de afsluiting van een tekst af (uit de generator, of geplakt): vanaf
- * "Met vriendelijke groet," tot het eind, of een slotzin als laatste alinea
- * ("Tot ziens in het Philips Stadion!"). De knoppen komen ertussen.
+ * Haalt de afsluiting van een tekst af (uit de generator, of geplakt), zoals
+ * de automaat hem herkent (`afsluitingVanaf`): vanaf "Met vriendelijke
+ * groet," tot het eind, of een slotzin en/of ondertekening aan het eind
+ * ("Tot in De Herdgang!" en "PSV"). De knoppen komen ertussen.
  */
 export function splitsAfsluiting(invoer: string): { tekst: string; afsluiting: string } {
   const tekst = zonderAfmeldregel(invoer);
   const alineas = tekst.split(/\n\s*\n/);
-  const groet = alineas.findIndex((a) => AFSLUITING.test(a));
-  if (groet > 0) {
-    return { tekst: alineas.slice(0, groet).join("\n\n").trim(), afsluiting: alineas.slice(groet).join("\n\n").trim() };
-  }
-  const laatste = alineas[alineas.length - 1] ?? "";
-  if (alineas.length > 1 && SLOTZIN.test(laatste) && !laatste.includes("\n") && laatste.trim().length <= 80) {
-    return { tekst: alineas.slice(0, -1).join("\n\n").trim(), afsluiting: laatste.trim() };
+  const vanaf = afsluitingVanaf(alineas.map((a) => a.split("\n")));
+  if (vanaf > 0) {
+    return { tekst: alineas.slice(0, vanaf).join("\n\n").trim(), afsluiting: alineas.slice(vanaf).join("\n\n").trim() };
   }
   return { tekst: tekst.trim(), afsluiting: "" };
 }
@@ -291,13 +285,18 @@ export function ctaLinks(b: Pick<Briefing, "knoppen" | "headerLink">): string[] 
   return header ? [header] : [];
 }
 
-/** De copy zoals in de brief: tekst, dan de knoppen ("Button: TEKST: link"), dan de afsluiting. */
+/**
+ * De copy zoals in de brief: tekst, dan de knoppen ("Button: TEKST: link"),
+ * dan de afsluiting. Staat de afsluiting nog in de tekst ("Tot in De
+ * Herdgang!" en "PSV" onderaan), dan komen de knoppen daar ook boven.
+ */
 export function briefCopy(b: Pick<Briefing, "tekst" | "knoppen" | "afsluiting">): string {
   const knoppen = b.knoppen
     .map((k) => ({ tekst: schoneKnoptekst(k.tekst), link: schoneLink(k.link) }))
     .filter((k) => k.tekst && k.link)
     .map((k) => `Button: ${k.tekst}: ${k.link}`);
-  return [zonderAfmeldregel(b.tekst), ...knoppen, zonderAfmeldregel(b.afsluiting)].filter(Boolean).join("\n\n");
+  const { tekst, afsluiting } = splitsAfsluiting(b.tekst);
+  return [tekst, ...knoppen, afsluiting, zonderAfmeldregel(b.afsluiting)].filter(Boolean).join("\n\n");
 }
 
 /** De naam van het template voor in de brief: die uit Maileon, of anders die van de soort. */

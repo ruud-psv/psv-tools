@@ -131,6 +131,26 @@ test("copyNaarBlokken: KNVB, knop zonder 'Button:', placeholders geëscapet en d
   assert.equal(c.afsluiting, "Hopelijk tot ziens bij PSV - Vitesse!");
 });
 
+test("copyNaarBlokken: een slotzin met ondertekening, en een slotzin vóór de groet, horen bij de afsluiting", () => {
+  const knop = "Button: KOOP TICKETS: https://www.psv.nl/tickets";
+  const metOndertekening = copyNaarBlokken(`Hoi [voornaam],\n\nJong PSV speelt thuis.\n\n${knop}\n\nTot in De Herdgang!\n\nPSV`);
+  assert.equal(metOndertekening.blocks.length, 1);
+  assert.equal(metOndertekening.blocks[0].ctaLabel, "KOOP TICKETS");
+  assert.equal(metOndertekening.afsluiting, "Tot in De Herdgang!<br><br>PSV");
+
+  const inEen = copyNaarBlokken(`Tekst.\n\n${knop}\n\nTot in het Philips Stadion!\nTeam PSV`);
+  assert.equal(inEen.afsluiting, "Tot in het Philips Stadion!<br>Team PSV");
+
+  const voorGroet = copyNaarBlokken(`Tekst.\n\n${knop}\n\nTot ziens!\n\nMet sportieve groet,\nPSV`);
+  assert.equal(voorGroet.blocks.length, 1);
+  assert.equal(voorGroet.afsluiting, "Tot ziens!<br><br>Met sportieve groet,<br>PSV");
+
+  // Een gewone laatste alinea blijft tekst.
+  const gewoon = copyNaarBlokken(`Tekst.\n\n${knop}\n\nTot en met zondag kun je tickets kopen.`);
+  assert.equal(gewoon.afsluiting, undefined);
+  assert.equal(gewoon.blocks.length, 2);
+});
+
 /* ---------- Naam en DMID ---------- */
 
 test("onderwerpUitTaaknaam haalt TEST, exploitatie en E-mail weg; leeg bij een template-taak", () => {

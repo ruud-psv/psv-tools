@@ -425,8 +425,42 @@ function zonderHtml(html: string): string {
  */
 const VOORNAAM_IN_AANHEF = /[([{<]\s*(?:voor)?naam\s*[)\]}>]|\bJohn(?:\s+Doe)?\b/i;
 const AFSLUITING = /^\s*(met\s+)?((vriendelijke|sportieve|hartelijke|rood-witte)\s+)?groet(en)?\b/i;
-/** Een slotzin als "Tot ziens in het Philips Stadion!": als laatste alinea de afsluitregel. */
-const SLOTZIN = /^\s*(hopelijk\s+)?tot\s+(ziens|snel|dan|straks|morgen|zaterdag|zondag|vrijdag|later)\b/i;
+/** Een slotzin als "Tot ziens in het Philips Stadion!" of "Tot in De Herdgang!": als laatste alinea de afsluitregel. */
+const SLOTZIN =
+  /^\s*(hopelijk\s+)?(tot\s+(ziens|snel|gauw|dan|straks|vanavond|morgen|later|volgende|in|bij|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\b|(we\s+)?zien\s+(we\s+)?(je|jullie|elkaar)\b)/i;
+
+function isSlotzin(alinea: string[] | undefined): boolean {
+  return alinea?.length === 1 && SLOTZIN.test(alinea[0]) && alinea[0].trim().length <= 80;
+}
+
+/** Een ondertekening onder de slotzin: "PSV", "Team PSV", "Het PSV-team", "PSV Vrouwen". Kort, zonder leesteken aan het eind. */
+function isOndertekening(regel: string): boolean {
+  const t = regel.trim();
+  return t.length <= 40 && t.split(/\s+/).length <= 4 && !/[.!?:;,]$/.test(t) && /\bpsv\b|^team\s/i.test(t);
+}
+
+/**
+ * Waar de afsluiting begint in de alinea's van de copy (elk als regels
+ * leesbare tekst), of -1 zonder afsluiting:
+ *
+ * - bij de groet ("Met sportieve groet,") tot het eind, met een slotzin
+ *   direct ervoor erbij;
+ * - anders aan het eind: een slotzin ("Tot in De Herdgang!") en/of een
+ *   ondertekening ("PSV"), als losse alinea's of samen in één.
+ *
+ * Gedeeld met de Mail Briefer, zodat de knoppen daar boven de afsluiting komen.
+ */
+export function afsluitingVanaf(alineas: string[][]): number {
+  const groet = alineas.findIndex((a) => AFSLUITING.test(a[0] ?? ""));
+  if (groet >= 0) return groet > 0 && isSlotzin(alineas[groet - 1]) ? groet - 1 : groet;
+  const n = alineas.length;
+  const laatste = alineas[n - 1];
+  if (laatste?.length === 2 && isSlotzin(laatste.slice(0, 1)) && isOndertekening(laatste[1])) return n - 1;
+  let vanaf = n;
+  if (laatste?.length === 1 && isOndertekening(laatste[0])) vanaf--;
+  if (isSlotzin(alineas[vanaf - 1])) vanaf--;
+  return vanaf < n ? vanaf : -1;
+}
 const OPSOMMING = /^\s*[-•*·]\s+/;
 /** Hetzelfde, met opmaak-tekens ervoor (een cursieve opsomming). */
 const OPSOMMING_MET_OPMAAK = /^([\s-]*)[-•*·]\s+/;
@@ -656,19 +690,9 @@ export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []):
     tekstRegels.push(aanhef);
   }
 
-  // Een slotzin als laatste alinea ("Tot ziens in het Philips Stadion!") is de afsluitregel.
-  let slotzin: string | null = null;
-  const laatste = delen[delen.length - 1];
-  if (
-    laatste?.length === 1 &&
-    SLOTZIN.test(leesbareTekst(laatste[0])) &&
-    leesbareTekst(laatste[0]).trim().length <= 80 &&
-    !delen.some((a) => AFSLUITING.test(leesbareTekst(a[0])))
-  ) {
-    const regel = delen.pop()!;
-    slotzin = regelsHtml(regel);
-    tekstRegels.push(...regel.map(leesbareTekst));
-  }
+  // De afsluiting: vanaf de groet, of een slotzin ("Tot in De Herdgang!") en ondertekening ("PSV") aan het eind.
+  const vanaf = afsluitingVanaf(delen.map((a) => a.map(leesbareTekst)));
+  const afsluiting = vanaf >= 0 ? delen.splice(vanaf) : [];
 
   let blok: BlokOpzet | null = null;
   const nieuw = (titel?: string): BlokOpzet => ({
@@ -726,14 +750,7 @@ export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []):
   const isLijst = (alinea: string[] | undefined) =>
     Boolean(alinea?.length && (isOpsomming(alinea[0]) || DYNAMISCH.test(zonderOpmaak(alinea[0]))));
 
-  let afsluiting: string[] | null = null;
   for (const [n, alinea] of delen.entries()) {
-    if (afsluiting || AFSLUITING.test(leesbareTekst(alinea[0]))) {
-      if (!afsluiting) sluit();
-      afsluiting = [...(afsluiting ?? []), regelsHtml(alinea)];
-      tekstRegels.push(...alinea.map(leesbareTekst));
-      continue;
-    }
     let regels = alinea;
     if (isTitel(alinea)) {
       sluit();
@@ -780,8 +797,10 @@ export function copyNaarBlokken(copy: string, ctaLinks: string | string[] = []):
       grijs = !grijs;
     }
   }
-  if (afsluiting) uit.afsluiting = afsluiting.join("<br><br>");
-  else if (slotzin) uit.afsluiting = slotzin;
+  if (afsluiting.length) {
+    uit.afsluiting = afsluiting.map(regelsHtml).join("<br><br>");
+    for (const alinea of afsluiting) tekstRegels.push(...alinea.map(leesbareTekst));
+  }
   uit.tekst = tekstRegels.join("\n");
   return uit;
 }
