@@ -76,6 +76,25 @@ testmail sturen. `lib/maileon/concept.ts` heeft daar geen code voor, en een
 test controleert dat `sendnow`, `schedule`, `targetgroupid` en `testsendout`
 niet in de code van dat bestand voorkomen.
 
+## In welk account
+
+Een mail uit Asana komt in het Maileon-account van zijn template
+(`lib/maileon/concept-account.ts`): PSV Business in **PSV Operational**,
+waar de lijsten van de Business-leden staan; de rest in **PSV**. Een mail
+zonder template (zoals een export uit de Mail Builder) komt in PSV. De
+server gebruikt de sleutel van dat account (`MAILEON_API_KEY_OPERATIONAL`
+voor PSV Operational); die moet mailings mogen aanmaken en bijwerken.
+
+Het template zelf leest PSV Tools altijd uit het PSV-account (map
+**Templates - Mail Builder**, dezelfde als de Mail Briefer). Alleen de
+mailing, met de gevulde inhoud en de beelden van het template, komt in het
+andere account. De reactie in Asana en de testpagina noemen het account.
+
+PSV Tools onthoudt het account bij het concept. Staat een eerder concept van
+dezelfde taak in een ander account (zoals Business-mails van vóór deze
+regel, in PSV), dan komt er een nieuw concept in het goede account; het oude
+blijft staan en haal je met de hand weg.
+
 ## Veilig bijwerken
 
 Een concept wordt alleen bijgewerkt als:
@@ -805,6 +824,7 @@ bij de eerste keer op het volgende:
 | Taalfouten en huisstijl verbeteren (regels, woordenlijst) | `lib/taal/` (met tests), zie `docs/taalcontrole.md` |
 | Concept zetten met voorbeeld (knop en automaat) | `lib/maileon/concept-zetten.ts` |
 | Afzender per template | `lib/maileon/afzender.ts` (met tests) |
+| Account per template | `lib/maileon/concept-account.ts` (met tests) |
 | Templates uit Maileon: lijst, client, map | `lib/maileon/templates.ts` (met tests), `lib/maileon/template-naam.ts`, `app/api/marnix/maileon-templates/route.ts` |
 | Template uit Maileon vullen met de brief | `lib/maileon/template-vullen.ts`, `lib/maileon/template-concept.ts` (met tests op `lib/maileon/fixtures/`) |
 | Template maken uit eerdere mails | `lib/maileon/template-ontwikkelaar.ts` (met tests), `lib/maileon/template-map.ts`, `app/api/marnix/maileon-template-ontwikkelaar/route.ts`, `components/marnix/template-ontwikkelaar.tsx` |

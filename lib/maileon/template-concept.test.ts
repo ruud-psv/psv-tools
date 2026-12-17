@@ -185,6 +185,19 @@ test("concept: een template dat PSV Tools niet kan vullen is een ConceptFout", a
   await assert.rejects(templateConcept(api, basis, OPZET, GEGEVENS), (err: unknown) => err instanceof ConceptFout && /TEMPLATE - Kaartverkoop/.test(err.message));
 });
 
+test("concept: het template uit het ene account, de mailing in het andere", async () => {
+  const bron = nepTemplates([TEMPLATE]);
+  const doel = nepTemplates([]);
+  const tc = await templateConcept(bron.api, basis, OPZET, GEGEVENS, doel.api);
+  assert.ok(tc);
+  await tc.api.maakAan("Naam", "Onderwerp");
+  await tc.api.zetHtml(501, tc.invoer.html);
+  // Lijst en zip uit de bron (het PSV-account); aanmaken en uploaden in het doel.
+  assert.deepEqual(bron.log, ["lijst cms2", "templateZip abc-123"]);
+  assert.deepEqual(doel.log, ["maakAan Naam cms2", "zetInhoud 501"]);
+  assert.deepEqual(unzipSync(doel.geupload()!)["resources/beeld.png"], BEELD);
+});
+
 test("concept: de client maakt aan in de nieuwe editor en uploadt de zip met de beelden", async () => {
   const nep = nepTemplates([TEMPLATE]);
   const api = cms2ConceptApi(basis, nep.api, { "resources/beeld.png": BEELD });

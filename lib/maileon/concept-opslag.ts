@@ -3,6 +3,8 @@ import { get, put } from "@vercel/blob";
 
 import { mailId } from "@/lib/mail-builder/mails";
 
+import type { MaileonAccountId } from "./accounts";
+
 /**
  * Wat PSV Tools onthoudt van concepten die het in Maileon zette, in Vercel
  * Blob (privé):
@@ -36,6 +38,8 @@ export interface ConceptRecord {
   door: string;
   /** `cms2`: op een template uit Maileon, in de nieuwe editor. Zonder: HTML van de Mail Builder. */
   editor?: "cms2";
+  /** Het Maileon-account van de mailing (`concept-account.ts`). Zonder: het PSV-account. */
+  account?: MaileonAccountId;
 }
 
 export interface VoorbeeldRecord {

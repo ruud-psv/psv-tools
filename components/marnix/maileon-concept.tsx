@@ -49,6 +49,8 @@ interface Uitkomst {
   voorbeeldUrl: string | null;
   voorbeeldBron: "maileon" | "export";
   bijgewerkt: string;
+  /** Het Maileon-account van de mailing, zoals "PSV Operational". */
+  account?: string;
   asana?: { reactie: boolean; sectie?: string; fout?: string };
   /** Gezet bij een concept op een template uit Maileon. */
   template?: { pad: string; editor: Editor };
@@ -63,6 +65,7 @@ interface Bestaand {
   naam: string;
   bijgewerkt: string;
   voorbeeldUrl: string;
+  account?: string;
 }
 
 interface Fout {
@@ -779,7 +782,8 @@ export function MaileonConcept() {
         <CardContent className="space-y-4">
           {bijwerken && bestaand && !uitkomst && (
             <div className="alert alert--info mb-0">
-              Er staat al een concept voor deze mail: mailing {bestaand.mailingId}, bijgewerkt {tijdstip(bestaand.bijgewerkt)}.
+              Er staat al een concept voor deze mail: mailing {bestaand.mailingId}
+              {bestaand.account && ` in account ${bestaand.account}`}, bijgewerkt {tijdstip(bestaand.bijgewerkt)}.
               Opnieuw zetten werkt dat concept bij, met dezelfde{" "}
               <a href={bestaand.voorbeeldUrl} target="_blank" rel="noopener noreferrer" className="underline">
                 voorbeeldlink
@@ -827,7 +831,8 @@ export function MaileonConcept() {
             <div className="alert alert--success mb-0 space-y-3">
               <p>
                 <span className="font-bold">{uitkomst.nieuw ? "Nieuw concept in Maileon." : "Concept bijgewerkt in Maileon."}</span>{" "}
-                Mailing {uitkomst.mailingId}: {uitkomst.naam}.
+                Mailing {uitkomst.mailingId}
+                {uitkomst.account && ` in account ${uitkomst.account}`}: {uitkomst.naam}.
                 {uitkomst.vervangen && " Het vorige concept bestond niet meer in Maileon; dit is een nieuw."}
                 {uitkomst.template && ` Op het template ${uitkomst.template.pad}; vul de inhoud in Maileon in.`}
                 {uitkomst.maileonTemplate && ` Op het template ${uitkomst.maileonTemplate}, gevuld met de brief.`}

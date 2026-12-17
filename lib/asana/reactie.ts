@@ -15,6 +15,8 @@ export function conceptReactie(opties: {
   punten: Punt[];
   /** Het template in Maileon waarop het concept staat, als het er een is. */
   template?: string;
+  /** De naam van het Maileon-account waar het concept in staat, zoals "PSV Operational". */
+  account?: string;
   /**
    * Wat Claude zag toen hij de mail naast de brief legde (`controle-claude.ts`):
    * de punten (leeg: niets gezien), of "mislukt". Zonder: niet nagelopen.
@@ -29,7 +31,7 @@ export function conceptReactie(opties: {
 
   const delen = [
     `<strong>🤖 PSV Tools · ${opties.nieuw ? "Concept in Maileon gezet" : "Concept in Maileon bijgewerkt"}</strong>`,
-    `Mailing ${opties.mailingId}: <code>${escapeAsana(opties.naam)}</code>`,
+    `Mailing ${opties.mailingId}${opties.account ? ` in account ${escapeAsana(opties.account)}` : ""}: <code>${escapeAsana(opties.naam)}</code>`,
     ...(opties.template ? [`Template in Maileon: <code>${escapeAsana(opties.template)}</code>, gevuld met de brief`] : []),
     `Voorbeeld (werkt zonder inloggen, blijft dezelfde link): <a href="${url}">${url}</a>`,
   ];
@@ -95,7 +97,8 @@ export function feedbackReactie(opties: {
   aanpassingen: Aanpassing[];
   nietVerwerkt: string[];
   punten: Punt[];
-  concept?: { mailingId: number; naam: string; voorbeeldUrl: string };
+  /** `nieuw`: er kwam een nieuw concept, bijvoorbeeld omdat het eerdere in een ander account stond. */
+  concept?: { mailingId: number; naam: string; voorbeeldUrl: string; nieuw?: boolean; account?: string };
   melding?: string;
 }): string {
   const lijst = (regels: string[]) => `<ul>${regels.map((r) => `<li>${escapeAsana(r)}</li>`).join("")}</ul>`;
@@ -105,10 +108,12 @@ export function feedbackReactie(opties: {
   const delen: string[] = [];
 
   if (opties.uitkomst === "bijgewerkt" && opties.concept) {
-    const url = escapeAsana(opties.concept.voorbeeldUrl);
+    const c = opties.concept;
+    const url = escapeAsana(c.voorbeeldUrl);
+    const mailing = `mailing ${c.mailingId}${c.account ? ` in account ${escapeAsana(c.account)}` : ""}, <code>${escapeAsana(c.naam)}</code>`;
     delen.push(
       "<strong>🤖 PSV Tools · Feedback verwerkt</strong>",
-      `Het concept in Maileon is bijgewerkt: mailing ${opties.concept.mailingId}, <code>${escapeAsana(opties.concept.naam)}</code>.`,
+      c.nieuw ? `Er staat een nieuw concept in Maileon: ${mailing}.` : `Het concept in Maileon is bijgewerkt: ${mailing}.`,
       `Voorbeeld (dezelfde link als eerst): <a href="${url}">${url}</a>`,
       `\n<strong>Aangepast</strong>${lijst(aangepast)}`
     );

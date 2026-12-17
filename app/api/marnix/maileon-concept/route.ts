@@ -16,6 +16,8 @@ import {
   maileonVraag,
   type MaileonConceptApi,
 } from "@/lib/maileon/concept";
+import { accountNaam, type MaileonAccountId } from "@/lib/maileon/accounts";
+import { accountConfig, conceptAccount } from "@/lib/maileon/concept-account";
 import { asanaSleutel, conceptSleutel, getConcept } from "@/lib/maileon/concept-opslag";
 import { voorbeeldPad, zetConceptMetVoorbeeld, type GezetConcept } from "@/lib/maileon/concept-zetten";
 import { MaileonConfigError, MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
@@ -58,6 +60,7 @@ export async function GET(req: NextRequest) {
       naam: record.naam,
       bijgewerkt: record.bijgewerkt,
       voorbeeldUrl: voorbeeldPad(record.voorbeeldId),
+      account: accountNaam(record.account ?? "psv"),
     },
   });
 }
@@ -74,7 +77,7 @@ async function meldInAsana(
   taak: AsanaTaak,
   bijlagen: AsanaBijlage[],
   punten: Punt[],
-  concept: { mailingId: number; naam: string; nieuw: boolean; voorbeeldUrl: string; template?: string }
+  concept: { mailingId: number; naam: string; nieuw: boolean; voorbeeldUrl: string; template?: string; account?: string }
 ): Promise<AsanaUitkomst> {
   const uit: AsanaUitkomst = { reactie: false };
   try {
@@ -138,10 +141,15 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Een mail uit Asana komt in het account van zijn template (PSV Business in PSV Operational); de rest in PSV.
+  // Het template zelf staat in het PSV-account.
+  const account: MaileonAccountId = conceptAccount(asana?.opzet?.template);
   let api: MaileonConceptApi;
   let cfg: { apiKey: string };
+  let bronCfg: { apiKey: string };
   try {
-    cfg = maileonConfig();
+    cfg = accountConfig(account);
+    bronCfg = account === "psv" ? cfg : maileonConfig();
     api = maileonConceptApi(cfg);
   } catch (err) {
     const melding = err instanceof MaileonConfigError ? err.message : "Maileon-configuratie ontbreekt.";
@@ -155,9 +163,14 @@ export async function POST(req: NextRequest) {
   let tc: TemplateConcept | null = null;
   try {
     // Een mail uit Asana met een template in Maileon: dat template, gevuld met de brief.
-    if (asana?.opzet) tc = await templateConcept(maileonTemplatesApi(maileonVraag(cfg), maileonBytes(cfg)), api, asana.opzet, invoer);
+    if (asana?.opzet) {
+      const bron = maileonTemplatesApi(maileonVraag(bronCfg), maileonBytes(bronCfg));
+      const doel = account === "psv" ? bron : maileonTemplatesApi(maileonVraag(cfg), maileonBytes(cfg));
+      tc = await templateConcept(bron, api, asana.opzet, invoer, doel);
+    }
     concept = await zetConceptMetVoorbeeld(tc?.api ?? api, tc?.invoer ?? invoer, sessie.email, {
       sleutel,
+      account,
       ...(tc && { editor: "cms2" as const }),
     });
   } catch (err) {
@@ -181,6 +194,7 @@ export async function POST(req: NextRequest) {
         naam: concept.naam,
         nieuw: concept.nieuw,
         voorbeeldUrl: new URL(concept.voorbeeldPad, req.nextUrl.origin).toString(),
+        account: accountNaam(account),
         ...(tc && { template: tc.template.naam }),
       })
     : undefined;
@@ -197,6 +211,7 @@ export async function POST(req: NextRequest) {
     voorbeeldUrl: concept.voorbeeldPad,
     voorbeeldBron: concept.voorbeeldBron,
     bijgewerkt: concept.bijgewerkt,
+    account: accountNaam(account),
     ...(tc && { maileonTemplate: tc.template.naam, letOp }),
     ...(asanaUitkomst && { asana: asanaUitkomst }),
   });

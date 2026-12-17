@@ -52,7 +52,7 @@ export interface AutomaatDeps {
     invoer: SchoneInvoer,
     taakGid: string,
     opzet: MailOpzet
-  ): Promise<{ mailingId: number; nieuw: boolean; naam: string; voorbeeldUrl: string; template?: string; letOp?: string[] }>;
+  ): Promise<{ mailingId: number; nieuw: boolean; naam: string; voorbeeldUrl: string; template?: string; account?: string; letOp?: string[] }>;
   /** De mail uit de opzet: HTML voor Maileon en wat de Mail Builder zou weigeren. */
   maakMail(opzet: MailOpzet): { html: string; problemen: string[] };
   status: TaakStatusOpslag;
