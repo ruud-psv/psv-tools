@@ -145,6 +145,14 @@ gebeurtenissen, dus € 2,30 per checkout.
   aangepaste conversie precies zoals in Meta. Voor een andere gebeurtenis dan `InitiateCheckout`
   ook de actietypes in `GEBEURTENIS_ACTIES`, voor als de conversie niet te vinden is.
 
+## Team bij Ticketing
+
+Voor conversiecampagnes van Ticketing heeft elk team een eigen CPA-doel
+(`lib/paid-ads/cpa-doelen.ts`). Het dashboard herkent het team aan de campagnenaam: zet
+"PSV Vrouwen" of "Jong PSV" in het campagnedeel, bijvoorbeeld
+`PSV | Ticketing | Conversie | PSV Vrouwen - Ajax`. Zonder team telt de campagne als PSV 1. De
+assistent op `/yves/paid-ads` kijkt ook naar de naam van de advertentieset.
+
 ## Open punten
 
 - Er is nog geen exploitatie voor **werving en vacatures** (bijvoorbeeld "Vacatures horeca").

@@ -26,6 +26,7 @@ import {
   PHASE_LABELS,
   PLATFORM_LABELS,
 } from "./types";
+import { CPA_TEAM_DOELEN, teamDoelVoor, type CpaTeamDoel } from "./cpa-doelen";
 
 /** Kleurcodering van een waarde ten opzichte van zijn norm. */
 export type Tone = "good" | "warn" | "bad" | "neutral";
@@ -625,32 +626,61 @@ export interface BusinessUnitRow extends GroupRow {
   status: string;
 }
 
+/** Hoe een CPA zich verhoudt tot het doel: index, kleur en woord. */
+function tegenDoel(cpa: number | null, target: number | null): { index: number | null; tone: Tone; status: string } {
+  // Index = doel / werkelijk: een CPA onder het doel geeft een index boven 100.
+  const index = target != null && cpa != null && cpa > 0 ? Math.round((target / cpa) * 100) : null;
+  const tone: Tone = index == null ? "neutral" : index >= 100 ? "good" : index >= 85 ? "warn" : "bad";
+  const status = index == null ? "Geen doel" : index >= 100 ? "Op koers" : index >= 85 ? "Aandacht" : "Achter";
+  return { index, tone, status };
+}
+
 export function businessUnitPerformance(
   campaigns: PaidAdsCampaign[],
   targets: PaidAdsTargets
 ): BusinessUnitRow[] {
   return byBusinessUnit(campaigns).map((row) => {
     const target = targets.byBusinessUnit[row.key] ?? null;
-    const cpa = row.derived.costPerResult;
-    // Index = doel / werkelijk: een CPA onder het doel geeft een index boven 100.
-    const index = target != null && cpa != null && cpa > 0 ? Math.round((target / cpa) * 100) : null;
-    const tone: Tone =
-      index == null ? "neutral" : index >= 100 ? "good" : index >= 85 ? "warn" : "bad";
-    return {
-      ...row,
-      target,
-      index,
-      tone,
-      status:
-        index == null
-          ? "Geen doel"
-          : index >= 100
-            ? "Op koers"
-            : index >= 85
-              ? "Aandacht"
-              : "Achter",
-    };
+    return { ...row, target, ...tegenDoel(row.derived.costPerResult, target) };
   });
+}
+
+/* ---------- Kaartverkoop per team ---------- */
+
+export interface TeamRow extends BusinessUnitRow {
+  /** De exploitatie waar het team onder valt, zoals "Ticketing". */
+  exploitatie: string;
+}
+
+/**
+ * Per team de campagnes met een CPA-doel per team (`lib/paid-ads/cpa-doelen.ts`):
+ * nu de conversiecampagnes van Ticketing, als PSV 1, PSV Vrouwen en Jong PSV.
+ * Het team komt uit de campagnenaam. Teams zonder campagnes in de selectie
+ * vallen weg; de volgorde is die van de afspraak.
+ */
+export function teamPerformance(campaigns: PaidAdsCampaign[], doelen: CpaTeamDoel[] = CPA_TEAM_DOELEN): TeamRow[] {
+  const perTeam = new Map<CpaTeamDoel, PaidAdsCampaign[]>();
+  for (const c of campaigns) {
+    const doel = teamDoelVoor(c.businessUnit, c.phase, [c.name], doelen);
+    if (doel) perTeam.set(doel, [...(perTeam.get(doel) ?? []), c]);
+  }
+  const totaal = campaigns.reduce((sum, c) => sum + c.metrics.spend, 0);
+  return doelen
+    .filter((d) => perTeam.has(d))
+    .map((d) => {
+      const metrics = sumMetrics(perTeam.get(d) ?? []);
+      const derived = derive(metrics);
+      return {
+        key: `${d.exploitatie}|${d.team}`,
+        label: d.team,
+        exploitatie: d.exploitatie,
+        metrics,
+        derived,
+        spendShare: totaal > 0 ? (metrics.spend / totaal) * 100 : 0,
+        target: d.cpaDoel,
+        ...tegenDoel(derived.costPerResult, d.cpaDoel),
+      };
+    });
 }
 
 /* ---------- KPI's tegen doelstelling ---------- */

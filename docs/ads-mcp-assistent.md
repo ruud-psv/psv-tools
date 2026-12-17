@@ -197,7 +197,12 @@ In de analyse gaat dit doel voor het CPA-doel van Ticketing uit het
 dashboard; de tabel voor het model noemt per advertentieset het team, en de
 werklijst toetst de CPA eraan. De chat krijgt de doelen in zijn
 instructies. Een eigen resultaat met een eigen doel gaat hier weer voor.
-Het Paid Ads-dashboard zelf houdt één doel per exploitatie.
+
+In het Paid Ads-dashboard staan de teams onder Ticketing bij **Per
+exploitatie**, elk met zijn eigen doel (`teamPerformance` in
+`lib/paid-ads/derive.ts`); het dashboard herkent het team aan de
+campagnenaam. Het doel van Ticketing zelf blijft in het dashboard in te
+stellen. De vragen aan het dashboard kennen de teamdoelen ook.
 
 ## De analyse van elke ochtend
 

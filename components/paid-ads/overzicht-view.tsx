@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { ArrowRight, Banknote, Check, Gauge, Loader2, Target, Wallet } from "lucide-react";
 import {
   adsWithoutResults,
   businessUnitPerformance,
+  teamPerformance,
   deltaFor,
   derive,
   type Tone,
@@ -76,6 +77,8 @@ export function OverzichtView({
   // Alleen wat aan staat; advertenties met een onbekende status tellen mee.
   const ads = useMemo(() => data.ads.filter((a) => a.active !== false), [data.ads]);
   const units = useMemo(() => businessUnitPerformance(scored, data.targets), [scored, data.targets]);
+  // Ticketing ook per team (PSV 1, PSV Vrouwen, Jong PSV), met een eigen CPA-doel.
+  const teams = useMemo(() => teamPerformance(scored), [scored]);
   // Afgesproken eigen resultaten (zoals Tours | bestel nu) voor campagnes die in beeld zijn.
   const eigenResultaten = useMemo(
     () =>
@@ -174,7 +177,14 @@ export function OverzichtView({
       </div>
 
       {/* Per exploitatie, met CPA-doel */}
-      <SectionCard title="Per exploitatie" hint="CPA tegen het doel dat vooraf is vastgelegd">
+      <SectionCard
+        title="Per exploitatie"
+        hint={
+          teams.length
+            ? "CPA tegen het doel dat vooraf is vastgelegd; Ticketing ook per team (conversiecampagnes)"
+            : "CPA tegen het doel dat vooraf is vastgelegd"
+        }
+      >
         {units.length === 0 ? (
           <EmptySection />
         ) : (
@@ -192,7 +202,8 @@ export function OverzichtView({
             </thead>
             <tbody>
               {units.map((u) => (
-                <tr key={u.key} className="border-b border-border/50 last:border-0">
+                <Fragment key={u.key}>
+                <tr className="border-b border-border/50 last:border-0">
                   <Td className="pl-0 font-medium">{u.label}</Td>
                   <Td align="right">{eur(u.metrics.spend)}</Td>
                   <Td align="right">{u.metrics.revenue > 0 ? eur(u.metrics.revenue) : "—"}</Td>
@@ -209,6 +220,26 @@ export function OverzichtView({
                     <DoelInvoer waarde={u.target} onOpslaan={(cpa) => onDoel(u.key, cpa)} />
                   </Td>
                 </tr>
+                {teams
+                  .filter((t) => t.exploitatie === u.key)
+                  .map((t) => (
+                    <tr key={t.key} className="border-b border-border/50 last:border-0">
+                      <Td className="pl-4">
+                        {t.label} <span className="text-xs text-muted-foreground">· conversie</span>
+                      </Td>
+                      <Td align="right">{eur(t.metrics.spend)}</Td>
+                      <Td align="right">{t.metrics.revenue > 0 ? eur(t.metrics.revenue) : "—"}</Td>
+                      <Td align="right">{roas(t.derived.roas)}</Td>
+                      <Td align="right">{nl(t.metrics.results)}</Td>
+                      <Td align="right">
+                        <Badge tone={t.tone} title={t.status}>{eur(t.derived.costPerResult, 2)}</Badge>
+                      </Td>
+                      <Td align="right" className="pr-0">
+                        <span title="Doel per team, afgesproken door het Paid Team">{eur(t.target, 2)}</span>
+                      </Td>
+                    </tr>
+                  ))}
+                </Fragment>
               ))}
             </tbody>
           </DataTable>

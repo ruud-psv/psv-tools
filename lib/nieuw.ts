@@ -41,6 +41,15 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
+    id: "2026-12-paid-ads-ticketing-teams",
+    datum: "2026-12-17",
+    soort: "nieuw-in",
+    titel: "Ticketing per team in Paid Ads",
+    tekst:
+      "Bij Per exploitatie zie je onder Ticketing nu de conversiecampagnes van PSV 1, PSV Vrouwen en Jong PSV apart, elk met een eigen CPA-doel. Zo zie je in één oogopslag welk team boven of onder zijn doel zit.",
+    href: "/dashboard/paid-ads",
+  },
+  {
     id: "2026-12-assistent-zoekstappen",
     datum: "2026-12-16",
     soort: "verbeterd",
