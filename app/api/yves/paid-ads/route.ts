@@ -5,11 +5,13 @@ import { alleenAdmins } from "@/lib/marnix/toegang";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
 import { modelVoor } from "@/lib/modellen/store";
 import { meetModelgebruik } from "@/lib/modellen/meten";
-import { LEERFASE_DAGEN, METHODE_TEKST } from "@/lib/paid-ads/methode";
+import { LEERFASE_DAGEN } from "@/lib/paid-ads/methode";
 import { todayInAmsterdam } from "@/lib/ringside/seat-state";
 import { maakVoorstel } from "@/lib/yves/analyse";
 import { teamDoelenTekst } from "@/lib/paid-ads/cpa-doelen";
 import { definitiesTekst } from "@/lib/paid-ads/resultaten";
+import { benchmarksTekst } from "@/lib/yves/benchmarks";
+import { optimalisatieWerkwijze } from "@/lib/yves/optimalisatie";
 import { isWijziging, invoerTekst, omschrijving, type LogRegel } from "@/lib/yves/logboek";
 import { DOORVOER_TOOL, MetaMcpConfigFout, doorvoerSchema, metaMcpToken } from "@/lib/yves/meta-mcp-lijst";
 import {
@@ -21,7 +23,7 @@ import {
   metaToolset,
   resultaatTekst,
 } from "@/lib/yves/meta-mcp";
-import { bewaarVoorstel, nieuwId, schrijfLogboek } from "@/lib/yves/opslag";
+import { bewaarVoorstel, leesBenchmarks, nieuwId, schrijfLogboek } from "@/lib/yves/opslag";
 
 /**
  * De paid social-assistent op de testpagina `/yves/paid-ads`. Het gesprek gaat
@@ -105,7 +107,7 @@ Aanbevelingen:
 - Kijk naar advertentiesets die nu lopen (effective_status ACTIVE) en langer dan ${LEERFASE_DAGEN} dagen online staan: de starttijd ligt meer dan ${LEERFASE_DAGEN} dagen voor vandaag. Jongere advertentiesets zitten nog in de leerfase; noem die hooguit in één zin, zonder aanbeveling.
 - Kijk per advertentieset naar de afgelopen ${LEERFASE_DAGEN} dagen en de hele looptijd. Gebruik de inzichttools (trend, afwijkingen, vergelijking met vergelijkbare adverteerders, veiling) waar ze iets toevoegen.
 - Geef per advertentieset de naam en ID, wat je ziet (met cijfers en periode), wat je aanraadt en waarom. De advertentiesets met de meeste winst bovenaan; een advertentieset zonder duidelijke verbetering hoeft er niet in.
-- Toets aan de afgesproken aanpak hieronder.
+- Volg de werkwijze hieronder, en vergelijk met de benchmarks van dezelfde exploitatie, fase en team.
 - Voer een aanbeveling nooit zelf uit. Wil de gebruiker hem laten doorvoeren, zet dan een voorstel klaar met ${VOORSTEL_TOOL} (binnen de grenzen); anders past hij het zelf aan in Ads Manager.
 
 Resultaten:
@@ -119,7 +121,7 @@ Zo antwoord je:
 - Bedragen als "€ 1.250", percentages als "12,4%".
 - Opmaak: alinea's, opsommingen met "- " en **vet**. Geen tabellen of kopjes. Geen em-dash.
 
-${METHODE_TEKST}`;
+De werkwijze en de benchmarks per exploitatie staan in het volgende blok.`;
 
 const WEIGERING = "Op deze vraag kan ik geen antwoord geven. Stel hem gerust anders.";
 
@@ -214,10 +216,17 @@ export async function POST(req: NextRequest) {
       try {
         // Het invoerschema van ads_update_entity, voor voorstellen. Is Meta even
         // niet bereikbaar, dan werkt de chat zonder voorstellen.
-        const schema = await doorvoerSchema().catch((err) => {
-          console.error("[yves/paid-ads] schema ophalen mislukt:", err instanceof Error ? err.message : err);
-          return null;
-        });
+        const [schema, werkwijze, benchmarks] = await Promise.all([
+          doorvoerSchema().catch((err) => {
+            console.error("[yves/paid-ads] schema ophalen mislukt:", err instanceof Error ? err.message : err);
+            return null;
+          }),
+          // De werkwijze uit Beheer (vaardigheid "Paid Ads optimaliseren") en de
+          // benchmarks van de ochtendanalyse.
+          optimalisatieWerkwijze(),
+          leesBenchmarks().catch(() => null),
+        ]);
+        const werkwijzeBlok = `WERKWIJZE (vaardigheid "Paid Ads optimaliseren"; het Paid Team past hem aan in Beheer):\n${werkwijze}\n\n${benchmarksTekst(benchmarks)}`;
         for (let ronde = 0; ; ronde++) {
           // Het model komt uit Beheer > Model garden. `fallbacks` staat nog niet in
           // de types van deze SDK-versie; de API kent hem wel.
@@ -231,6 +240,7 @@ export async function POST(req: NextRequest) {
             ...outputConfigVoor(actief, plek("ads-mcp-test")),
             system: [
               { type: "text", text: INSTRUCTIES, cache_control: { type: "ephemeral" } },
+              { type: "text", text: werkwijzeBlok, cache_control: { type: "ephemeral" } },
               {
                 type: "text",
                 text: `Vandaag is het ${todayInAmsterdam()}.${schema ? "" : ` Voorstellen klaarzetten kan nu niet (Meta was niet bereikbaar); zeg dat als iemand om een wijziging vraagt.`}`,

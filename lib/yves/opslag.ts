@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { BlobError, BlobPreconditionFailedError, get, list, put } from "@vercel/blob";
 
 import type { Analyse, Voorstel } from "./analyse";
+import type { Benchmarks } from "./benchmarks";
 import { tijdSleutel, type LogRegel } from "./logboek";
 import type { GeplandeUitzet } from "./planning";
 import type { TijdelijkBudget } from "./tijdelijk-budget";
@@ -14,6 +15,7 @@ import type { TijdelijkBudget } from "./tijdelijk-budget";
  *   twee wijzigingen tegelijk elkaar niet overschrijven.
  * - `yves-paid-ads/voorstellen/<id>.json`: één bestand per voorstel uit de chat,
  *   met het besluit.
+ * - `yves-paid-ads/benchmarks.json`: de laatste benchmarks per exploitatie.
  * - `yves-paid-ads/planning.json`: de advertenties die op een vast moment uit
  *   gaan, en de tijdelijke budgetten per advertentieset. Eén bestand, zodat
  *   de cron het met één keer lezen kan bekijken;
@@ -26,6 +28,7 @@ const ANALYSE = `${PREFIX}analyse.json`;
 const LOGBOEK = `${PREFIX}logboek/`;
 const VOORSTELLEN = `${PREFIX}voorstellen/`;
 const PLANNING = `${PREFIX}planning.json`;
+const BENCHMARKS = `${PREFIX}benchmarks.json`;
 const PLANNING_POGINGEN = 4;
 const MAX_LOGBOEK = 200;
 const MAX_VOORSTELLEN = 30;
@@ -56,6 +59,14 @@ export async function leesLaatsteAnalyse(): Promise<Analyse | null> {
 
 export async function bewaarAnalyse(analyse: Analyse): Promise<void> {
   await schrijfJson(ANALYSE, analyse);
+}
+
+export async function leesBenchmarks(): Promise<Benchmarks | null> {
+  return leesJson<Benchmarks>(BENCHMARKS);
+}
+
+export async function bewaarBenchmarks(benchmarks: Benchmarks): Promise<void> {
+  await schrijfJson(BENCHMARKS, benchmarks);
 }
 
 export async function schrijfLogboek(regels: LogRegel[]): Promise<void> {

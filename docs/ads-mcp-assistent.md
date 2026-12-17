@@ -76,8 +76,10 @@ De afspraken staan in de instructie van de route (`INSTRUCTIES` in
 - **Aanbevelingen** gaan over advertentiesets die nu lopen en langer dan
   `LEERFASE_DAGEN` (10) dagen online staan, de leerfase uit de afgesproken
   aanpak (`lib/paid-ads/methode.ts`). Per advertentieset: wat hij ziet, wat
-  hij aanraadt en waarom, getoetst aan die aanpak (`METHODE_TEKST`, net als
-  de vraagfunctie van het Paid Ads-dashboard). Hij voert ze niet zelf uit.
+  hij aanraadt en waarom, volgens de vaardigheid "Paid Ads optimaliseren"
+  en met de benchmarks per exploitatie (zie
+  [Werkwijze en benchmarks](#werkwijze-en-benchmarks)). Hij voert ze niet
+  zelf uit.
 
 Dat de chat niets wijzigt is een harde grens, geen afspraak met het model: hij
 heeft de tool er niet voor. Alleen de knop Doorvoeren wijzigt iets.
@@ -115,8 +117,10 @@ stappen:
    standaard Claude Opus 5.5, effort medium) krijgt die tabel en schrijft een
    analyse. Het haalt de cijfers niet opnieuw op; de **leestools** van Meta
    (`META_MCP_LEES_TOOLS`) gebruikt het alleen voor wat niet in de tabel
-   staat. Het kan in deze stap niets wijzigen. Het toetst aan de afgesproken
-   aanpak (`METHODE_TEKST`). Daarvoor haalt de route ook het invoerschema van
+   staat. Het kan in deze stap niets wijzigen. Het volgt de werkwijze en
+   vergelijkt met de benchmark van dezelfde exploitatie (zie
+   [Werkwijze en benchmarks](#werkwijze-en-benchmarks)). Daarvoor haalt de
+   route ook het invoerschema van
    `ads_update_entity` bij Meta op, zodat het model voor een wijziging de
    exacte argumenten kan geven.
 3. **Omzetten naar JSON**: een tweede aanroep zonder tools
@@ -181,6 +185,36 @@ Voor de assistent komt daar bij:
 - De werklijst toont bij die advertentiesets "CPA per "Tours | bestel nu"".
 - De chat krijgt de afspraak in zijn instructies, en zoekt het ID zelf op met
   `ads_get_customconversions`.
+
+## Werkwijze en benchmarks
+
+**Werkwijze.** Hoe de assistent beoordeelt en optimaliseert, staat in de
+vaardigheid **Paid Ads optimaliseren** (Beheer > Assistent, koppeling
+"Paid Ads-optimalisatie"). Het Paid Team past hem daar aan, zonder code. De
+analyse van elke ochtend en de chat lezen hem bij elke keer
+(`optimalisatieWerkwijze` in `lib/yves/optimalisatie.ts`); staat hij uit of
+is hij weg, dan geldt de standaard (`lib/yves/optimalisatie-standaard.ts`).
+Die standaard is vertaald uit de instructie van de vraagfunctie van het Paid
+Ads-dashboard en de afgesproken aanpak (`METHODE_TEKST`), maar voor het Paid
+Team zelf: vergelijken alleen binnen dezelfde exploitatie, fase en team,
+toetsen aan CPA-doel én benchmark, de koopredenen, het testbudget en de
+frequentie. De harde regels (wat de assistent mag wijzigen, de vorm van het
+antwoord) blijven in de code. Het dashboard zelf houdt zijn eigen instructie.
+
+**Benchmarks.** Wat het account gewoonlijk haalt, per exploitatie en fase,
+en bij Ticketing conversie per team (`lib/yves/benchmarks.ts`, met tests):
+over de laatste 90 volledige dagen de CPA (met het eigen resultaat, zoals
+Tours | bestel nu), CTR, CPC, CPM, conversie, frequentie en ROAS, en de CPA
+per advertentieset in kwarten (beste kwart, mediaan, slechtste kwart; vanaf
+vier advertentiesets met minstens € 50 besteed en een resultaat).
+
+- De ochtendanalyse berekent ze één keer per dag (`actueleBenchmarks` in
+  `lib/yves/benchmarks-ophalen.ts`) en bewaart ze in
+  `yves-paid-ads/benchmarks.json`. Lukt berekenen niet, dan gelden die van
+  een eerdere dag.
+- In de tabel voor het model staat bij elke advertentieset de benchmark van
+  zijn eigen groep. De chat krijgt alle benchmarks in zijn instructies; vraag
+  hem bijvoorbeeld "Wat zijn de benchmarks voor Kaartverkoop?".
 
 ## CPA-doelen per team (Kaartverkoop)
 
@@ -520,6 +554,8 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
 | CPA-doelen per team (Kaartverkoop) | `lib/paid-ads/cpa-doelen.ts` (met tests) |
+| Werkwijze (vaardigheid) | `lib/yves/optimalisatie.ts`, `lib/yves/optimalisatie-standaard.ts`, koppeling in `lib/assistent/vaardigheden.ts`, standaard in `lib/assistent/standaard.ts` |
+| Benchmarks per exploitatie | `lib/yves/benchmarks.ts` (met tests), `lib/yves/benchmarks-ophalen.ts` |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
 | Planning (advertenties op een vast moment uit, tijdelijk budget) | `components/yves/planning.tsx`, `components/yves/tijdelijk-budget.tsx`, `app/api/yves/paid-ads/planning/budget/route.ts`, `lib/yves/tijdelijk-budget.ts` (met tests), `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |

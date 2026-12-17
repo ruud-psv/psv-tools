@@ -59,6 +59,13 @@ export const KOPPELINGEN = [
     pagina: "/dashboard/huisstijl-checker",
   },
   {
+    id: "paid-ads-optimalisatie",
+    naam: "Paid Ads-optimalisatie",
+    uitleg:
+      "De Paid Ads-assistent op /yves/paid-ads (de analyse van elke ochtend en de chat) volgt deze vaardigheid bij het beoordelen en optimaliseren. Doelen en benchmarks per exploitatie geeft PSV Tools zelf mee. Zonder vaardigheid geldt de standaard uit de code.",
+    pagina: "/yves/paid-ads",
+  },
+  {
     id: "mail-tekst-generator",
     naam: "Mail tekst generator",
     uitleg:

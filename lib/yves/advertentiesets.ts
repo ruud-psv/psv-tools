@@ -2,6 +2,7 @@ import { derive, type DerivedMetrics } from "@/lib/paid-ads/derive";
 import type { Aanbeveling, AanbevelingCijfers, Niveau } from "./analyse";
 import { datumTekst, definitieTekst, definitieVoor, type ResultaatDefinitie } from "@/lib/paid-ads/resultaten";
 import { teamDoelVoor, type CpaTeamDoel } from "@/lib/paid-ads/cpa-doelen";
+import { benchmarkRegel, benchmarkVoor, type Benchmarks } from "./benchmarks";
 import type { CampaignContext, EigenResultaatStatus, MetaAdSetInstellingen } from "@/lib/paid-ads/connectors/meta";
 import type { FetchWindow } from "@/lib/paid-ads/connectors/types";
 import type { PaidAdsAd, PaidAdsAdSet, PaidPhase } from "@/lib/paid-ads/types";
@@ -283,7 +284,7 @@ function budgetTekst(b: Budget | null): string {
 }
 
 /** De tabel voor het model: per advertentieset de instellingen, de cijfers nu en daarvoor, en de advertenties. */
-export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number): string {
+export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number, benchmarks: Benchmarks | null = null): string {
   const periode = (w: FetchWindow) => `${datum(w.from)} t/m ${datum(w.to)}`;
   const regels = [
     `CIJFERS PER ADVERTENTIESET, berekend zoals het Paid Ads-dashboard (attributievenster van het account).`,
@@ -313,6 +314,8 @@ export function tabelTekst(selectie: Selectie, v: Vensters, minDagen: number): s
     regels.push(`  campagne "${r.campagne}" (ID ${r.campagneId}), exploitatie ${r.exploitatie}, fase ${r.fase}`);
     if (r.resultaat) regels.push(`  resultaat: "${r.resultaat}" (de CPA is de kosten per "${r.resultaat}")`);
     if (r.team && r.cpaDoel !== null) regels.push(`  team: ${r.team} (CPA-doel ${euro(r.cpaDoel)})`);
+    const bm = benchmarkVoor(benchmarks, r.exploitatie, r.fase, r.team);
+    if (bm && benchmarks) regels.push(`  benchmark ${benchmarks.van} t/m ${benchmarks.tot}: ${benchmarkRegel(bm)}`);
     regels.push(
       `  ${r.dagenOnline} dagen online, ${budgetTekst(r.budget)}, biedstrategie ${r.biedstrategie ?? "onbekend"}, optimalisatie ${r.optimalisatie ?? "onbekend"}${r.totaalBesteed !== null ? `, totaal besteed ${euro(r.totaalBesteed)}` : ""}`
     );

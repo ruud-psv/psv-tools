@@ -13,7 +13,8 @@ import {
   type Vaardigheid,
 } from "./vaardigheden";
 import { eigenTools, mcpGroepen } from "./catalogus";
-import { CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, STANDAARD_IDS, metStandaard, standaardVaardigheden } from "./standaard";
+import { CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID,
+  PAID_ADS_OPTIMALISATIE_ID, STANDAARD_IDS, metStandaard, standaardVaardigheden } from "./standaard";
 import type { McpServer } from "../mcp/config";
 
 const PAGINAS = ["/dashboard/paid-ads", "/dashboard/fandesk"];
@@ -120,13 +121,17 @@ test("context: 'moet' staat er helemaal in, 'mag' alleen als regel, en de tool l
   assert.equal(vaardighedenContext([v("x", { assistent: "nee" })]), null);
 });
 
-test("standaard: Contactdruk-advies en de twee mailvaardigheden één keer neergezet, gekoppeld en niet in de assistent", () => {
-  const [advies, concept, feedback] = standaardVaardigheden();
+test("standaard: Contactdruk-advies, de twee mailvaardigheden en Paid Ads optimaliseren één keer neergezet, gekoppeld en niet in de assistent", () => {
+  const [advies, concept, feedback, paidAds] = standaardVaardigheden();
   assert.equal(advies.id, CONTACTDRUK_ADVIES_ID);
   assert.equal(advies.assistent, "nee");
   assert.equal(advies.koppeling, "asana-productiebord");
   assert.deepEqual([concept.id, concept.naam, concept.koppeling], [MAIL_CONCEPT_ID, "Mail concept maken", "mail-concept"]);
   assert.deepEqual([feedback.id, feedback.naam, feedback.koppeling], [MAIL_FEEDBACK_ID, "Mail feedback verwerken", "mail-feedback"]);
+  assert.deepEqual(
+    [paidAds.id, paidAds.naam, paidAds.koppeling, paidAds.assistent],
+    [PAID_ADS_OPTIMALISATIE_ID, "Paid Ads optimaliseren", "paid-ads-optimalisatie", "nee"]
+  );
   // Elke standaard komt door dezelfde controle als een vaardigheid uit Beheer, met hetzelfde id.
   for (const s of standaardVaardigheden()) {
     const gelezen = leesVaardigheid(s, [], PAGINAS);
@@ -134,15 +139,26 @@ test("standaard: Contactdruk-advies en de twee mailvaardigheden één keer neerg
     assert.equal(gelezen.vaardigheid.id, s.id);
   }
   assert.equal(standaardVaardigheden("  Eigen werkwijze ")[0].instructies, "Eigen werkwijze");
-  assert.deepEqual(metStandaard([v("z")], [], standaardVaardigheden()).map((x) => x.id), [CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, "z"]);
-  // Een lijst van vóór de mailvaardigheden: alleen die twee komen erbij.
-  assert.deepEqual(metStandaard([v("z")], [CONTACTDRUK_ADVIES_ID], standaardVaardigheden()).map((x) => x.id), [MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, "z"]);
+  assert.deepEqual(metStandaard([v("z")], [], standaardVaardigheden()).map((x) => x.id), [
+    CONTACTDRUK_ADVIES_ID,
+    MAIL_CONCEPT_ID,
+    MAIL_FEEDBACK_ID,
+    PAID_ADS_OPTIMALISATIE_ID,
+    "z",
+  ]);
+  // Een lijst van vóór de mailvaardigheden: alleen de nieuwere komen erbij.
+  assert.deepEqual(metStandaard([v("z")], [CONTACTDRUK_ADVIES_ID], standaardVaardigheden()).map((x) => x.id), [
+    MAIL_CONCEPT_ID,
+    MAIL_FEEDBACK_ID,
+    PAID_ADS_OPTIMALISATIE_ID,
+    "z",
+  ]);
   // Al eens neergezet (en daarna verwijderd): niet terug.
   assert.deepEqual(metStandaard([v("z")], STANDAARD_IDS, standaardVaardigheden()).map((x) => x.id), ["z"]);
   // Bestaat het id al, dan blijft de eigen versie.
   const eigen = v(CONTACTDRUK_ADVIES_ID, { instructies: "Eigen" });
   const metEigen = metStandaard([eigen], [], standaardVaardigheden());
-  assert.deepEqual(metEigen.map((x) => x.id), [CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID]);
+  assert.deepEqual(metEigen.map((x) => x.id), [CONTACTDRUK_ADVIES_ID, MAIL_CONCEPT_ID, MAIL_FEEDBACK_ID, PAID_ADS_OPTIMALISATIE_ID]);
   assert.equal(metEigen[0], eigen);
 });
 

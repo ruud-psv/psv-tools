@@ -283,7 +283,34 @@ test("selecteer en tabelTekst: Kaartverkoop met een CPA-doel per team", () => {
     s4: [null, 5],
   });
 
-  const tekst = tabelTekst(selectie, vensters("2026-12-09", 10), 10);
+  const benchmarks = {
+    van: "2026-09-10",
+    tot: "2026-12-08",
+    gemaakt: "2026-12-09T06:00:00.000Z",
+    groepen: [
+      {
+        exploitatie: "Ticketing",
+        fase: "conversie" as const,
+        team: "PSV Vrouwen",
+        resultaat: null,
+        advertentiesets: 6,
+        besteed: 2400,
+        resultaten: 1000,
+        cpa: 2.4,
+        ctr: 1.8,
+        cpc: 0.6,
+        cpm: 9,
+        cvr: 4,
+        frequentie: 2.1,
+        roas: null,
+        cpaSpreiding: { goed: 1.9, mediaan: 2.3, slecht: 2.9 },
+      },
+    ],
+  };
+  const tekst = tabelTekst(selectie, vensters("2026-12-09", 10), 10, benchmarks);
   assert.match(tekst, /team: PSV Vrouwen \(CPA-doel € 2,11\)/);
+  // De benchmark van dezelfde exploitatie, fase en team; PSV 1 heeft er hier geen.
+  assert.match(tekst, /benchmark 2026-09-10 t\/m 2026-12-08: Ticketing · conversie · PSV Vrouwen: CPA € 2,40, CPA per advertentieset: beste kwart ≤ € 1,90/);
+  assert.equal(tekst.match(/benchmark 2026/g)?.length, 1);
   assert.match(tekst, /CPA € 3,00 \(doel € 2,11, 42% erboven\)/);
 });
