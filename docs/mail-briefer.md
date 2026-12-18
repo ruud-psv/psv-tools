@@ -120,7 +120,12 @@ Onderwerp / Snippet / Copy / Footer
 - **Deadline**: de verzenddatum en -tijd (`due_at`, Nederlandse tijd).
 - **Copy**: de tekst, dan de knoppen als `Button: TEKST: link`, dan de
   afsluiting. Hooguit 2 knoppen; de eerste link is ook de link van de header.
-  Zonder knop vraagt de briefer de link van de header.
+  Zonder knop vraagt de briefer de link van de header. De knoppen staan altijd
+  boven de afsluiting: staat die nog onderaan in de tekst ("Tot in De
+  Herdgang!" en "PSV"), dan haalt `briefCopy` hem eraf en zet hij hem onder de
+  knoppen. De afsluiting herkent hij zoals de automaat (`afsluitingVanaf`):
+  vanaf de groet, of een slotzin en/of ondertekening aan het eind. Zo splitst
+  de generator ook de tekst en de afsluiting (`splitsAfsluiting`).
 - **Footer**: "Je ontvangt deze e-mail omdat je hebt aangegeven dat je
   interesse hebt in <opt-in>". Met de omschrijving uit Maileon als die er is.
 - **Geen afmeldregel in de copy**: "Je ontvangt deze e-mail omdat je bent

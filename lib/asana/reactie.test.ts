@@ -44,6 +44,12 @@ test("conceptReactie: link, naam en punten, met geëscapete tekst", () => {
   for (const tag of tags) assert.ok(["body", "strong", "code", "a", "ul", "li"].includes(tag), tag);
 });
 
+test("conceptReactie: het account van de mailing", () => {
+  const html = conceptReactie({ mailingId: 8340, naam: "x", nieuw: true, voorbeeldUrl: "https://x", punten: [], account: "PSV Operational" });
+  assert.match(html, /Mailing 8340 in account PSV Operational: <code>x<\/code>/);
+  assert.match(conceptReactie({ mailingId: 1, naam: "x", nieuw: true, voorbeeldUrl: "https://x", punten: [] }), /Mailing 1: <code>/);
+});
+
 test("conceptReactie: bijgewerkt en zonder punten", () => {
   const html = conceptReactie({ mailingId: 1, naam: "x", nieuw: false, voorbeeldUrl: "https://x", punten: [] });
   assert.match(html, /bijgewerkt/);

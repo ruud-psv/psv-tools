@@ -1,5 +1,6 @@
 import { STANDAARD_CONCEPT_CONTROLE, STANDAARD_FEEDBACK_WERKWIJZE } from "@/lib/asana/mail-vaardigheden";
 import { STANDAARD_WERKWIJZE } from "@/lib/contactdruk/instellingen";
+import { STANDAARD_OPTIMALISATIE } from "@/lib/yves/optimalisatie-standaard";
 import type { Vaardigheid } from "./vaardigheden";
 
 /**
@@ -16,6 +17,7 @@ import type { Vaardigheid } from "./vaardigheden";
 export const CONTACTDRUK_ADVIES_ID = "contactdruk-advies";
 export const MAIL_CONCEPT_ID = "mail-concept-maken";
 export const MAIL_FEEDBACK_ID = "mail-feedback-verwerken";
+export const PAID_ADS_OPTIMALISATIE_ID = "paid-ads-optimaliseren";
 
 export function standaardVaardigheden(oudeContactdrukWerkwijze?: string | null): Vaardigheid[] {
   return [
@@ -47,6 +49,17 @@ export function standaardVaardigheden(oudeContactdrukWerkwijze?: string | null):
       aan: true,
       assistent: "nee",
       koppeling: "mail-feedback",
+      paginas: [],
+    },
+    {
+      id: PAID_ADS_OPTIMALISATIE_ID,
+      naam: "Paid Ads optimaliseren",
+      wanneer:
+        "Advertentiesets in Meta beoordelen en optimaliseren: CPA tegen het doel en de benchmark van dezelfde exploitatie, opschalen, afbouwen, testen.",
+      instructies: STANDAARD_OPTIMALISATIE,
+      aan: true,
+      assistent: "nee",
+      koppeling: "paid-ads-optimalisatie",
       paginas: [],
     },
   ];

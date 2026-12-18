@@ -1,5 +1,6 @@
 import { BewarenFout, voorbeeldUitExport, zetConcept, type ConceptUitkomst, type MaileonConceptApi, type SchoneInvoer } from "./concept";
 import { conceptSleutel, getConcept, nieuwVoorbeeldId, saveConcept, saveVoorbeeld } from "./concept-opslag";
+import type { MaileonAccountId } from "./accounts";
 
 /**
  * Concept in Maileon zetten, het voorbeeld ophalen en bewaren, en het concept
@@ -27,16 +28,20 @@ export function voorbeeldPad(voorbeeldId: string): string {
  * `opties.editor`: `cms2` voor een concept op een template uit Maileon (zie
  * `template-concept.ts`). Een eerder concept van de andere soort wordt niet
  * bijgewerkt: dan komt er een nieuw.
+ * `opties.account`: het Maileon-account waar `api` bij hoort (standaard PSV).
+ * Staat het eerdere concept in een ander account, dan komt er ook een nieuw:
+ * het mailing-ID hoort bij dat andere account.
  */
 export async function zetConceptMetVoorbeeld(
   api: MaileonConceptApi,
   invoer: SchoneInvoer,
   door: string,
-  opties: { sleutel?: string; editor?: "cms2" } = {}
+  opties: { sleutel?: string; editor?: "cms2"; account?: MaileonAccountId } = {}
 ): Promise<GezetConcept> {
   const sleutel = opties.sleutel ?? conceptSleutel(invoer.dmid, invoer.naam);
   const bestaand = await getConcept(sleutel).catch(() => null);
-  const zelfdeSoort = bestaand?.editor === opties.editor;
+  const account = opties.account ?? "psv";
+  const zelfdeSoort = bestaand?.editor === opties.editor && (bestaand?.account ?? "psv") === account;
   const eerder = invoer.nieuw || !zelfdeSoort ? null : bestaand;
 
   const uitkomst = await zetConcept(api, invoer, eerder ? { mailingId: eerder.mailingId, hash: eerder.hash } : undefined);
@@ -73,6 +78,7 @@ export async function zetConceptMetVoorbeeld(
       bijgewerkt: nu,
       door,
       ...(opties.editor && { editor: opties.editor }),
+      ...(account !== "psv" && { account }),
     });
   } catch (err) {
     console.error("[maileon/concept] bewaren mislukt:", err instanceof Error ? err.message : err);

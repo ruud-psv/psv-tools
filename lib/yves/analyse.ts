@@ -1,3 +1,5 @@
+import { LEARNINGS_SCHEMA } from "./learnings";
+
 /**
  * De analyse op `/yves/paid-ads`: aanbevelingen per advertentieset (die een
  * admin kan laten doorvoeren, of zelf doet in Ads Manager) en adviezen per
@@ -100,7 +102,7 @@ export interface Analyse {
 export const ANALYSE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["samenvatting", "aanbevelingen", "adviezen"],
+  required: ["samenvatting", "aanbevelingen", "adviezen", "learnings"],
   properties: {
     samenvatting: { type: "string", description: "Twee tot vier zinnen: hoe staat het ervoor, en wat is het belangrijkste." },
     aanbevelingen: {
@@ -156,6 +158,7 @@ export const ANALYSE_SCHEMA = {
         },
       },
     },
+    learnings: LEARNINGS_SCHEMA,
   },
 } as const;
 

@@ -491,7 +491,7 @@ test("planning: de advertenties die aan staan, en losse advertenties op id", asy
   assert.deepEqual(aan.map((a) => [a.id, a.adset_id]), [["1", "s1"]]);
   assert.match(urls[0].pathname, /\/act_123\/ads$/);
   assert.deepEqual(JSON.parse(urls[0].searchParams.get("filtering")!), [
-    { field: "effective_status", operator: "IN", value: ["ACTIVE"] },
+    { field: "effective_status", operator: "IN", value: ["ACTIVE", "PAUSED"] },
   ]);
   assert.match(urls[0].searchParams.get("fields") ?? "", /name,status,effective_status,adset_id,campaign_id/);
 

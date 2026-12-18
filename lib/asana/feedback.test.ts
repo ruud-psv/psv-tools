@@ -246,3 +246,14 @@ test("feedbackReactie: per uitkomst de juiste kop, en de veldnaam niet dubbel", 
   assert.match(niet, /Feedback niet verwerkt[\s\S]*Nog nodig[\s\S]*Onderwerp ontbreekt[\s\S]*Wat PSV Tools wilde aanpassen/);
   assert.doesNotMatch(niet, /onthoudt deze feedback/);
 });
+
+test("feedbackReactie: bijgewerkt, of een nieuw concept in een ander account", () => {
+  const basis = { uitkomst: "bijgewerkt" as const, aanpassingen: [], nietVerwerkt: [], punten: [] };
+  const bijgewerkt = feedbackReactie({ ...basis, concept: { mailingId: 12, naam: "x", voorbeeldUrl: "https://x", nieuw: false } });
+  assert.match(bijgewerkt, /Het concept in Maileon is bijgewerkt: mailing 12, <code>x<\/code>\./);
+  const nieuw = feedbackReactie({
+    ...basis,
+    concept: { mailingId: 13, naam: "x", voorbeeldUrl: "https://x", nieuw: true, account: "PSV Operational" },
+  });
+  assert.match(nieuw, /Er staat een nieuw concept in Maileon: mailing 13 in account PSV Operational, <code>x<\/code>\./);
+});

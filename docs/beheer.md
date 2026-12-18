@@ -90,19 +90,22 @@ vaardigheid heeft dezelfde velden; per vaardigheid kies je:
   elke vraag in de prompt; spaarzaam gebruiken) of *Niet* (de assistent ziet hem
   niet).
 - **Koppeling** (optioneel): de databron waar hij bij hoort. De tool die met die
-  bron werkt, volgt hem dan, los van de assistent. Nu drie koppelingen:
+  bron werkt, volgt hem dan, los van de assistent. Onder meer:
   **Asana-productiebord**, gevolgd door het advies op Contactdruk (zie
-  `docs/contactdruk.md`), en **Mailconcepten uit Asana** en **Feedback op
+  `docs/contactdruk.md`); **Mailconcepten uit Asana** en **Feedback op
   mailconcepten**, gevolgd door de automaat van het Asana-testbord (zie
-  `docs/maileon-concept.md`). De lijst staat in `KOPPELINGEN`; een nieuwe
-  koppeling vraagt code in de tool die hem gebruikt.
+  `docs/maileon-concept.md`); en **Paid Ads-optimalisatie**, gevolgd door de
+  Paid Ads-assistent op `/yves/paid-ads` (zie `docs/ads-mcp-assistent.md`).
+  De lijst staat in `KOPPELINGEN`; een nieuwe koppeling vraagt code in de
+  tool die hem gebruikt.
 
 Niet in de assistent en geen koppeling kan niet: dan wordt hij nergens gebruikt.
 **Aan** uit zet hem overal uit. "Voor wie" geldt alleen voor de assistent. Een
 wijziging is binnen een halve minuut actief. Instructies gaan voor op de
 algemene werkwijze van de assistent, maar niet op de regels over data en
-bronnen. Standaardvaardigheden (nu Contactdruk-advies, Mail concept maken en
-Mail feedback verwerken) staan er vanzelf in (`lib/assistent/standaard.ts`);
+bronnen. Standaardvaardigheden (nu Contactdruk-advies, Mail concept maken,
+Mail feedback verwerken en Paid Ads optimaliseren) staan er vanzelf in
+(`lib/assistent/standaard.ts`);
 verwijder je er een, dan komt hij niet terug.
 
 | Onderdeel | Bestand |

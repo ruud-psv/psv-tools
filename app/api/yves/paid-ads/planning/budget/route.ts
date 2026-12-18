@@ -4,12 +4,13 @@ import { fetchMetaAdSetInstellingen, fetchMetaAdSetPlanning, isMetaConfigured, m
 import { alleenAdmins } from "@/lib/marnix/toegang";
 import { AD_ACCOUNT_ID } from "@/lib/yves/meta-mcp";
 import { nieuwId, wijzigPlanning, type PlanningBestand } from "@/lib/yves/opslag";
-import { amsterdamTijdstip, zichtbaar } from "@/lib/yves/planning";
+import { amsterdamTijdstip, tijdKort, tijdstip, zichtbaar } from "@/lib/yves/planning";
 import {
   annuleerBudget,
   controleerBedrag,
   controleerPeriode,
-  eigenDagbudget,
+  eigenBudget,
+  soortNaam,
   opschonenBudgetten,
   overlapt,
   periodeTekst,
@@ -18,8 +19,8 @@ import {
 } from "@/lib/yves/tijdelijk-budget";
 
 /**
- * Tijdelijk budget op `/yves/paid-ads`: het dagbudget van een advertentieset
- * voor een periode op een ander bedrag, daarna vanzelf terug.
+ * Tijdelijk budget op `/yves/paid-ads`: het dag- of looptijdbudget van een
+ * advertentieset voor een periode op een ander bedrag, daarna vanzelf terug.
  * - POST `{ advertentieset, euro, van: { datum, tijd }, tot: { datum, tijd } }`:
  *   inplannen. Er verandert nu nog niets bij Meta; de cron
  *   `planning/uitvoeren` zet het budget aan het begin en het eind.
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
   const id = body.advertentieset;
   if (typeof id !== "string" || !ID.test(id)) return fout("Ongeldige advertentieset.", 400);
   const euro = typeof body.euro === "number" ? body.euro : typeof body.euro === "string" ? Number(body.euro.replace(",", ".")) : NaN;
-  if (!Number.isFinite(euro)) return fout("Vul een dagbudget in.", 400);
+  if (!Number.isFinite(euro)) return fout("Vul een budget in.", 400);
   const centen = Math.round(euro * 100);
   const van = moment(body.van);
   const tot = moment(body.tot);
@@ -79,10 +80,15 @@ export async function POST(req: NextRequest) {
   }
   if (!inst) return fout("Deze advertentieset is niet gevonden in het account.", 404);
   if (inst.effective_status !== "ACTIVE") return fout("Deze advertentieset staat niet aan.", 409);
-  const dag = eigenDagbudget(inst);
-  if ("reden" in dag) return fout(`${dag.reden} Een tijdelijk budget kan alleen met een eigen dagbudget.`, 409);
-  const bedragFout = controleerBedrag(centen, dag.centen);
+  const huidig = eigenBudget(inst);
+  if ("reden" in huidig) return fout(`${huidig.reden} Een tijdelijk budget kan alleen met een budget op de advertentieset.`, 409);
+  const bedragFout = controleerBedrag(centen, huidig.centen, huidig.soort);
   if (bedragFout) return fout(bedragFout, 409);
+  // Een looptijdbudget terugzetten na het eind van de advertentieset heeft geen zin.
+  const eindSet = tijdstip(inst.end_time);
+  if (huidig.soort === "looptijd" && eindSet !== null && (tijdstip(tot) ?? 0) > eindSet) {
+    return fout(`De periode moet eindigen voor de advertentieset stopt (${tijdKort(eindSet)}).`, 409);
+  }
 
   const nieuw: TijdelijkBudget = {
     id: nieuwId(),
@@ -90,6 +96,7 @@ export async function POST(req: NextRequest) {
     advertentieset: namen.naam,
     campagneId: namen.campagneId,
     campagne: namen.campagne,
+    soort: huidig.soort,
     budget: centen,
     van,
     tot,
@@ -107,8 +114,8 @@ export async function POST(req: NextRequest) {
       const d = dubbel as TijdelijkBudget | null;
       return fout(`Deze advertentieset heeft al een tijdelijk budget in die periode${d ? ` (${periodeTekst(d)})` : ""}.`, 409);
     }
-    console.info("[yves/paid-ads/planning/budget]", sessie.email, "ingepland", id, centen, van, tot);
-    return NextResponse.json({ ingepland: nieuw, huidig: dag.centen, ...stand(bestand, nu) });
+    console.info("[yves/paid-ads/planning/budget]", sessie.email, "ingepland", soortNaam(huidig.soort), id, centen, van, tot);
+    return NextResponse.json({ ingepland: nieuw, huidig: huidig.centen, ...stand(bestand, nu) });
   } catch (err) {
     console.error("[yves/paid-ads/planning/budget] bewaren mislukt:", err instanceof Error ? err.message : err);
     return fout(err instanceof Error && err.message.startsWith("De planning") ? err.message : "Het tijdelijke budget kon niet worden bewaard.", 500);

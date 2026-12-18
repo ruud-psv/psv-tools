@@ -8,7 +8,8 @@ import {
   budgetArgumenten,
   controleerBedrag,
   controleerPeriode,
-  eigenDagbudget,
+  eigenBudget,
+  huidigBudget,
   euroUitCenten,
   MAX_POGINGEN,
   naTerugzetten,
@@ -38,10 +39,12 @@ const budget = (extra: Partial<TijdelijkBudget> = {}): TijdelijkBudget => ({
   ...extra,
 });
 
-test("eigenDagbudget: alleen een dagbudget op de advertentieset zelf", () => {
-  assert.deepEqual(eigenDagbudget({ daily_budget: "5000" }), { centen: 5000 });
-  assert.match((eigenDagbudget({ lifetime_budget: "150000" }) as { reden: string }).reden, /looptijdbudget/);
-  assert.match((eigenDagbudget({ campaign: { daily_budget: "10000" } }) as { reden: string }).reden, /op de campagne/);
+test("eigenBudget: een dag- of looptijdbudget op de advertentieset zelf, niet op de campagne", () => {
+  assert.deepEqual(eigenBudget({ daily_budget: "5000" }), { soort: "dag", centen: 5000 });
+  assert.deepEqual(eigenBudget({ daily_budget: "0", lifetime_budget: "150000" }), { soort: "looptijd", centen: 150000 });
+  assert.match((eigenBudget({ campaign: { daily_budget: "10000" } }) as { reden: string }).reden, /op de campagne/);
+  assert.equal(huidigBudget({ daily_budget: "5000" }, "dag"), 5000);
+  assert.equal(huidigBudget({ daily_budget: "5000" }, "looptijd"), null);
 });
 
 test("controleerPeriode: vanaf nu, minstens een uur, hoogstens drie maanden", () => {
@@ -160,4 +163,27 @@ test("teksten: bedragen en periode zoals het Paid Team ze leest", () => {
   assert.equal(periodeTekst(budget(), 5000), "€ 50 → € 100 per dag, 20 december 09:00 t/m 24 december 23:59");
   assert.equal(periodeKort(budget()), "20 dec 09:00 – 24 dec 23:59");
   assert.equal(periodeTekst(budget({ oorspronkelijk: 4000 }), 5000), "€ 40 → € 100 per dag, 20 december 09:00 t/m 24 december 23:59");
+});
+
+test("looptijdbudget: bedrag, terugzetten en de argumenten voor Meta", () => {
+  assert.match(controleerBedrag(150000, 150000, "looptijd") ?? "", /al het looptijdbudget \(€ 1\.500\)/);
+  assert.equal(controleerBedrag(200000, 150000, "looptijd"), null);
+
+  const b = budget({ soort: "looptijd", budget: 200000, status: "verhoogd", oorspronkelijk: 150000 });
+  assert.deepEqual(beslisTerugzetten(b, 200000, 90000), { naar: 150000 });
+  // Al meer uitgegeven dan het oude totaal: niet terug, dat zou de set stilleggen.
+  assert.match(
+    (beslisTerugzetten(b, 200000, 160000) as { reden: string }).reden,
+    /al € 1\.600 uitgegeven, meer dan het oude looptijdbudget van € 1\.500/
+  );
+  assert.match((beslisTerugzetten(b, 180000) as { reden: string }).reden, /looptijdbudget is intussen aangepast naar € 1\.800/);
+
+  assert.deepEqual(budgetArgumenten("120200000000001", 200000, null, "looptijd"), {
+    ok: true,
+    argumenten: { entity_id: "120200000000001", fields: { lifetime_budget: 200000 } },
+  });
+  assert.equal(
+    periodeTekst(b),
+    "€ 1.500 → € 2.000 looptijdbudget, 20 december 09:00 t/m 24 december 23:59"
+  );
 });

@@ -76,8 +76,10 @@ De afspraken staan in de instructie van de route (`INSTRUCTIES` in
 - **Aanbevelingen** gaan over advertentiesets die nu lopen en langer dan
   `LEERFASE_DAGEN` (10) dagen online staan, de leerfase uit de afgesproken
   aanpak (`lib/paid-ads/methode.ts`). Per advertentieset: wat hij ziet, wat
-  hij aanraadt en waarom, getoetst aan die aanpak (`METHODE_TEKST`, net als
-  de vraagfunctie van het Paid Ads-dashboard). Hij voert ze niet zelf uit.
+  hij aanraadt en waarom, volgens de vaardigheid "Paid Ads optimaliseren"
+  en met de benchmarks per exploitatie (zie
+  [Werkwijze en benchmarks](#werkwijze-en-benchmarks)). Hij voert ze niet
+  zelf uit.
 
 Dat de chat niets wijzigt is een harde grens, geen afspraak met het model: hij
 heeft de tool er niet voor. Alleen de knop Doorvoeren wijzigt iets.
@@ -108,6 +110,16 @@ stappen:
      CPA-doel van die afspraak;
    - de advertenties die aan staan (maximaal 6, grootste besteding eerst).
 
+   Advertentiesets in de leerfase (10 dagen of korter) staan apart onder
+   **STARTCONTROLE**, met alleen de levering: dagen online, budget,
+   besteding en hoeveel procent dat is van wat het budget in die dagen zou
+   uitgeven (`benutting`), resultaten, CTR en frequentie. De piek ligt bij
+   de start; het model geeft daar geen oordeel over de CPA, maar wel een
+   aanbeveling ("Start: …", zelf doen) als de levering niet op gang komt:
+   minder dan de helft van het budget uitgegeven, of na minstens 3 dagen en
+   meer dan een dagbudget besteed nog geen enkel resultaat. Afgelopen
+   advertentiesets doen niet mee.
+
    De regels staan in `lib/yves/advertentiesets.ts` (met tests). Leest Paid
    Ads een ander account dan de assistent, dan stopt de analyse met een
    melding. Is er niets te beoordelen, dan ook, zonder model.
@@ -115,8 +127,10 @@ stappen:
    standaard Claude Opus 5.5, effort medium) krijgt die tabel en schrijft een
    analyse. Het haalt de cijfers niet opnieuw op; de **leestools** van Meta
    (`META_MCP_LEES_TOOLS`) gebruikt het alleen voor wat niet in de tabel
-   staat. Het kan in deze stap niets wijzigen. Het toetst aan de afgesproken
-   aanpak (`METHODE_TEKST`). Daarvoor haalt de route ook het invoerschema van
+   staat. Het kan in deze stap niets wijzigen. Het volgt de werkwijze en
+   vergelijkt met de benchmark van dezelfde exploitatie (zie
+   [Werkwijze en benchmarks](#werkwijze-en-benchmarks)). Daarvoor haalt de
+   route ook het invoerschema van
    `ads_update_entity` bij Meta op, zodat het model voor een wijziging de
    exacte argumenten kan geven.
 3. **Omzetten naar JSON**: een tweede aanroep zonder tools
@@ -182,6 +196,73 @@ Voor de assistent komt daar bij:
 - De chat krijgt de afspraak in zijn instructies, en zoekt het ID zelf op met
   `ads_get_customconversions`.
 
+## Werkwijze en benchmarks
+
+**Werkwijze.** Hoe de assistent beoordeelt en optimaliseert, staat in de
+vaardigheid **Paid Ads optimaliseren** (Beheer > Assistent, koppeling
+"Paid Ads-optimalisatie"). Het Paid Team past hem daar aan, zonder code. De
+analyse van elke ochtend en de chat lezen hem bij elke keer
+(`optimalisatieWerkwijze` in `lib/yves/optimalisatie.ts`); staat hij uit of
+is hij weg, dan geldt de standaard (`lib/yves/optimalisatie-standaard.ts`).
+Die standaard is vertaald uit de instructie van de vraagfunctie van het Paid
+Ads-dashboard en de afgesproken aanpak (`METHODE_TEKST`), maar voor het Paid
+Team zelf: vergelijken alleen binnen dezelfde exploitatie, fase en team,
+toetsen aan CPA-doel én benchmark, de koopredenen, het testbudget en de
+frequentie. De harde regels (wat de assistent mag wijzigen, de vorm van het
+antwoord) blijven in de code. Het dashboard zelf houdt zijn eigen instructie.
+
+**Benchmarks.** Wat het account gewoonlijk haalt, per exploitatie en fase,
+en bij Ticketing conversie per team (`lib/yves/benchmarks.ts`, met tests):
+over de laatste 90 volledige dagen de CPA (met het eigen resultaat, zoals
+Tours | bestel nu), CTR, CPC, CPM, conversie, frequentie en ROAS, en de CPA
+per advertentieset in kwarten (beste kwart, mediaan, slechtste kwart; vanaf
+vier advertentiesets met minstens € 50 besteed en een resultaat).
+
+- De ochtendanalyse berekent ze één keer per dag (`actueleBenchmarks` in
+  `lib/yves/benchmarks-ophalen.ts`) en bewaart ze in
+  `yves-paid-ads/benchmarks.json`. Lukt berekenen niet, dan gelden die van
+  een eerdere dag.
+- In de tabel voor het model staat bij elke advertentieset de benchmark van
+  zijn eigen groep. De chat krijgt alle benchmarks in zijn instructies; vraag
+  hem bijvoorbeeld "Wat zijn de benchmarks voor Kaartverkoop?".
+
+## Learnings
+
+Wat werkt per exploitatie, bij doelgroepen en visuals (`lib/yves/learnings.ts`,
+met tests). De analyse van elke ochtend stelt learnings voor (deel 4 van de
+analyse, `LEARNINGS_SCHEMA`): hooguit drie per exploitatie, met onderbouwing.
+Het Paid Team keurt ze goed (eventueel aangepast) of wijst ze af op het
+tabblad **Learnings**; goedgekeurde kun je later verwijderen. Goedgekeurde
+learnings krijgen de analyse en de chat elke keer mee, onder de werkwijze;
+de analyse herhaalt ze niet en zegt het als de cijfers er nu tegenin gaan.
+Zo groeit de kennis zonder dat iemand de vaardigheid zelf herschrijft.
+
+Opslag: `yves-paid-ads/learnings.json` (met de ETag). Een voorstel waar
+niemand over besliste, en een afgewezen learning, verdwijnen na 30 dagen;
+hetzelfde voorstel twee keer wordt één. Hoogstens 100 goedgekeurde.
+
+## CPA-doelen per team (Kaartverkoop)
+
+Voor conversiecampagnes van Ticketing (Kaartverkoop) verschilt het CPA-doel
+per team (`CPA_TEAM_DOELEN` in `lib/paid-ads/cpa-doelen.ts`, met tests):
+
+| Team | CPA-doel | Herkend aan |
+|---|---|---|
+| PSV Vrouwen | € 2,11 | "Vrouwen" in de naam van campagne of advertentieset |
+| Jong PSV | € 1,53 | "Jong PSV" in de naam van campagne of advertentieset |
+| PSV 1 | € 3,19 | de rest |
+
+In de analyse gaat dit doel voor het CPA-doel van Ticketing uit het
+dashboard; de tabel voor het model noemt per advertentieset het team, en de
+werklijst toetst de CPA eraan. De chat krijgt de doelen in zijn
+instructies. Een eigen resultaat met een eigen doel gaat hier weer voor.
+
+In het Paid Ads-dashboard staan de teams onder Ticketing bij **Per
+exploitatie**, elk met zijn eigen doel (`teamPerformance` in
+`lib/paid-ads/derive.ts`); het dashboard herkent het team aan de
+campagnenaam. Het doel van Ticketing zelf blijft in het dashboard in te
+stellen. De vragen aan het dashboard kennen de teamdoelen ook.
+
 ## De analyse van elke ochtend
 
 De cron `/api/yves/paid-ads/dagelijks` (`vercel.json`, om 05:35 UTC: 06:35
@@ -228,24 +309,33 @@ Het tabblad **Vandaag** (`components/yves/vandaag.tsx`) is het startpunt:
 De regels voor de werklijst (de actie, CPA tegenover doel, trend, links naar
 Ads Manager) staan in `lib/yves/werklijst.ts` (met tests).
 
-## Planning: advertenties op een vast moment uit
+## Planning: advertenties op een vast moment uit of live
 
-Voor advertenties die op een bepaald moment uit moeten, zoals als een
-vakantie begint, terwijl de advertentieset blijft lopen. Meta kent geen
-einddatum per advertentie (alleen per advertentieset en campagne), dus PSV
-Tools onthoudt het moment en zet de advertentie dan zelf op pauze.
+Voor advertenties die op een bepaald moment uit moeten (zoals als een
+vakantie begint) of live moeten, terwijl de advertentieset blijft lopen.
+Meta kent geen start- of einddatum per advertentie (alleen per
+advertentieset en campagne), dus PSV Tools onthoudt het moment en voert het
+dan zelf uit.
 
 Het tabblad **Planning** is bewust kaal: per advertentieset (die aan staat)
-de advertenties die aan staan, met wat er per advertentie is ingepland, en
-bovenaan de lijst **Ingepland** (eerstvolgende eerst, met Annuleren). Wat
+de advertenties die aan staan (die zelf uit staan achter "+ N advertenties
+die uit staan"), met wat er per advertentie is ingepland. Alleen
+advertentiesets met minstens één advertentie die live staat zijn meteen
+zichtbaar; de rest staat ingeklapt onder **Niet live**. Advertentiesets die
+zijn afgelopen (einddatum van de set of de campagne voorbij; Meta laat ze op
+"aan" staan) staan er niet in, ook niet in de analyse (`isAfgelopen`).
+Bovenaan staat de lijst **Ingepland** (eerstvolgende eerst, met Annuleren). Wat
 de afgelopen week mislukte staat daar ook, in rood; wat lukte staat in het
 logboek.
 
-1. Vink advertenties aan (of een hele advertentieset), kies een datum en tijd
-   (Nederlandse tijd) en klik **Inplannen**. Na bevestigen bewaart
-   de route (`app/api/yves/paid-ads/planning/route.ts`) het moment. Er
-   verandert dan nog niets bij Meta. Had een advertentie al een moment, dan
-   komt het nieuwe ervoor in de plaats.
+1. Vink advertenties aan (het vinkje van een advertentieset kiest die aan
+   staan), kies **uitzetten** of **live zetten** (vanzelf live zetten als
+   alles wat je koos uit staat), een datum en tijd (Nederlandse tijd) en klik
+   **Inplannen**. Na bevestigen bewaart de route
+   (`app/api/yves/paid-ads/planning/route.ts`) het moment. Er verandert dan
+   nog niets bij Meta. Had een advertentie al een moment voor dezelfde actie,
+   dan komt het nieuwe ervoor in de plaats; een moment om live te gaan en een
+   om weer uit te gaan kunnen naast elkaar.
 2. De cron `/api/yves/paid-ads/planning/uitvoeren` (`vercel.json`, elke vijf
    minuten) pauzeert elke advertentie waarvan het moment voorbij is, met
    `ads_update_entity` (`status: PAUSED`), zonder model ertussen. Hij slaat
@@ -254,15 +344,33 @@ logboek.
    zodat die uit blijft als de set weer aangaat. Elke uitvoering komt in het
    logboek (bron Planning), op naam van wie hem inplande. Zijn er geen
    momenten voorbij, dan leest hij alleen het planningsbestand.
+3. Live zetten gaat met `ads_activate_entity` (`zetLive` in
+   `lib/yves/meta-mcp-lijst.ts`). Vlak ervoor leest de cron de stand bij
+   Meta: alleen als de advertentie nog zelf uit staat (gepauzeerd, niet
+   afgekeurd, gearchiveerd of verwijderd) en zijn advertentieset aan staat
+   (`magLiveZetten`). Lukt het lezen niet, dan zet hij niets aan en probeert
+   hij het de volgende ronde opnieuw, tot drie keer. De argumenten komen uit
+   `aanzetArgumenten`: alleen het ID van deze advertentie, en wat Meta
+   verplicht vraagt aan soort en account; iets anders verplichts vult PSV
+   Tools niet in.
 
 Grenzen (`lib/yves/planning.ts`, met tests):
 
-- alleen advertenties die nu aan staan, gecontroleerd bij Meta zelf;
+- uitzetten: alleen advertenties die nu aan staan, of die volgens de
+  planning eerder live gaan; gecontroleerd bij Meta zelf;
+- live zetten: alleen advertenties (nooit een advertentieset of campagne)
+  die zelf uit staan, niet zijn afgekeurd, in een advertentieset die aan
+  staat. Dit is de enige plek waar PSV Tools iets aanzet, op verzoek van het
+  Paid Team (17 december 2026); Doorvoeren en de chat zetten nooit iets aan;
 - het moment ligt minstens tien minuten en hoogstens een jaar vooruit;
-- alleen pauzeren, langs dezelfde harde grens als Doorvoeren
-  (`controleerToolArgumenten`). Weer aanzetten na de vakantie doet het Paid
-  Team zelf in Ads Manager;
 - hoogstens 50 advertenties per keer inplannen, 25 per cronronde uitvoeren.
+
+Niet gecontroleerd: of Meta live zetten via de MCP-server toestaat met de
+instellingen hieronder ("status bewerken" staat aan), en wat
+`ads_activate_entity` precies vraagt. Volgens Meta publiceert die tool bij
+een account met concepten ("draft publishing") ook klaargezette wijzigingen;
+kijk dat na voordat je er veel mee inplant. Weigert Meta, dan staat het in
+rood onder Ingepland en in het logboek.
 
 Opslag: `yves-paid-ads/planning.json` in Vercel Blob, één bestand (ook de
 tijdelijke budgetten hieronder). Wijzigen
@@ -275,12 +383,18 @@ voorstel uit de chat.
 
 ### Tijdelijk budget per advertentieset
 
-Het dagbudget van een advertentieset voor een periode verhogen of verlagen,
-en daarna vanzelf terug. Meta kent dat ook niet, dus ook dit
+Het dag- of looptijdbudget van een advertentieset voor een periode verhogen
+of verlagen, en daarna vanzelf terug. Bij een looptijdbudget is in de
+periode het totaal hoger (of lager), dus geeft Meta sneller (of langzamer)
+uit; aan het eind gaat het totaal terug en is er daarna minder (of meer)
+over. Zo schuif je budget naar een periode met minder concurrentie, binnen
+hetzelfde totaal. Terugzetten slaat over als er al meer is uitgegeven dan
+het oude totaal (dat zou de set stilleggen), en de periode moet eindigen voor
+de advertentieset stopt. Meta kent dat ook niet, dus ook dit
 onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 
 - Op het tabblad Planning staat per advertentieset het dagbudget en een
-  knop **Budget**: nieuw dagbudget (hoger of lager), van en tot en met, in
+  knop **Budget**: nieuw dag- of looptijdbudget (hoger of lager), van en tot en met, in
   Nederlandse tijd. Na bevestigen plant de route
   `app/api/yves/paid-ads/planning/budget/route.ts` het in; er verandert dan
   nog niets bij Meta.
@@ -300,8 +414,7 @@ onthoudt PSV Tools (`lib/yves/tijdelijk-budget.ts`, met tests).
 - Elke wijziging komt in het logboek (bron Planning).
 
 Grenzen, op de stand bij Meta zelf: alleen advertentiesets die aan staan
-met een eigen dagbudget (niet een budget op de campagne, geen
-looptijdbudget); minstens € 1, anders dan nu, en hoogstens tien keer het huidige
+met een eigen dag- of looptijdbudget (niet een budget op de campagne); minstens € 1, anders dan nu, en hoogstens tien keer het huidige
 (tegen tikfouten); een periode van minstens een uur en hoogstens drie
 maanden, binnen een jaar; geen twee tijdelijke budgetten tegelijk op één
 advertentieset. Een grote budgetwijziging kan bij Meta de leerfase
@@ -337,10 +450,12 @@ twee wijzigingen tegelijk elkaar niet overschrijven).
    verzoek zet alle tools uit (`default_config: { enabled: false }`) en alleen
    die op de lijst aan: rapportage, het activiteitenlogboek en concepten
    maken. Wijzigen kan het model niet.
-3. **De knop Doorvoeren**: de enige weg om een bestaand item te wijzigen, bij
-   een aanbeveling of een voorstel uit de chat. Een admin keurt elke
-   wijziging goed, en `controleerToolArgumenten` bewaakt de grenzen (nooit
-   aanzetten, geen doelgroep of creative).
+3. **De knop Doorvoeren** en de **Planning**: de enige wegen om een bestaand
+   item te wijzigen. Een admin keurt elke wijziging goed, en
+   `controleerToolArgumenten` bewaakt de grenzen (nooit aanzetten, geen
+   doelgroep of creative). De enige uitzondering: een advertentie die in de
+   Planning is ingepland om live te gaan (`magLiveZetten`,
+   `aanzetArgumenten`).
 
 ## Wat er in Meta aan staat
 
@@ -470,6 +585,10 @@ bij de API alleen een waarschuwing; de pagina toont zo'n naam apart.
 | Tabbladen | `components/yves/paid-ads-test.tsx` |
 | Analyse: route, pure regels | `app/api/yves/paid-ads/analyse/route.ts`, `lib/yves/analyse.ts` (met tests) |
 | Cijfers zoals het Paid Ads-dashboard | `lib/yves/advertentiesets.ts` (met tests), `lib/yves/advertentiesets-ophalen.ts`, `fetchMetaKern` e.a. in `lib/paid-ads/connectors/meta.ts` |
+| CPA-doelen per team (Kaartverkoop) | `lib/paid-ads/cpa-doelen.ts` (met tests) |
+| Werkwijze (vaardigheid) | `lib/yves/optimalisatie.ts`, `lib/yves/optimalisatie-standaard.ts`, koppeling in `lib/assistent/vaardigheden.ts`, standaard in `lib/assistent/standaard.ts` |
+| Benchmarks per exploitatie | `lib/yves/benchmarks.ts` (met tests), `lib/yves/benchmarks-ophalen.ts` |
+| Learnings | `lib/yves/learnings.ts` (met tests), `components/yves/learnings.tsx`, `app/api/yves/paid-ads/learnings/route.ts` |
 | Eigen resultaten (zoals Tours \| bestel nu) | `lib/paid-ads/resultaten.ts` (met tests), `eigenResultaten` in `lib/paid-ads/connectors/meta.ts` |
 | Vandaag en de werklijst | `components/yves/vandaag.tsx`, `components/yves/werklijst.tsx`, `lib/yves/werklijst.ts` (met tests) |
 | Planning (advertenties op een vast moment uit, tijdelijk budget) | `components/yves/planning.tsx`, `components/yves/tijdelijk-budget.tsx`, `app/api/yves/paid-ads/planning/budget/route.ts`, `lib/yves/tijdelijk-budget.ts` (met tests), `app/api/yves/paid-ads/planning/route.ts`, `app/api/yves/paid-ads/planning/uitvoeren/route.ts`, `lib/yves/planning.ts` (met tests), `wijzigPlanning` in `lib/yves/opslag.ts`, `fetchMetaAdPlanning` e.a. in `lib/paid-ads/connectors/meta.ts`, `lib/yves/cron-toegang.ts` |

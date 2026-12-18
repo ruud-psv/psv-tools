@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { requireEmail } from "@/lib/api-session";
 import { buildPaidAdsContext } from "@/lib/paid-ads/analysis";
 import { METHODE_TEKST } from "@/lib/paid-ads/methode";
+import { teamDoelenTekst } from "@/lib/paid-ads/cpa-doelen";
 import { definitiesTekst } from "@/lib/paid-ads/resultaten";
 import type { PaidAdsResponse } from "@/lib/paid-ads/types";
 import { fallbackVoor, outputConfigVoor, plek } from "@/lib/modellen/config";
@@ -41,7 +42,10 @@ Zo antwoord je:
 ${METHODE_TEKST}
 
 AFGESPROKEN RESULTATEN (alleen Meta; in de cijfers hieronder telt dit resultaat al mee):
-${definitiesTekst()}`;
+${definitiesTekst()}
+
+CPA-DOELEN PER TEAM (in de cijfers hieronder staan ze onder de exploitatie; het team komt uit de campagnenaam):
+${teamDoelenTekst()}`;
 
 const WEIGERING = "Op deze vraag kan ik geen antwoord geven. Stel hem gerust anders.";
 

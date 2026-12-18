@@ -3,15 +3,18 @@ import type { MetaAdPlanning, MetaAdSetPlanning } from "@/lib/paid-ads/connector
 import { controleerToolArgumenten } from "./analyse";
 
 /**
- * De planning op `/yves/paid-ads`: advertenties op een vast moment uitzetten,
- * bijvoorbeeld als een vakantie begint. Meta kent geen einddatum per
- * advertentie (alleen per advertentieset), dus PSV Tools onthoudt het moment
- * en zet de advertentie dan zelf op pauze: de cron
+ * De planning op `/yves/paid-ads`: advertenties op een vast moment uitzetten
+ * (bijvoorbeeld als een vakantie begint) of live zetten. Meta kent geen start-
+ * of einddatum per advertentie (alleen per advertentieset), dus PSV Tools
+ * onthoudt het moment en voert het dan zelf uit: de cron
  * `/api/yves/paid-ads/planning/uitvoeren` kijkt elke vijf minuten. Een
  * tijdelijk budget per advertentieset staat in `./tijdelijk-budget.ts`.
  *
- * Alleen uitzetten. Weer aanzetten na de vakantie doet het Paid Team zelf in
- * Ads Manager: deze pagina zet nooit iets aan.
+ * Live zetten is de enige plek waar PSV Tools iets aanzet, op verzoek van het
+ * Paid Team (17 december 2026). Daarom smal: alleen advertenties (nooit een
+ * advertentieset of campagne), alleen wat iemand zelf aanvinkte en
+ * bevestigde, en alleen als de advertentie op dat moment nog uit staat, niet
+ * is afgekeurd en zijn advertentieset aan staat (`magLiveZetten`).
  *
  * Puur; de opslag staat in `./opslag.ts`, ophalen en uitvoeren in
  * `app/api/yves/paid-ads/planning`.
@@ -29,9 +32,15 @@ const BEWAARD_MS = 60 * 86_400_000;
 /** Zoveel advertenties mogen in één keer worden ingepland. */
 export const MAX_PER_KEER = 50;
 
-export type UitzetStatus = "gepland" | "uitgezet" | "mislukt" | "geannuleerd";
+export type UitzetStatus = "gepland" | "uitgezet" | "aangezet" | "mislukt" | "geannuleerd";
 
-/** Eén advertentie die op een vast moment uit gaat. */
+/** Wat er op het moment gebeurt: uitzetten (pauzeren) of live zetten. */
+export type PlanActie = "uit" | "aan";
+
+/** Na zoveel mislukte pogingen om live te zetten geeft de cron het op. */
+export const MAX_POGINGEN = 3;
+
+/** Eén advertentie die op een vast moment uit of aan gaat. */
 export interface GeplandeUitzet {
   id: string;
   advertentieId: string;
@@ -40,8 +49,12 @@ export interface GeplandeUitzet {
   advertentieset: string;
   campagneId: string;
   campagne: string;
+  /** Uitzetten of live zetten; zonder (oudere planning) is het uitzetten. */
+  actie?: PlanActie;
   /** Wanneer, zoals Meta het schrijft: "2026-12-24T18:00:00+0100". */
   op: string;
+  /** Mislukte pogingen om live te zetten; na `MAX_POGINGEN` geeft hij het op. */
+  pogingen?: number;
   /** Wie het inplande (of het laatst verzette). */
   door: string;
   gemaakt: string;
@@ -58,13 +71,15 @@ export interface GeplandeUitzet {
 export interface PlanningAdvertentie {
   id: string;
   naam: string;
+  /** Staat hij nu aan? Anders staat hij zelf uit (gepauzeerd). */
+  aan: boolean;
   advertentiesetId: string;
   advertentieset: string;
   campagneId: string;
   campagne: string;
 }
 
-/** Een advertentieset met de advertenties die aan staan. */
+/** Een advertentieset die aan staat, met zijn advertenties die aan of zelf uit staan. */
 export interface PlanningSet {
   id: string;
   naam: string;
@@ -74,9 +89,28 @@ export interface PlanningSet {
   eind: string | null;
   /** Het eigen dagbudget in centen; `null` bij een looptijdbudget of een budget op de campagne. */
   dagbudget: number | null;
-  /** Waar het budget staat; alleen bij "dag" kan een tijdelijk budget. */
+  /** Het eigen looptijdbudget in centen; `null` bij een dagbudget of een budget op de campagne. */
+  looptijdbudget: number | null;
+  /** Waar het budget staat; een tijdelijk budget kan bij "dag" en "looptijd", niet op de campagne. */
   budgetSoort: "dag" | "looptijd" | "campagne";
   advertenties: PlanningAdvertentie[];
+}
+
+export function actieVan(g: Pick<GeplandeUitzet, "actie">): PlanActie {
+  return g.actie ?? "uit";
+}
+
+/**
+ * Is de advertentieset afgelopen: zijn einddatum, of die van zijn campagne,
+ * ligt in het verleden? Meta laat zo'n set op "aan" staan, maar hij levert
+ * niets meer.
+ */
+export function isAfgelopen(set: { end_time?: string; campaign?: { stop_time?: string } } | undefined, nu: Date): boolean {
+  if (!set) return false;
+  return [set.end_time, set.campaign?.stop_time].some((t) => {
+    const ms = tijdstip(t);
+    return ms !== null && ms <= nu.getTime();
+  });
 }
 
 /** Meta schrijft "+0100"; `Date.parse` wil "+01:00". */
@@ -128,17 +162,19 @@ export function controleerMoment(op: string, nu: Date): string | null {
 }
 
 /**
- * De advertentiesets met hun advertenties die aan staan. Advertentiesets
- * zonder advertentie die aan staat vallen weg.
+ * De advertentiesets met hun advertenties die aan staan of zelf uit staan
+ * (gepauzeerd, niet afgekeurd of gearchiveerd). Advertentiesets zonder zulke
+ * advertenties, en die afgelopen zijn (`isAfgelopen`), vallen weg. Wat aan
+ * staat eerst.
  */
-export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning[]): PlanningSet[] {
+export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning[], nu: Date): PlanningSet[] {
   const perSet = new Map<string, MetaAdPlanning[]>();
   for (const ad of ads) {
     if (!ad.adset_id) continue;
     perSet.set(ad.adset_id, [...(perSet.get(ad.adset_id) ?? []), ad]);
   }
   return sets
-    .filter((s) => perSet.has(s.id))
+    .filter((s) => !isAfgelopen(s, nu))
     .map((s): PlanningSet => {
       const basis = {
         advertentiesetId: s.id,
@@ -153,30 +189,72 @@ export function planningOverzicht(sets: MetaAdSetPlanning[], ads: MetaAdPlanning
         campagneId: basis.campagneId,
         eind: s.end_time ?? null,
         dagbudget: Number(s.daily_budget) > 0 ? Number(s.daily_budget) : null,
+        looptijdbudget: !(Number(s.daily_budget) > 0) && Number(s.lifetime_budget) > 0 ? Number(s.lifetime_budget) : null,
         budgetSoort: Number(s.daily_budget) > 0 ? "dag" : Number(s.lifetime_budget) > 0 ? "looptijd" : "campagne",
         advertenties: (perSet.get(s.id) ?? [])
-          .map((ad) => ({ id: ad.id, naam: ad.name ?? ad.id, ...basis }))
-          .sort((a, b) => a.naam.localeCompare(b.naam, "nl")),
+          .filter((ad) => ad.effective_status === "ACTIVE" || ad.effective_status === "PAUSED")
+          .map((ad) => ({ id: ad.id, naam: ad.name ?? ad.id, aan: ad.effective_status === "ACTIVE", ...basis }))
+          .sort((a, b) => Number(b.aan) - Number(a.aan) || a.naam.localeCompare(b.naam, "nl")),
       };
     })
+    .filter((s) => s.advertenties.length > 0)
     .sort((a, b) => a.campagne.localeCompare(b.campagne, "nl") || a.naam.localeCompare(b.naam, "nl"));
 }
 
+/** Stand bij Meta van een advertentie en zijn advertentieset, voor `magLiveZetten` en `magUitzetten`. */
+export interface AdStand {
+  status?: string;
+  effective_status?: string;
+  end_time?: string;
+  campaign?: { stop_time?: string };
+}
+
 /**
- * Plant de advertenties in. Had een advertentie al een moment, dan komt het
- * nieuwe ervoor in de plaats.
+ * Mag deze advertentie op een moment live? Alleen als hij zelf uit staat
+ * (gepauzeerd, niet afgekeurd, gearchiveerd of verwijderd) en zijn
+ * advertentieset aan staat en niet is afgelopen. `null` als het mag, anders
+ * de reden.
+ */
+export function magLiveZetten(ad: AdStand | undefined, set: AdStand | undefined, nu: Date): string | null {
+  if (!ad) return "de advertentie staat niet (meer) in het account";
+  if (ad.status === "ACTIVE") return "de advertentie staat al aan";
+  if (ad.status !== "PAUSED" || ad.effective_status !== "PAUSED") return "de advertentie is afgekeurd, gearchiveerd of verwijderd";
+  if (!set || set.effective_status !== "ACTIVE") return "de advertentieset staat uit";
+  if (isAfgelopen(set, nu)) return "de advertentieset is afgelopen";
+  return null;
+}
+
+/**
+ * Mag deze advertentie op `op` uit? Als hij nu aan staat, of als hij vóór dat
+ * moment live gaat volgens de planning. `null` als het mag, anders de reden.
+ */
+export function magUitzetten(ad: AdStand | undefined, adId: string, op: string, items: GeplandeUitzet[]): string | null {
+  if (!ad) return "de advertentie staat niet (meer) in het account";
+  if (ad.effective_status === "ACTIVE") return null;
+  const t = tijdstip(op) ?? 0;
+  const gaatLive = items.some(
+    (g) => g.advertentieId === adId && g.status === "gepland" && actieVan(g) === "aan" && (tijdstip(g.op) ?? Infinity) < t
+  );
+  return gaatLive ? null : "de advertentie staat niet aan en gaat er niet eerder live";
+}
+
+/**
+ * Plant de advertenties in. Had een advertentie al een moment voor dezelfde
+ * actie, dan komt het nieuwe ervoor in de plaats. Een advertentie kan zo een
+ * moment hebben om live te gaan en een om weer uit te gaan.
  */
 export function plan(
   items: GeplandeUitzet[],
-  advertenties: PlanningAdvertentie[],
+  advertenties: Omit<PlanningAdvertentie, "aan">[],
   op: string,
   door: string,
   nu: Date,
-  nieuwId: () => string
+  nieuwId: () => string,
+  actie: PlanActie = "uit"
 ): GeplandeUitzet[] {
   const uit = [...items];
   for (const ad of advertenties) {
-    const bestaand = uit.findIndex((g) => g.advertentieId === ad.id && g.status === "gepland");
+    const bestaand = uit.findIndex((g) => g.advertentieId === ad.id && g.status === "gepland" && actieVan(g) === actie);
     const basis = {
       advertentieId: ad.id,
       advertentie: ad.naam,
@@ -184,6 +262,7 @@ export function plan(
       advertentieset: ad.advertentieset,
       campagneId: ad.campagneId,
       campagne: ad.campagne,
+      actie,
       op,
       door,
       gemaakt: nu.toISOString(),
@@ -210,16 +289,25 @@ export function teDoen(items: GeplandeUitzet[], nu: Date): GeplandeUitzet[] {
     .sort((a, b) => (tijdstip(a.op) ?? 0) - (tijdstip(b.op) ?? 0));
 }
 
-/** Zet de uitkomst van één uitvoering in de lijst, als hij nog gepland stond. */
+/**
+ * Zet de uitkomst van één uitvoering in de lijst, als hij nog gepland stond.
+ * `fout` is iets dat de volgende ronde kan lukken (Meta niet bereikbaar): dan
+ * blijft hij gepland, tot `MAX_POGINGEN`; daarna is hij mislukt.
+ */
 export function afgehandeld(
   items: GeplandeUitzet[],
   id: string,
-  uitkomst: { status: "uitgezet" | "mislukt"; melding: string },
+  uitkomst: { status: "uitgezet" | "aangezet" | "mislukt" | "fout"; melding: string },
   nu: Date
 ): GeplandeUitzet[] {
-  return items.map((g) =>
-    g.id === id && g.status === "gepland" ? { ...g, ...uitkomst, afgehandeld: nu.toISOString() } : g
-  );
+  return items.map((g): GeplandeUitzet => {
+    if (g.id !== id || g.status !== "gepland") return g;
+    if (uitkomst.status !== "fout") return { ...g, status: uitkomst.status, melding: uitkomst.melding, afgehandeld: nu.toISOString() };
+    const pogingen = (g.pogingen ?? 0) + 1;
+    return pogingen < MAX_POGINGEN
+      ? { ...g, melding: uitkomst.melding, pogingen }
+      : { ...g, status: "mislukt", melding: uitkomst.melding, pogingen, afgehandeld: nu.toISOString() };
+  });
 }
 
 /** Houdt wat nog gepland staat, en wat korter dan 60 dagen geleden is afgehandeld. */
@@ -285,4 +373,41 @@ export function momentTekst(op: string | null, nu: Date): { tekst: string; binne
   const uur = new Date(t).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: TIJDZONE });
   const tekst = t > nu.getTime() && dagen === 0 ? `vandaag ${uur}` : t > nu.getTime() && dagen === 1 ? `morgen ${uur}` : tijdLijst(t);
   return { tekst, binnenkort: t > nu.getTime() && t - nu.getTime() < 48 * 3_600_000 };
+}
+
+/**
+ * De argumenten voor `ads_activate_entity` voor precies één advertentie, op
+ * basis van het schema van Meta: het ID-veld krijgt het advertentie-ID, een
+ * veld voor het soort krijgt "ad", een veld voor het account het account.
+ * Vraagt Meta verplicht om iets anders, dan niet: PSV Tools vult niets in dat
+ * het niet kent (zoals publiceren). Dit is de enige weg waarlangs PSV Tools
+ * iets aanzet.
+ */
+export function aanzetArgumenten(
+  adId: string,
+  schema: Record<string, unknown> | null,
+  account: string
+): { ok: true; argumenten: Record<string, unknown> } | { ok: false; reden: string } {
+  if (!/^\d{5,30}$/.test(adId)) return { ok: false, reden: "geen geldig advertentie-ID" };
+  if (!schema) return { ok: true, argumenten: { entity_id: adId } };
+  const props = (schema.properties ?? {}) as Record<string, { enum?: unknown[]; type?: unknown } | undefined>;
+  const verplicht = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+  const args: Record<string, unknown> = {};
+  const idVeld = Object.keys(props).find((k) => /^(entity_id|id|ad_id|object_id)$/.test(k));
+  if (!idVeld) return { ok: false, reden: "Meta noemt geen veld voor het ID" };
+  args[idVeld] = adId;
+  for (const k of Object.keys(props)) {
+    if (k === idVeld) continue;
+    const p = props[k];
+    if (/^(entity_type|type|level|object_type)$/.test(k)) {
+      const waarde = Array.isArray(p?.enum) ? p.enum.find((w) => typeof w === "string" && /^ads?$/i.test(w)) : "ad";
+      if (waarde === undefined) return { ok: false, reden: `Meta kent bij "${k}" geen advertentie` };
+      args[k] = waarde;
+    } else if (/^(ad_account_id|account_id)$/.test(k)) {
+      args[k] = account;
+    } else if (verplicht.includes(k)) {
+      return { ok: false, reden: `Meta vraagt om "${k}"; dat vult PSV Tools niet in` };
+    }
+  }
+  return { ok: true, argumenten: args };
 }

@@ -6,7 +6,7 @@ import { Ban, Loader2, RotateCcw, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { amsterdamTijdstip, momentTekst, type PlanningSet } from "@/lib/yves/planning";
-import { euroUitCenten, periodeKort, periodeTekst, type TijdelijkBudget } from "@/lib/yves/tijdelijk-budget";
+import { euroUitCenten, periodeKort, periodeTekst, soortVan, type TijdelijkBudget } from "@/lib/yves/tijdelijk-budget";
 import { cn } from "@/lib/utils";
 
 export interface BudgetStand {
@@ -16,15 +16,14 @@ export interface BudgetStand {
 
 /** De korte stand van een tijdelijk budget in de kop van de advertentieset. */
 export function budgetKort(b: TijdelijkBudget, nu: Date): string {
-  return b.status === "verhoogd"
-    ? `${euroUitCenten(b.budget)} tot ${momentTekst(b.tot, nu).tekst}`
-    : `${euroUitCenten(b.budget)} vanaf ${momentTekst(b.van, nu).tekst}`;
+  const bedrag = `${euroUitCenten(b.budget)}${soortVan(b) === "looptijd" ? " looptijd" : ""}`;
+  return b.status === "verhoogd" ? `${bedrag} tot ${momentTekst(b.tot, nu).tekst}` : `${bedrag} vanaf ${momentTekst(b.van, nu).tekst}`;
 }
 
 /**
- * Het formulier voor een tijdelijk ander dagbudget op één advertentieset, op
- * één regel: bedrag, van en tot en met. Na bevestigen plant de server het in;
- * de cron zet het budget aan het begin en het eind.
+ * Het formulier voor een tijdelijk ander dag- of looptijdbudget op één
+ * advertentieset, op één regel: bedrag, van en tot en met. Na bevestigen plant
+ * de server het in; de cron zet het budget aan het begin en het eind.
  */
 export function BudgetFormulier({
   set,
@@ -46,13 +45,20 @@ export function BudgetFormulier({
   const totTijd = tot.datum ? amsterdamTijdstip(tot.datum, tot.tijd) : null;
   const compleet = Number.isFinite(bedrag) && bedrag > 0 && vanTijd && totTijd;
 
+  const looptijd = set.budgetSoort === "looptijd";
+  const huidig = looptijd ? set.looptijdbudget : set.dagbudget;
+  const soort = looptijd ? ("looptijd" as const) : ("dag" as const);
+
   async function plan() {
-    if (!compleet || set.dagbudget === null) return;
+    if (!compleet || huidig === null) return;
     const centen = Math.round(bedrag * 100);
     const tekst = [
       `Tijdelijk budget voor ${set.naam}?`,
-      `- ${periodeTekst({ budget: centen, van: vanTijd, tot: totTijd }, set.dagbudget)}`,
-      "PSV Tools zet het dagbudget aan het begin op dit bedrag en aan het eind terug. Pas je het tussendoor zelf aan, dan blijft dat staan.",
+      `- ${periodeTekst({ budget: centen, van: vanTijd, tot: totTijd, soort }, huidig)}`,
+      looptijd
+        ? "PSV Tools zet het looptijdbudget aan het begin op dit bedrag en aan het eind terug. Meta geeft in die periode dus sneller (of langzamer) uit; daarna is er minder (of meer) over."
+        : "PSV Tools zet het dagbudget aan het begin op dit bedrag en aan het eind terug.",
+      "Pas je het tussendoor zelf aan, dan blijft dat staan.",
     ].join("\n");
     if (!window.confirm(tekst)) return;
     setBezig(true);
@@ -65,7 +71,7 @@ export function BudgetFormulier({
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Inplannen lukte niet.");
-      onKlaar(body, `Tijdelijk budget ingepland: ${periodeTekst({ budget: centen, van: vanTijd, tot: totTijd }, set.dagbudget)}.`);
+      onKlaar(body, `Tijdelijk budget ingepland: ${periodeTekst({ budget: centen, van: vanTijd, tot: totTijd, soort }, huidig)}.`);
     } catch (err) {
       setFout(err instanceof Error ? err.message : "Inplannen lukte niet.");
     } finally {
@@ -76,13 +82,13 @@ export function BudgetFormulier({
   return (
     <div className="space-y-2 border-t border-border px-4 py-2 sm:px-5">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Dagbudget</span>
+        <span className="text-muted-foreground">{looptijd ? "Looptijdbudget" : "Dagbudget"}</span>
         <Input
           inputMode="decimal"
           value={euro}
           onChange={(e) => setEuro(e.target.value)}
-          placeholder={set.dagbudget !== null ? String(set.dagbudget / 100) : "€"}
-          aria-label="Nieuw dagbudget in euro"
+          placeholder={huidig !== null ? String(huidig / 100) : "€"}
+          aria-label={looptijd ? "Nieuw looptijdbudget in euro" : "Nieuw dagbudget in euro"}
           className="h-8 w-20"
         />
         <span className="text-muted-foreground">van</span>
@@ -129,6 +135,7 @@ export function BudgetRegel({
       <span className="col-start-2 text-muted-foreground sm:col-start-auto">
         {b.oorspronkelijk !== undefined ? `${euroUitCenten(b.oorspronkelijk)} → ` : ""}
         {euroUitCenten(b.budget)}
+        {soortVan(b) === "looptijd" ? " totaal" : ""}
       </span>
       <Button
         size="icon"

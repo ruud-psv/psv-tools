@@ -8,6 +8,7 @@ import {
   byFormat,
   byPlatform,
   businessUnitPerformance,
+  teamPerformance,
   derive,
   saturation,
   roasOf,
@@ -62,6 +63,11 @@ export function buildPaidAdsContext(data: PaidAdsResponse): string {
       lines.push(
         `- ${u.label}: ${eur(u.metrics.spend)} · ${nl(u.metrics.results)} resultaten · CPA ${eur(u.derived.costPerResult, 2)}${target}`
       );
+      for (const t of teamPerformance(data.campaigns).filter((t) => t.exploitatie === u.key)) {
+        lines.push(
+          `  - ${t.label} (conversie): ${eur(t.metrics.spend)} · ${nl(t.metrics.results)} resultaten · CPA ${eur(t.derived.costPerResult, 2)} · doel ${eur(t.target, 2)} · index ${t.index ?? "n.v.t."}`
+        );
+      }
     }
   }
 

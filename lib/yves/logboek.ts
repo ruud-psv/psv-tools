@@ -34,6 +34,7 @@ const OMSCHRIJVING: Record<string, string> = {
   ads_create_ad_set: "Concept-advertentieset aanmaken",
   ads_create_ad: "Conceptadvertentie aanmaken",
   ads_update_entity: "Aanpassen",
+  ads_activate_entity: "Live zetten",
 };
 
 /** Hoort deze tool in het logboek? Alleen wat aanmaakt of wijzigt. */
