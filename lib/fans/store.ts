@@ -28,6 +28,7 @@ export const paden = {
   mailsStatus: `${PREFIX}/mails-status.json`,
   mailsStand: (seizoen: string) => `${PREFIX}/${seizoen}/mails/stand.json`,
   mailsSet: (seizoen: string, sleutel: string) => `${PREFIX}/${seizoen}/mails/${sleutel}.bin`,
+  mailsCijfers: (seizoen: string) => `${PREFIX}/${seizoen}/mails/cijfers.json`,
 };
 
 export async function leesHistorie(opslag: Opslag, seizoen: string): Promise<Historie | null> {

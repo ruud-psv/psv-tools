@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireEmail } from "@/lib/api-session";
 import { doelenVoor } from "@/lib/fans/doelen";
 import { grensVoor, leesStand, mailOverzicht } from "@/lib/fans/mails";
+import { leesCijfers } from "@/lib/fans/mails-cijfers";
 import { blobOpslag, isBezig, leesHistorie, leesStatus, paden } from "@/lib/fans/store";
 import { amsterdamDag } from "@/lib/fans/tijd";
 
@@ -25,14 +26,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [stand, status, historie] = await Promise.all([
+    const [stand, status, historie, cijfers] = await Promise.all([
       leesStand(blobOpslag, seizoen.seizoen),
       leesStatus(blobOpslag, paden.mailsStatus),
       leesHistorie(blobOpslag, seizoen.seizoen),
+      leesCijfers(blobOpslag, seizoen.seizoen),
     ]);
     return NextResponse.json(
       {
-        overzicht: mailOverzicht(stand, seizoen.seizoen),
+        overzicht: mailOverzicht(stand, seizoen.seizoen, cijfers),
         // Tot welke dag het inlezen nu kan komen; staat `tot` daarvoor, dan loopt het nog.
         doel: historie?.maileon.tot ? grensVoor(historie.maileon.tot, vandaag, seizoen.eind) : null,
         status: { lastRunAt: status.lastRunAt, lastError: status.lastError, bezig: isBezig(status) },

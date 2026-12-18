@@ -877,8 +877,9 @@ function Toelichting() {
           <b className="text-foreground">Welke mails droegen bij</b>: per mail het bereik (hoeveel fans met een SSO-id erop klikten) en
           de eerste klikken (voor hoeveel fans het hun eerste mail in de maand of het seizoen was). Zo telt elke fan één keer, bij de mail
           waarmee de fan in die periode voor het eerst meetelde via e-mail. Logins op MijnPSV tellen hier niet mee: BlueConic bewaart alleen
-          de laatste logindatum, dus een login is niet voor of na een klik te zetten. De exploitatie komt uit de naam van de mail. De
-          klikken per mail worden na elke telling ingelezen, tot en met de dag ervoor.
+          de laatste logindatum, dus een login is niet voor of na een klik te zetten. Ontvangers en Click % komen uit Maileon en gaan
+          over alle ontvangers; per 1.000 zijn de eerste klikken per 1.000 ontvangers. De klikken per mail worden na elke telling
+          ingelezen, tot en met de dag ervoor.
         </p>
         <p>
           <b className="text-foreground">Handmatig en automatisch</b>: juli tot en met oktober komen uit de handmatige updates in Asana.

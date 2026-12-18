@@ -19,6 +19,7 @@ import {
   type MailInfo,
 } from "./mails";
 import { MaileonFout } from "../maileon/rapport";
+import { leesCijfers, periodeBereik, werkCijfersBij, type CijferBron } from "./mails-cijfers";
 import { fansRun } from "./run";
 import { geheugenOpslag } from "./store";
 
@@ -256,13 +257,77 @@ test("exploitatie uit de naam, en het overzicht voor de pagina", async () => {
   ]);
   assert.deepEqual(seizoen.mails.map((m) => m.naam), ["2026.10.30 PSV 1 - Pre-match Ajax - DMID26-1", "2026.10.29 FANstore - Uitshirt - DMID26-2", "Mail 3", "Welkom bij MijnPSV"]);
   assert.deepEqual(seizoen.mails.map((m) => m.soort), ["campagne", "campagne", "campagne", "automatisch"]);
-  assert.deepEqual(seizoen.exploitaties, [
-    { naam: "FANstore", mails: 1, eersteKlik: 2 },
-    { naam: "PSV 1", mails: 1, eersteKlik: 2 },
-    { naam: OVERIG, mails: 1, eersteKlik: 1 },
-    { naam: AUTOMATISCH, mails: 1, eersteKlik: 0 },
+  assert.deepEqual(seizoen.mails.map((m) => m.exploitatie), ["PSV 1", "FANstore", OVERIG, AUTOMATISCH]);
+  // Zonder cijfers uit Maileon: geen ontvangers.
+  assert.deepEqual(seizoen.mails.map((m) => [m.ontvangers, m.klikPct, m.perDuizend]), [
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
   ]);
+  assert.equal(o.cijfersBijgewerkt, null);
   assert.deepEqual(mailOverzicht(null, "2026-27").perioden, []);
+});
+
+test("ontvangers en klikken: campagnes in totaal, automatische mails per periode", async () => {
+  const { opslag } = await naEersteNacht();
+  const stand = (await leesStand(opslag, "2026-27"))!;
+  const seizoen = KORT[0];
+  assert.deepEqual(periodeBereik("seizoen", seizoen, "2026-11-02"), { van: "2026-10-30", tot: "2026-11-02" });
+  assert.deepEqual(periodeBereik("2026-10", seizoen, "2026-11-02"), { van: "2026-10-30", tot: "2026-10-31" });
+  assert.deepEqual(periodeBereik("2026-11", seizoen, "2026-11-02"), { van: "2026-11-01", tot: "2026-11-02" });
+
+  const vragen: string[] = [];
+  let kapot = true;
+  const bron: CijferBron = {
+    async campagnes(ids) {
+      vragen.push(`campagnes ${ids.join(",")}`);
+      // Mail 3 kent Maileon niet.
+      return new Map([
+        [1, { ontvangers: 1000, kliks: 50 }],
+        [2, { ontvangers: 400, kliks: 4 }],
+      ]);
+    },
+    async inPeriode(id, van, tot) {
+      vragen.push(`${id} ${van} ${tot}`);
+      if (kapot && van === "2026-11-01") throw new Error("Maileon antwoordt niet");
+      return van === "2026-10-30" ? { ontvangers: 200, kliks: 20 } : { ontvangers: 80, kliks: 8 };
+    },
+  };
+  const nu = new Date("2026-11-03T04:40:00Z");
+  const eerste = await werkCijfersBij({ opslag, stand, bron, nu, deadline: Date.now() + 60_000, doelen: KORT });
+  // Oktober telt mee als periode, ook zonder automatische mails: dan hoeft hij niet opnieuw.
+  assert.deepEqual([eerste.klaar, eerste.perioden, eerste.fout], [true, 3, "Maileon antwoordt niet"]);
+  // Mail 4 is de enige automatische mail; in oktober klikte niemand erop.
+  assert.deepEqual(vragen.sort(), ["4 2026-10-30 2026-11-02", "4 2026-11-01 2026-11-02", "campagnes 1,2,3"]);
+
+  const o = mailOverzicht(stand, "2026-27", await leesCijfers(opslag, "2026-27"));
+  const rij = (sleutel: string, id: number) => o.perioden.find((p) => p.sleutel === sleutel)!.mails.find((m) => m.id === id)!;
+  // Campagne 1: 50 van 1.000 klikten (5%), 2 eerste klikken per 1.000 ontvangers.
+  assert.deepEqual([rij("seizoen", 1).ontvangers, rij("seizoen", 1).klikPct, rij("seizoen", 1).perDuizend], [1000, 5, 2]);
+  assert.equal(rij("2026-10", 1).ontvangers, 1000, "een campagne heeft in elke periode zijn totaal");
+  assert.deepEqual([rij("seizoen", 3).ontvangers, rij("seizoen", 3).klikPct], [null, null]);
+  assert.deepEqual([rij("seizoen", 4).ontvangers, rij("seizoen", 4).klikPct, rij("seizoen", 4).perDuizend], [200, 10, 0]);
+  // November mislukte: nog geen cijfers.
+  assert.equal(rij("2026-11", 4).ontvangers, null);
+  assert.equal(o.cijfersBijgewerkt, nu.toISOString());
+
+  // Dezelfde dag nog eens: campagnes opnieuw, van de automatische mails alleen wat ontbrak.
+  vragen.length = 0;
+  kapot = false;
+  await werkCijfersBij({ opslag, stand, bron, nu, deadline: Date.now() + 60_000, doelen: KORT });
+  assert.deepEqual(vragen.sort(), ["4 2026-11-01 2026-11-02", "campagnes 1,2,3"]);
+  const o2 = mailOverzicht(stand, "2026-27", await leesCijfers(opslag, "2026-27"));
+  assert.equal(o2.perioden.find((p) => p.sleutel === "2026-11")!.mails.find((m) => m.id === 4)!.ontvangers, 80);
+
+  // Een dag later (de stand is verder): de lopende perioden opnieuw, de afgesloten maand niet.
+  vragen.length = 0;
+  await werkCijfersBij({ opslag, stand: { ...stand, tot: "2026-11-03" }, bron, nu, deadline: Date.now() + 60_000, doelen: KORT });
+  assert.deepEqual(vragen.sort(), ["4 2026-10-30 2026-11-03", "4 2026-11-01 2026-11-03", "campagnes 1,2,3"]);
+
+  // Is de tijd op, dan stopt hij met de perioden en is hij niet klaar.
+  const laat = await werkCijfersBij({ opslag, stand: { ...stand, tot: "2026-11-04" }, bron, nu, deadline: Date.now() - 1, doelen: KORT });
+  assert.deepEqual([laat.klaar, laat.perioden], [false, 0]);
 });
 
 test("namen uit Maileon: campagnes vanaf een dag en de automatische mails", async () => {
