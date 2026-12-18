@@ -1,0 +1,82 @@
+---
+description: Werk 2 of 3 taken parallel uit, elk in een eigen worktree en Herdr-workspace, elk resultaat als PR (alleen lokaal in Herdr).
+argument-hint: taak 1 | taak 2 [| taak 3]
+---
+
+Check `HERDR_ENV=1` en lees `.claude/skills/herdr/SKILL.md`. De herdr-commando's hieronder zijn
+voorbeelden; de syntax uit SKILL.md is leidend.
+
+Is `HERDR_ENV` niet `1` (`echo "${HERDR_ENV:-}"`): zeg in één zin dat `/fanout` alleen lokaal in
+Herdr werkt, en stop. Probeer geen fallback.
+
+Taken: $ARGUMENTS
+
+Splits de taken op `|` en haal witruimte weg. Minder dan 2 taken: vraag om meer of doe het zelf.
+Meer dan 3: weiger. Er is reviewcapaciteit voor hooguit 3 PR's tegelijk.
+
+## 1. Main schoon en bijgewerkt
+
+Je moet in de hoofdcheckout op `main` staan, niet in een worktree: `git rev-parse --absolute-git-dir`
+is gelijk aan `git rev-parse --path-format=absolute --git-common-dir`.
+
+```bash
+git status --porcelain        # moet leeg zijn
+git pull --rebase origin main
+```
+
+Niet schoon, niet op `main` of een conflict: stop en meld het.
+
+## 2. Worktrees
+
+Per taak: maak een slug (kleine letters, cijfers en `-`, max. 40 tekens, uniek). Bestaat
+`agent/<slug>` lokaal of op origin al, of de map: kies een andere slug.
+
+```bash
+git worktree add ../psv-tools-worktrees/<slug> -b agent/<slug> origin/main
+```
+
+## 3. Workspaces en agents
+
+Per worktree (absoluut pad: `$(cd ../psv-tools-worktrees/<slug> && pwd)`): maak een
+Herdr-workspace met `--cwd` naar die map, label `<slug>` en `--no-focus`, en start daarin een agent
+met de naam `<slug>`. Wissel af: taak 1 Claude, taak 2 Codex, taak 3 Claude, tenzij de gebruiker iets
+anders zegt. Bijvoorbeeld:
+
+```bash
+herdr workspace create --cwd <pad> --label <slug> --no-focus
+herdr agent start <slug> --kind claude --workspace <slug>
+```
+
+## 4. Prompts
+
+Prompt elke agent zonder te wachten (zodat ze parallel werken). Gebruik dit, met de taak en paden ingevuld:
+
+> Taak: <taak>
+> Lees eerst AGENTS.md. Werk alleen in deze worktree (<pad>, branch agent/<slug>); kom niet aan
+> andere mappen of branches. Draai eerst `npm ci`. `npm run build` en `npm test` moeten slagen.
+> Commit met een conventional-commitbericht. Push de branch (`git push -u origin agent/<slug>`) en
+> maak een PR met `gh pr create`. NOOIT naar main pushen, niet force-pushen, `/ship` niet gebruiken.
+> Hoort er een melding in lib/nieuw.ts bij, zet de voorgestelde tekst dan in de PR-beschrijving
+> ter goedkeuring. Schrijf als laatste naar <hoofdcheckout>/.herdr-tmp/fanout/<slug>.md: de branch,
+> de PR-link, de status (klaar / mislukt + reden) en de uitkomst van build en test.
+
+Maak vooraf `mkdir -p .herdr-tmp/fanout` aan in de hoofdcheckout.
+
+## 5. Wachten
+
+Wacht op alle agents tot de status done/idle is, met een ruime gezamenlijke timeout (45 minuten,
+`--timeout 2700000`). Wordt een agent `blocked`: meld welke en waarom (als dat te zien is), en wacht
+niet langer op die agent. De gebruiker beslist. Wacht op de rest door.
+
+## 6. Eindrapport
+
+Lees per taak `.herdr-tmp/fanout/<slug>.md` (niet de terminaltekst). Geef per taak: taak, agent
+(Claude/Codex), branch, PR-link, status. Merge niets en ruim de worktrees niet op. Noem de
+opruimcommando's voor als de PR's gemerged zijn:
+
+```bash
+git worktree remove ../psv-tools-worktrees/<slug>
+git branch -d agent/<slug>
+```
+
+De Herdr-workspaces blijven open; de gebruiker sluit ze zelf.
