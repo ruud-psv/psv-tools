@@ -7,6 +7,7 @@ import {
   OVERIG,
   eersteKlikken,
   exploitatieVan,
+  grensVoor,
   leesStand,
   mailInfoUitMaileon,
   mailOverzicht,
@@ -157,6 +158,42 @@ test("op budget stoppen, en klikken zonder mail zijn een fout", async () => {
   );
   const stand = await leesStand(opslag, "2026-27");
   assert.deepEqual([stand?.tot, stand?.index, stand?.perioden], [null, [], {}], "na een fout geen halve stand");
+});
+
+test("tussendoor bewaren: na een fout blijven de dagen ervoor staan, en de volgende run maakt het af", async () => {
+  const opslag = geheugenOpslag();
+  await fansRun({ opslag, maileon: nepMaileon(), mijnpsv: null, nu: new Date("2026-11-02T21:30:00Z"), budgetMs: 60_000, doelen: KORT });
+
+  // Maileon valt uit op 1 november; na elke dag bewaren.
+  const haperend = nepMaileon();
+  const echt = haperend.klikkenOpDag;
+  haperend.klikkenOpDag = async (dag) => {
+    if (dag === "2026-11-01") throw new Error("Maileon antwoordt niet");
+    return echt(dag);
+  };
+  const nu = new Date("2026-11-03T04:40:00Z");
+  await assert.rejects(mailsRun({ opslag, maileon: haperend, nu, budgetMs: 60_000, doelen: KORT, bewaarElkeMs: 0 }), /antwoordt niet/);
+  const half = (await leesStand(opslag, "2026-27"))!;
+  assert.equal(half.tot, "2026-10-31");
+  assert.deepEqual(half.perioden["2026-10"].bereik, { "1": 2, "2": 2, "3": 1 });
+  assert.equal(half.perioden["2026-11"], undefined);
+
+  // De volgende run begint bij 1 november en komt op hetzelfde uit als in één keer.
+  const gelezen: string[] = [];
+  const v = await mailsRun({ opslag, maileon: nepMaileon(gelezen), nu, budgetMs: 60_000, doelen: KORT, bewaarElkeMs: 0 });
+  assert.deepEqual([gelezen, v.tot, v.klaar], [["2026-11-01", "2026-11-02"], "2026-11-02", true]);
+  const stand = (await leesStand(opslag, "2026-27"))!;
+  assert.deepEqual(stand.perioden["2026-10"].eersteKlik, { "1": 1, "2": 1, "3": 1 });
+  assert.deepEqual(stand.perioden["2026-11"].eersteKlik, { "3": 1, "2": 1, "1": 1 });
+  assert.deepEqual(stand.perioden["2026-11"].bereik, { "3": 1, "2": 1, "4": 2, "1": 1 });
+  assert.deepEqual(stand.perioden.seizoen.eersteKlik, { "1": 2, "2": 2, "3": 1 });
+  assert.deepEqual(stand.perioden.seizoen.bereik, { "1": 3, "2": 3, "3": 1, "4": 2 });
+});
+
+test("de grens: de dag na de telling, uiterlijk gisteren en het eind van het seizoen", () => {
+  assert.equal(grensVoor("2026-11-01", "2026-11-08", "2027-06-30"), "2026-11-02");
+  assert.equal(grensVoor("2026-11-08", "2026-11-08", "2027-06-30"), "2026-11-07");
+  assert.equal(grensVoor("2027-07-02", "2027-07-03", "2027-06-30"), "2027-06-30");
 });
 
 test("de eerste klik van een dag: het vroegste moment, anders het laagste mailing-ID", () => {

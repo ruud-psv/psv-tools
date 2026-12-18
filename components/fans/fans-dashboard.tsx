@@ -113,10 +113,8 @@ export function FansDashboard() {
       else if (!r.ok) setBijwerken({ bezig: false, melding: body.error ?? `Bijwerken mislukt (${r.status}).` });
       else {
         track("cijfers_bijgewerkt");
-        // Daarna de klikken per mail; die route gaat zelf door tot hij bij is.
-        void fetch("/api/fans/mails/inlezen", { cache: "no-store" })
-          .catch(() => {})
-          .finally(() => setMailsVersie((v) => v + 1));
+        // De telling start zelf het inlezen per mail; dat deel opnieuw ophalen, dan ziet het dat het loopt.
+        setMailsVersie((v) => v + 1);
         setBijwerken({
           bezig: false,
           melding: body.chained ? "Maileon wordt vanaf 1 juli ingelezen. Dat loopt op de achtergrond door; kijk over een kwartier opnieuw." : null,
@@ -880,7 +878,7 @@ function Toelichting() {
           de eerste klikken (voor hoeveel fans het hun eerste mail in de maand of het seizoen was). Zo telt elke fan één keer, bij de mail
           waarmee de fan in die periode voor het eerst meetelde via e-mail. Logins op MijnPSV tellen hier niet mee: BlueConic bewaart alleen
           de laatste logindatum, dus een login is niet voor of na een klik te zetten. De exploitatie komt uit de naam van de mail. De
-          klikken per mail worden elke nacht ingelezen, tot en met de dag ervoor.
+          klikken per mail worden na elke telling ingelezen, tot en met de dag ervoor.
         </p>
         <p>
           <b className="text-foreground">Handmatig en automatisch</b>: juli tot en met oktober komen uit de handmatige updates in Asana.

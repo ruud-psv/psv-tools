@@ -4,7 +4,7 @@ import { maileonKlikken } from "@/lib/fans/maileon";
 import { fansRun } from "@/lib/fans/run";
 import { blobOpslag, isBezig, leesStatus, schrijfStatus } from "@/lib/fans/store";
 import { MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
-import { chainRemaining, isCronOrSession, startNextRun } from "@/lib/ringside/chain";
+import { chainRemaining, isCronOrSession, startNextRun, startRoute } from "@/lib/ringside/chain";
 
 /**
  * De dagelijkse telling van Active & Engaged Fans (zie `lib/fans/run.ts`).
@@ -18,6 +18,9 @@ import { chainRemaining, isCronOrSession, startNextRun } from "@/lib/ringside/ch
  * - **BlueConic** leest het hele segment, en dat past niet in één run. Is het
  *   segment niet uit voor de deadline, dan start deze run ook de volgende, die
  *   verdergaat met de cursor van BlueConic.
+ *
+ * - **Per mail**: is Maileon bij, dan start deze run het inlezen van de klikken
+ *   per mail (`/api/fans/mails/inlezen`), dat zelf doorgaat tot het bij is.
  *
  * Toegang: de cron met `CRON_SECRET`, of een ingelogde gebruiker (de knop Nu
  * bijwerken op de pagina).
@@ -78,7 +81,10 @@ export async function GET(req: NextRequest) {
     const remaining = chainRemaining(req.nextUrl.searchParams.get("chain"), DEFAULT_CHAIN, MAX_CHAIN);
     const chained = (maileonVerder || mijnpsvVerder) && remaining > 0 ? await startNextRun(req, remaining - 1, "fans") : false;
 
-    return NextResponse.json({ ...verslag, chained }, { headers });
+    // Is Maileon bij, dan de klikken per mail (lib/fans/mails.ts). Loopt dat al, dan geeft het 409 en is het ook goed.
+    const mails = verslag.maileon.klaar ? await startRoute(req, "/api/fans/mails/inlezen", "fans") : false;
+
+    return NextResponse.json({ ...verslag, chained, mails }, { headers });
   } catch (err) {
     const melding = err instanceof Error ? err.message : String(err);
     // Een fout van Maileon is 502; een ontbrekende instelling of doelen aan onze kant 500.

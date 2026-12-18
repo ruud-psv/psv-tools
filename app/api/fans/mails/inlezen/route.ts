@@ -10,13 +10,14 @@ import { chainRemaining, isCronOrSession, startNextRun } from "@/lib/ringside/ch
  * Leest de klikken per mail in voor Active & Engaged Fans: bereik en eerste
  * klik per mail (`lib/fans/mails.ts`). Los van de telling, met een eigen slot.
  *
- * - **Cron** (`vercel.json`, 04.40 uur UTC): de dag van gisteren, die de
- *   telling de avond ervoor al las.
+ * - **Na de telling**: `/api/fans/snapshot` start deze route zelf zodra hij
+ *   Maileon heeft ingelezen, 's avonds en na Nu bijwerken.
+ * - **Cron** (`vercel.json`, 04.40 uur UTC): vangnet voor wat de avond ervoor
+ *   bleef liggen.
  * - **Eerste vulling**: alles vanaf 1 juli. Past dat niet in één run, dan
- *   start deze run zelf de volgende.
+ *   start deze run zelf de volgende. Een run bewaart elke minuut wat hij las.
  *
- * Toegang: de cron met `CRON_SECRET`, of een ingelogde gebruiker (de knop Nu
- * bijwerken op de pagina start deze route na de telling).
+ * Toegang: de cron met `CRON_SECRET`, of een ingelogde gebruiker.
  */
 
 export const dynamic = "force-dynamic";
