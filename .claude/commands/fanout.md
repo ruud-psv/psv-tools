@@ -70,7 +70,7 @@ antwoord.
 herdr-app do tab.new --name <slug> --folder <pad> --argv '["claude"]' --task "<prompt>" --focus false
 ```
 
-Gebruik voor Codex `--argv '["codex"]'`. Vraagt een agent eerst om een bevestiging (bijv. of je de
+Gebruik voor Codex `--argv '["codex","--no-daemon"]'`. Vraagt een agent eerst om een bevestiging (bijv. of je de
 map vertrouwt): meld dat de gebruiker die in de tab `<slug>` moet geven.
 
 ## 4. Prompt
@@ -92,9 +92,9 @@ Wacht op alle agents, met een ruime gezamenlijke timeout van 45 minuten. Een age
 `.herdr-tmp/fanout/<slug>.md` bestaat, of als zijn status done/idle is.
 
 - **Terminal:** wacht op de status met `--timeout 2700000` (zie de skill).
-- **Desktop:** kijk elke 30 s of de bestanden er zijn, en kijk naar de status van de agents (bijv.
-  in `hc ls --json` of met `hc wait`, zie de skill). Een Bash-aanroep duurt hoogstens 10 minuten,
-  dus wacht in stukken van hoogstens 10 minuten tot de 45 minuten om zijn.
+- **Desktop:** wacht per agent met `hc wait <terminal> --timeout 600` (één wacht per Bash-aanroep,
+  geen lus en geen `sleep`), kijk na elke wacht of de bestanden er zijn en bekijk de status met
+  `hc get <terminal>`. Herhaal in nieuwe aanroepen tot de 45 minuten om zijn.
 
 Wordt een agent `blocked` of wacht hij op invoer van de gebruiker: meld welke en waarom (als dat te
 zien is), en wacht niet langer op die agent. De gebruiker beslist. Wacht op de rest door.

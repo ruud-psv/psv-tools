@@ -47,11 +47,11 @@ herdr agent start reviewer --kind codex --pane <nieuwe-pane>
 de terminal-ID uit het antwoord en geef de terminal een label (bijv. `naam=reviewer`).
 
 ```bash
-herdr-app do pane.split --direction right --argv '["codex"]'
+herdr-app do pane.split --direction right --argv '["codex","--no-daemon"]'
 hc label <terminal> naam=reviewer
 ```
 
-Wacht tot Codex klaar is voor invoer (bijv. met `hc wait` of `hc read <terminal>`, zie de skill).
+Wacht tot Codex klaar is voor invoer met `hc wait <terminal>`, en controleer met `hc read <terminal>`.
 Vraagt Codex eerst om een bevestiging, zoals of je de map vertrouwt: laat de gebruiker die geven.
 
 ## 3. Prompten en wachten
@@ -59,12 +59,10 @@ Vraagt Codex eerst om een bevestiging, zoals of je de map vertrouwt: laat de geb
 Stuur de reviewer deze opdracht:
 
 - **Terminal:** `herdr agent prompt reviewer "<opdracht>" --wait --timeout 600000`
-- **Desktop:** `hc send <terminal> "<opdracht>"` (zorg dat de opdracht ook verstuurd wordt, zie de
-  skill). Wacht daarna tot het bestand klaar is, maximaal 10 minuten (draai dit met een
-  Bash-timeout van 600000 ms):
-  ```bash
-  for i in $(seq 1 115); do grep -q '^KLAAR' .herdr-tmp/codex-review.md 2>/dev/null && break; sleep 5; done
-  ```
+- **Desktop:** `hc send --wait --timeout 600 <terminal> "<opdracht>"` (draai dit met een
+  Bash-timeout van 600000 ms). Kijk daarna of `.herdr-tmp/codex-review.md` eindigt met `KLAAR`.
+  Zo niet en werkt Codex nog: wacht opnieuw met `hc wait <terminal> --timeout 600`, in een nieuwe
+  aanroep (geen lus), tot de 10 minuten om zijn.
 
 De opdracht:
 

@@ -20,17 +20,18 @@ output staat; de URL staat op de regel `- Local:` (meestal http://localhost:3000
 
 ## Met Herdr-desktop-app (`desktop`)
 
-1. Zoek een draaiende dev-server-terminal (bijv. `hc ls --json`: een terminal met label
+1. Zoek een draaiende dev-server-terminal (bijv. `hc ls --json` of `hc ls --label naam=dev-server`: een terminal met label
    `naam=dev-server` of die `npm run dev` draait). Gebruik die als hij er is.
 2. Zo niet: open een pane onder je eigen pane die meteen de dev-server start, zonder de focus te
-   pakken, in de map van de repo (geef de map mee als de pane anders ergens anders start). Onthoud
-   de terminal-ID uit het antwoord en geef hem het label `naam=dev-server`:
+   pakken, in de map van de repo. Onthoud de terminal-ID uit het antwoord en geef hem het label
+   `naam=dev-server`:
    ```bash
-   herdr-app do pane.split --direction down --argv '["npm","run","dev"]'
+   herdr-app do terminal.open --place down --folder "$PWD" --argv '["npm","run","dev"]'
    hc label <dev-terminal> naam=dev-server
    ```
-3. Wacht maximaal 120 s op de ready-tekst door het scherm te lezen (bijv. `hc read <dev-terminal>
-   --lines 50` elke 2 s, tot `Ready in` erin staat). Timeout: rapporteer het scherm en stop.
+3. Wacht maximaal 120 s op de ready-tekst: `hc wait <dev-terminal> --output "Ready in" --timeout 120`.
+   Die ziet alleen output van na de start van de wacht; staat `Ready in` al in
+   `hc read <dev-terminal> --lines 50`, dan is hij klaar. Timeout: rapporteer het scherm en stop.
 4. Doe de checks hieronder. Lees de laatste ~100 regels: `hc read <dev-terminal> --lines 100`.
 5. Laat de server en de pane draaien.
 
