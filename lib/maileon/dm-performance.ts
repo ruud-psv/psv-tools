@@ -103,7 +103,8 @@ export function leesAantal(xml: string): number {
   return Number(m[1]);
 }
 
-async function alleMailings(get: MaileonGet, pad: string, params: [string, string][]): Promise<Mailing[]> {
+/** Alle mailings van een lijst-endpoint, in pagina's van 1000. */
+export async function alleMailings(get: MaileonGet, pad: string, params: [string, string][]): Promise<Mailing[]> {
   const mailings: Mailing[] = [];
   for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
     const deel = leesMailings(await get(pad, [...params, ["page_size", String(PAGINA)], ["page_index", String(pagina)]]));

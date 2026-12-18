@@ -17,7 +17,24 @@ const pagina = (...kliks: string[]) => `<?xml version="1.0" encoding="UTF-8"?><c
 
 test("leest SSO-id's uit een klikpagina, in beide vormen, en slaat lege over", () => {
   const xml = pagina(klik(" ABC-1 "), klik("def-2", "element"), klik(null), klik(""));
-  assert.deepEqual(leesKlikPagina(xml), { regels: 4, ids: ["abc-1", "def-2"] });
+  const p = leesKlikPagina(xml);
+  assert.equal(p.regels, 4);
+  assert.deepEqual(p.ids, ["abc-1", "def-2"]);
+});
+
+test("elke klik krijgt zijn mail en moment mee, ook in het unieke rapport en als tekstdatum", () => {
+  const xml = pagina(klik("abc"), klik(null));
+  assert.deepEqual(leesKlikPagina(xml).klikken, [{ sso: "abc", mailing: 9, moment: 1764000000000 }]);
+
+  const uniek = `<unique_clicks><unique_click><timestamp>2026-11-26 10:15:00</timestamp><contact><id>7</id><custom_fields><field><name>SSOID</name><value>X</value></field></custom_fields></contact><mailing_id>1234567</mailing_id><count>3</count></unique_click></unique_clicks>`;
+  const k = leesKlikPagina(uniek).klikken;
+  assert.equal(k.length, 1);
+  assert.deepEqual([k[0].sso, k[0].mailing], ["x", 1234567]);
+  assert.ok(k[0].moment && Number.isFinite(k[0].moment));
+
+  // Zonder klikblokken (alleen contacten) wel de SSO-id's, maar geen mail.
+  const kaal = `<contacts><contact><SSOID>y</SSOID></contact></contacts>`;
+  assert.deepEqual(leesKlikPagina(kaal), { regels: 1, ids: ["y"], klikken: [{ sso: "y", mailing: null, moment: null }] });
 });
 
 function nep(antwoorden: ((url: URL) => Response)[]) {

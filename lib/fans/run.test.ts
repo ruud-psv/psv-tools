@@ -25,6 +25,9 @@ function nepMaileon(gelezen: string[] = []): MaileonKlikken {
       gelezen.push(dag);
       return (KLIKKEN[dag] ?? []).map((x) => x.trim().toLowerCase());
     },
+    async klikkenOpDag(dag) {
+      return (await this.klikkersOpDag(dag)).map((sso) => ({ sso, mailing: 1, moment: null }));
+    },
     endpoint: () => "/reports/clicks/unique",
   };
 }

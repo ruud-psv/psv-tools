@@ -298,6 +298,27 @@ export function mergeJoin(
   for (; i < a.count; i++) onOnlyA?.(i);
 }
 
+/**
+ * Het dagnummer van `id` in een ontdubbelde index, of -1 als het er niet in
+ * staat. Binair zoeken op de 48-bits sleutel.
+ */
+export function dayOf(index: PackedIndex, id: string): number {
+  const { hi, lo } = hash48(id);
+  const zoekHoog = ((((hi & 0xffff) << 16) >>> 0) | (lo >>> 16)) >>> 0;
+  const zoekLaag = lo & 0xffff;
+  let van = 0;
+  let tot = index.count - 1;
+  while (van <= tot) {
+    const mid = (van + tot) >>> 1;
+    const h = keyHigh(index.words, mid);
+    const l = keyLow(index.words, mid);
+    if (h === zoekHoog && l === zoekLaag) return dayAt(index, mid);
+    if (h < zoekHoog || (h === zoekHoog && l < zoekLaag)) van = mid + 1;
+    else tot = mid - 1;
+  }
+  return -1;
+}
+
 /** Hoeveel ID's in beide indexen voorkomen. Beide moeten ontdubbeld zijn. */
 export function intersectionSize(a: PackedIndex, b: PackedIndex): number {
   let shared = 0;
