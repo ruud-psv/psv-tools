@@ -14,8 +14,16 @@ import { cn } from "@/lib/utils";
 
 interface Antwoord {
   overzicht: MailOverzicht;
+  /** Tot welke dag het inlezen nu kan komen. */
+  doel: string | null;
   status: { lastRunAt: string | null; lastError: string | null; bezig: boolean };
 }
+
+/** Zolang het inlezen loopt, ververst het deel zo vaak, en hooguit zo lang. */
+const VERVERS_MS = 60_000;
+const MAX_VERVERSEN = 45;
+/** Een run die zo kort geleden klaar was en nog niet bij is, start zelf de volgende. */
+const VERVOLG_MS = 10 * 60_000;
 
 const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
 /** Zoveel mails staan er standaard; de rest achter "Toon alle". */
@@ -40,6 +48,21 @@ export function MailsBijdrage({ versie }: { versie: number }) {
   const [data, setData] = useState<Antwoord | null>(null);
   const [fout, setFout] = useState<string | null>(null);
   const [sleutel, setSleutel] = useState("seizoen");
+  const [ververst, setVerverst] = useState(0);
+
+  const tot = data?.overzicht.tot ?? null;
+  const doel = data?.doel ?? null;
+  const achter = Boolean(doel && (!tot || tot < doel));
+  // Tussen twee runs is het slot even vrij; een run die net klaar was en nog niet bij is, telt als bezig.
+  const vlakNaRun = Boolean(data?.status.lastRunAt && Date.now() - new Date(data.status.lastRunAt).getTime() < VERVOLG_MS);
+  const loopt = Boolean(data && (data.status.bezig || (achter && vlakNaRun && !data.status.lastError)));
+
+  // Loopt het inlezen, dan af en toe opnieuw ophalen: elke run bewaart tussendoor.
+  useEffect(() => {
+    if (!loopt || ververst >= MAX_VERVERSEN) return;
+    const t = setTimeout(() => setVerverst((n) => n + 1), VERVERS_MS);
+    return () => clearTimeout(t);
+  }, [loopt, ververst, data]);
 
   useEffect(() => {
     let actief = true;
@@ -59,7 +82,7 @@ export function MailsBijdrage({ versie }: { versie: number }) {
     return () => {
       actief = false;
     };
-  }, [versie]);
+  }, [versie, ververst]);
 
   const perioden = data?.overzicht.perioden ?? [];
   const periode = perioden.find((p) => p.sleutel === sleutel) ?? perioden[0] ?? null;
@@ -75,7 +98,6 @@ export function MailsBijdrage({ versie }: { versie: number }) {
       </select>
     ) : undefined;
 
-  const tot = data?.overzicht.tot;
   return (
     <SectionCard
       title="Welke mails droegen bij"
@@ -95,12 +117,25 @@ export function MailsBijdrage({ versie }: { versie: number }) {
         </div>
       )}
       {data && !periode && (
-        <div className="alert alert--info flex items-start gap-2">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className={cn("alert flex items-start gap-2", data.status.lastError ? "alert--error" : "alert--info")}>
+          {loopt ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" /> : <Info className="mt-0.5 h-4 w-4 shrink-0" />}
           <span>
             {data.status.lastError
               ? `De klikken per mail konden nog niet worden ingelezen. ${data.status.lastError}`
-              : "De klikken per mail worden 's nachts ingelezen, de eerste keer het hele seizoen vanaf 1 juli. Dat kan een paar runs duren."}
+              : loopt
+                ? "De klikken per mail worden nu ingelezen, vanaf 1 juli. De eerste cijfers staan hier over een paar minuten; dit deel ververst vanzelf."
+                : "De klikken per mail zijn nog niet ingelezen. Dat gebeurt na de telling van elke avond, of als je op Nu bijwerken klikt."}
+          </span>
+        </div>
+      )}
+      {data && periode && achter && tot && doel && (
+        <div className="mb-4 flex items-start gap-2 text-sm text-muted-foreground">
+          {loopt ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" /> : <Info className="mt-0.5 h-4 w-4 shrink-0" />}
+          <span>
+            Ingelezen tot en met {datumLang(tot)}.{" "}
+            {loopt
+              ? `Het inlezen loopt nog, tot en met ${datumLang(doel)}; dit deel ververst vanzelf.`
+              : `De dagen tot en met ${datumLang(doel)} volgen bij de volgende run, of als je op Nu bijwerken klikt.`}
           </span>
         </div>
       )}

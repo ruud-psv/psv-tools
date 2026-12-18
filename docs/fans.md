@@ -88,8 +88,8 @@ achteraf niet na te rekenen. Daarom:
 | `GET /api/fans` | De cijfers voor de pagina: handmatig plus automatisch, met niveaus, tempo en prognose (met de registraties). Ingelogd, met toegang tot de pagina. |
 | `GET /api/fans/snapshot` | De telling (`lib/fans/run.ts`). De cron met `CRON_SECRET`, of ingelogd via de knop **Nu bijwerken**. Geeft 409 als er al een telling loopt. |
 | `GET /api/fans/blueconic` | Controle van de BlueConic-koppeling, zonder SSO-id's. Ingelogd. |
-| `GET /api/fans/mails` | Welke mails droegen bij: per mail bereik en eerste klikken, per maand en over het seizoen. Ingelogd, met toegang tot de pagina. |
-| `GET /api/fans/mails/inlezen` | Leest de klikken per mail in (`lib/fans/mails.ts`). De cron met `CRON_SECRET`, of ingelogd (**Nu bijwerken** start hem na de telling). Geeft 409 als hij al loopt. |
+| `GET /api/fans/mails` | Welke mails droegen bij: per mail bereik en eerste klikken, per maand en over het seizoen, en tot welke dag het inlezen kan komen (`doel`). Ingelogd, met toegang tot de pagina. |
+| `GET /api/fans/mails/inlezen` | Leest de klikken per mail in (`lib/fans/mails.ts`). De telling start hem zelf als Maileon bij is; verder de cron met `CRON_SECRET`, of ingelogd. Geeft 409 als hij al loopt. |
 | `GET /api/fans/blueconic/verken` | Verkenning voor de verdieping per platform: segmenten, eigenschappen en timeline-events over inloggen, met een steekproef uit het fansegment. Zonder persoonsgegevens. Ingelogd. |
 
 ## De telling
@@ -135,17 +135,26 @@ onder de herkomst):
 - **Exploitatie** komt uit de naam, volgens de naamgeving
   "[DATUM] [EXPLOITATIE] - [ONDERWERP] - [DMID]". Automatische mails (trigger,
   bevestiging) zonder die naam staan onder "Automatische mails", de rest onder
-  "Overig". Namen, type en verzendmoment komen uit `/mailings/filter/scheduletime`
-  (vanaf twee maanden voor het seizoen) en `/mailings/filter/types`.
+  "Overig". Een streepje na de datum, een maand van één cijfer en een dubbel
+  woord ("PSV PSV Play") worden goed gelezen. Namen, type en verzendmoment komen
+  uit `/mailings/filter/scheduletime` (vanaf twee maanden voor het seizoen) en
+  `/mailings/filter/types`; oudere mails die nog klikken krijgen, per mail uit
+  `/mailings/{id}/name` en `/type` (hooguit 150 per run). Kent Maileon een mail
+  niet meer, dan blijft hij "Mail [ID]" en wordt hij niet opnieuw gevraagd.
 
-**Inlezen**: elke nacht om 04.40 uur UTC (`/api/fans/mails/inlezen`), los van de
-telling en met een eigen slot (`fans/mails-status.json`). Gaat daar iets mis,
-dan blijven de doelcijfers kloppen. Hij leest dezelfde klikrapporten als de
-telling, nu met het mailing-ID en het moment van elke klik, en alleen dagen
-die af zijn (tot en met gisteren) en die de telling al gelezen heeft: of een
-klik de eerste was, volgt uit de eerste dag per fan in de sets van de telling.
-De eerste keer leest hij het seizoen vanaf 1 juli; past dat niet in één run,
-dan start hij zelf de volgende. Geeft Maileon bij de klikken geen mailing-ID
+**Inlezen** (`/api/fans/mails/inlezen`): los van de telling en met een eigen
+slot (`fans/mails-status.json`). Gaat daar iets mis, dan blijven de doelcijfers
+kloppen. De telling start hem zelf zodra die Maileon heeft ingelezen, 's avonds
+en na **Nu bijwerken** (`startRoute` in `lib/ringside/chain.ts`); de cron om
+04.40 uur UTC is het vangnet. Hij leest dezelfde klikrapporten als de telling,
+nu met het mailing-ID en het moment van elke klik, en alleen dagen die af zijn
+(tot en met gisteren) en die de telling al gelezen heeft: of een klik de eerste
+was, volgt uit de eerste dag per fan in de sets van de telling. De eerste keer
+leest hij het seizoen vanaf 1 juli; past dat niet in één run, dan start hij
+zelf de volgende. Elke minuut, en bij een fout, bewaart hij wat hij las: een
+afgebroken run kost hooguit een minuut werk, en de volgende gaat verder waar
+die bleef. Op de pagina staat tot waar ingelezen is; loopt het nog, dan
+ververst dat deel elke minuut. Geeft Maileon bij de klikken geen mailing-ID
 mee, dan stopt hij met die melding.
 
 ## BlueConic

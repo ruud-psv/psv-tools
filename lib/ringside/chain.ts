@@ -44,6 +44,14 @@ function nextRunUrl(req: NextRequest, remaining: number): URL {
   return url;
 }
 
+/** Een andere route op hetzelfde adres (in productie het productiedomein), zonder query. */
+function andereRouteUrl(req: NextRequest, pad: string): URL {
+  const url = nextRunUrl(req, 0);
+  url.pathname = pad;
+  url.search = "";
+  return url;
+}
+
 /**
  * Start de volgende run en wacht alleen tot het verzoek de deur uit is.
  *
@@ -52,8 +60,19 @@ function nextRunUrl(req: NextRequest, remaining: number): URL {
  * bij 409: dan loopt er al een, en dat is ook goed.
  */
 export async function startNextRun(req: NextRequest, remaining: number, label: string): Promise<boolean> {
-  const url = nextRunUrl(req, remaining);
+  return startUrl(req, nextRunUrl(req, remaining), label);
+}
 
+/**
+ * Start een andere inleesroute (zoals na de telling van Active & Engaged Fans
+ * het inlezen per mail), op dezelfde manier als de volgende run van een ketting.
+ */
+export async function startRoute(req: NextRequest, pad: string, label: string): Promise<boolean> {
+  // Is die route meteen klaar (er was niets te doen), dan is dat ook goed.
+  return startUrl(req, andereRouteUrl(req, pad), label, true);
+}
+
+async function startUrl(req: NextRequest, url: URL, label: string, snelKlaarIsGoed = false): Promise<boolean> {
   const headers: Record<string, string> = {};
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret) headers.authorization = `Bearer ${cronSecret}`;
@@ -67,7 +86,7 @@ export async function startNextRun(req: NextRequest, remaining: number, label: s
       cache: "no-store",
       redirect: "manual",
     });
-    if (res.status === 409) return true;
+    if (res.status === 409 || (snelKlaarIsGoed && res.ok)) return true;
     console.error(`[${label}] volgende run niet gestart: ${url.host} gaf ${res.status}`);
     return false;
   } catch (error) {

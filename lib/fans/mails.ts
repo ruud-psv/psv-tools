@@ -22,7 +22,8 @@
  */
 
 import { IndexBuilder, dayAt, dayOf, isoToDay } from "../database/index-format";
-import { alleMailings, isTrigger, type MaileonGet } from "../maileon/dm-performance";
+import { alleMailings, isTrigger, metLimiet, type MaileonGet } from "../maileon/dm-performance";
+import { MaileonFout } from "../maileon/rapport";
 import { doelenVoor, DOELEN, type SeizoenDoelen } from "./doelen";
 import type { Klik } from "./maileon";
 import { LEGE_SET, naarBytes, uitBytes, type FanSet } from "./sets";
@@ -167,16 +168,32 @@ export interface MailsVerslag {
   namenFout: string | null;
 }
 
+/**
+ * De laatste dag die nu ingelezen kan worden: tot en met gisteren, en niet
+ * verder dan de dag na de laatste die de telling helemaal las.
+ */
+export function grensVoor(maileonTot: string, vandaag: string, seizoenEind: string): string {
+  return [plusDagen(maileonTot, 1), plusDagen(vandaag, -1), seizoenEind].sort()[0];
+}
+
+/** Zo vaak bewaart een run wat hij gelezen heeft, zodat een afgebroken run niet alles kwijt is. */
+const BEWAAR_ELKE_MS = 60_000;
+
 export async function mailsRun(opties: {
   opslag: Opslag;
   maileon: { klikkenOpDag(dag: string): Promise<Klik[]> };
   /** Naam, type en verzendmoment van mails; zonder blijven de namen leeg. */
   mailInfo?: (vanaf: string) => Promise<Map<number, MailInfo>>;
+  /** Naam en type van één mail, voor oudere mails die niet in `mailInfo` staan; `null` als hij niet meer bestaat. */
+  mailNaam?: (id: number) => Promise<MailInfo | null>;
   nu: Date;
   budgetMs: number;
   doelen?: SeizoenDoelen[];
+  /** Tussendoor bewaren na zoveel ms; 0 is na elke dag. */
+  bewaarElkeMs?: number;
 }): Promise<MailsVerslag> {
   const { opslag, maileon, nu, budgetMs } = opties;
+  const bewaarElkeMs = opties.bewaarElkeMs ?? BEWAAR_ELKE_MS;
   const begin = Date.now();
   const vandaag = amsterdamDag(nu);
   const seizoen = doelenVoor(vandaag, opties.doelen ?? DOELEN);
@@ -195,9 +212,7 @@ export async function mailsRun(opties: {
   const historie = await leesHistorie(opslag, seizoen.seizoen);
   if (!historie?.maileon.tot) return verslag(stand, [], true, "De telling heeft Maileon nog niet ingelezen.");
 
-  // Tot en met gisteren, en niet verder dan de dag na de laatste die de telling helemaal las.
-  const kandidaten = [plusDagen(historie.maileon.tot, 1), plusDagen(vandaag, -1), seizoen.eind].sort();
-  const grens = kandidaten[0];
+  const grens = grensVoor(historie.maileon.tot, vandaag, seizoen.eind);
 
   // Sets: die van de telling (alleen lezen) en die van de mails (lezen en schrijven).
   const telling = new Map<string, FanSet>();
@@ -205,11 +220,15 @@ export async function mailsRun(opties: {
     if (!telling.has(sleutel)) telling.set(sleutel, await leesSet(opslag, seizoen!.seizoen, "maileon", sleutel));
     return telling.get(sleutel)!;
   }
-  // De nieuwe records per periode; aan het eind in één keer bij de opgeslagen set.
+  // De nieuwe records per periode; bij het bewaren in één keer bij de opgeslagen set.
   const nieuweRecords = new Map<string, FanSet[]>();
+  const opgeslagenSets = new Map<string, FanSet>();
   async function opgeslagen(sleutel: string): Promise<FanSet> {
-    const bytes = await opslag.lees(paden.mailsSet(seizoen!.seizoen, sleutel));
-    return bytes ? uitBytes(new Uint8Array(bytes)) : LEGE_SET;
+    if (!opgeslagenSets.has(sleutel)) {
+      const bytes = await opslag.lees(paden.mailsSet(seizoen!.seizoen, sleutel));
+      opgeslagenSets.set(sleutel, bytes ? uitBytes(new Uint8Array(bytes)) : LEGE_SET);
+    }
+    return opgeslagenSets.get(sleutel)!;
   }
 
   const plekken = new Map(stand.index.map((id, plek) => [id, plek]));
@@ -225,52 +244,79 @@ export async function mailsRun(opties: {
   }
   const periode = (sleutel: string): PeriodeTelling => (stand.perioden[sleutel] ??= { bereik: {}, eersteKlik: {} });
 
-  const dagen: string[] = [];
-  let klaar = true;
-  for (let dag = stand.tot ? plusDagen(stand.tot, 1) : seizoen.start; dag <= grens; dag = plusDagen(dag, 1)) {
-    if (Date.now() - begin > budgetMs) {
-      klaar = false;
-      break;
+  /**
+   * De nieuwe records bij de sets, het bereik daaruit opnieuw, en dan de stand.
+   * Eerst de sets, dan de stand: die mag nooit verder zijn dan de sets. Wordt
+   * de run daartussen afgebroken, dan leest de volgende die dagen opnieuw: het
+   * bereik telt dan niet dubbel (sets), en de eerste klikken staan nog niet in
+   * de stand.
+   */
+  async function bewaar(): Promise<void> {
+    for (const [sleutel, lijst] of nieuweRecords) {
+      const set = voegRecordsSamen(await opgeslagen(sleutel), ...lijst);
+      await opslag.schrijf(paden.mailsSet(seizoen!.seizoen, sleutel), naarBytes(set), "application/octet-stream");
+      opgeslagenSets.set(sleutel, set);
+      const bereik: Record<string, number> = {};
+      for (const [plek, n] of perPlek(set)) bereik[String(stand.index[plek])] = n;
+      periode(sleutel).bereik = bereik;
     }
-    const klikken = await maileon.klikkenOpDag(dag);
-    const metMail = klikken.filter((k) => k.mailing != null);
-    if (klikken.length > 0 && metMail.length === 0) {
-      throw new MailsFout(`Maileon gaf bij de klikken van ${dag} geen mail mee; de bijdrage per mail kan niet geteld worden.`);
-    }
-    stand.zonderMail += klikken.length - metMail.length;
-
-    // Eerste klik: de fan staat nog niet in de set van de telling, of pas vanaf vandaag.
-    const maand = maandVan(dag);
-    const dagnummer = isoToDay(dag);
-    const maandSet = await tellingSet(maand);
-    const seizoenSet = await tellingSet(SEIZOEN);
-    for (const [sso, mailing] of eersteKlikken(metMail)) {
-      const id = String(mailing);
-      const inMaand = dayOf(maandSet, sso);
-      if (inMaand < 0 || inMaand >= dagnummer) periode(maand).eersteKlik[id] = (periode(maand).eersteKlik[id] ?? 0) + 1;
-      const inSeizoen = dayOf(seizoenSet, sso);
-      if (inSeizoen < 0 || inSeizoen >= dagnummer) periode(SEIZOEN).eersteKlik[id] = (periode(SEIZOEN).eersteKlik[id] ?? 0) + 1;
-    }
-
-    // Bereik: per fan en mail één record, in de maand en in het seizoen.
-    const nieuw = maakRecords(metMail.map((k): [string, number] => [k.sso, plekVan(k.mailing!)]));
-    for (const sleutel of [maand, SEIZOEN]) {
-      const lijst = nieuweRecords.get(sleutel);
-      if (lijst) lijst.push(nieuw);
-      else nieuweRecords.set(sleutel, [nieuw]);
-    }
-    stand.tot = dag;
-    dagen.push(dag);
+    nieuweRecords.clear();
+    stand.bijgewerkt = nu.toISOString();
+    await opslag.schrijf(paden.mailsStand(seizoen!.seizoen), JSON.stringify(stand), "application/json");
+    laatstBewaard = Date.now();
   }
 
-  // De sets bijwerken, en daaruit het bereik van de perioden die veranderden.
-  const records = new Map<string, FanSet>();
-  for (const [sleutel, lijst] of nieuweRecords) {
-    const set = voegRecordsSamen(await opgeslagen(sleutel), ...lijst);
-    records.set(sleutel, set);
-    const bereik: Record<string, number> = {};
-    for (const [plek, n] of perPlek(set)) bereik[String(stand.index[plek])] = n;
-    periode(sleutel).bereik = bereik;
+  const dagen: string[] = [];
+  let klaar = true;
+  let laatstBewaard = Date.now();
+  let onbewaard = 0;
+  try {
+    for (let dag = stand.tot ? plusDagen(stand.tot, 1) : seizoen.start; dag <= grens; dag = plusDagen(dag, 1)) {
+      if (Date.now() - begin > budgetMs) {
+        klaar = false;
+        break;
+      }
+      const klikken = await maileon.klikkenOpDag(dag);
+      const metMail = klikken.filter((k) => k.mailing != null);
+      if (klikken.length > 0 && metMail.length === 0) {
+        throw new MailsFout(`Maileon gaf bij de klikken van ${dag} geen mail mee; de bijdrage per mail kan niet geteld worden.`);
+      }
+
+      // Bereik: per fan en mail één record, in de maand en in het seizoen. Eerst, want
+      // een plek toewijzen kan mislukken, en dan mag er van deze dag nog niets geteld zijn.
+      const nieuw = maakRecords(metMail.map((k): [string, number] => [k.sso, plekVan(k.mailing!)]));
+
+      // Eerste klik: de fan staat nog niet in de set van de telling, of pas vanaf vandaag.
+      const maand = maandVan(dag);
+      const dagnummer = isoToDay(dag);
+      const maandSet = await tellingSet(maand);
+      const seizoenSet = await tellingSet(SEIZOEN);
+      for (const [sso, mailing] of eersteKlikken(metMail)) {
+        const id = String(mailing);
+        const inMaand = dayOf(maandSet, sso);
+        if (inMaand < 0 || inMaand >= dagnummer) periode(maand).eersteKlik[id] = (periode(maand).eersteKlik[id] ?? 0) + 1;
+        const inSeizoen = dayOf(seizoenSet, sso);
+        if (inSeizoen < 0 || inSeizoen >= dagnummer) periode(SEIZOEN).eersteKlik[id] = (periode(SEIZOEN).eersteKlik[id] ?? 0) + 1;
+      }
+
+      for (const sleutel of [maand, SEIZOEN]) {
+        const lijst = nieuweRecords.get(sleutel);
+        if (lijst) lijst.push(nieuw);
+        else nieuweRecords.set(sleutel, [nieuw]);
+      }
+      stand.zonderMail += klikken.length - metMail.length;
+      stand.tot = dag;
+      dagen.push(dag);
+      onbewaard++;
+      if (Date.now() - laatstBewaard >= bewaarElkeMs) {
+        await bewaar();
+        onbewaard = 0;
+      }
+    }
+  } catch (err) {
+    // Wat voor de fout gelezen is, klopt: dat bewaren, dan de fout doorgeven.
+    if (onbewaard > 0) await bewaar();
+    throw err;
   }
 
   // Namen van mails die er nog geen hebben. Mislukt dat, dan staan de aantallen er wel.
@@ -287,18 +333,57 @@ export async function mailsRun(opties: {
       namenFout = err instanceof Error ? err.message : String(err);
     }
   }
-
-  // Eerst de sets, dan de stand: die mag nooit verder zijn dan de sets.
-  for (const [sleutel, set] of records) {
-    await opslag.schrijf(paden.mailsSet(seizoen.seizoen, sleutel), naarBytes(set), "application/octet-stream");
+  // Oudere mails die nog klikken krijgen: per mail. Bestaat hij niet meer, dan niet elke run opnieuw vragen.
+  const nogZonder = stand.index.filter((id) => !stand.mails[String(id)]).slice(0, MAX_NAMEN_PER_RUN);
+  if (nogZonder.length && opties.mailNaam) {
+    const mailNaam = opties.mailNaam;
+    await metLimiet(nogZonder, 4, async (id) => {
+      try {
+        stand.mails[String(id)] = (await mailNaam(id)) ?? ONBEKENDE_MAIL;
+      } catch (err) {
+        namenFout ??= err instanceof Error ? err.message : String(err);
+      }
+    });
   }
-  stand.bijgewerkt = nu.toISOString();
-  await opslag.schrijf(paden.mailsStand(seizoen.seizoen), JSON.stringify(stand), "application/json");
+
+  await bewaar();
   const volgende = stand.tot ? plusDagen(stand.tot, 1) : seizoen.start;
   return verslag(stand, dagen, klaar && volgende > grens, null, namenFout);
 }
 
 /* ---------- Namen uit Maileon ---------- */
+
+/** Zoveel mails per run los opvragen; de rest volgt de volgende run. */
+const MAX_NAMEN_PER_RUN = 150;
+/** Een mail die Maileon niet meer kent: zo staat hij in de stand, zodat hij niet elke run opnieuw gevraagd wordt. */
+const ONBEKENDE_MAIL: MailInfo = { naam: "", type: "", verzonden: null };
+
+/** De tekst uit `<tag>…</tag>`, of het hele antwoord; CDATA en entiteiten eraf. */
+function xmlTekst(xml: string, tag: string): string {
+  const m = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`));
+  const ruw = (m ? m[1] : xml.replace(/^\s*<\?xml[^>]*\?>/, "")).replace(/^\s*<!\[CDATA\[/, "").replace(/\]\]>\s*$/, "").trim();
+  if (ruw.startsWith("<")) return "";
+  return ruw.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+/**
+ * Naam en type van één mail (`/mailings/{id}/name` en `/type`), voor oudere
+ * mails buiten de lijst van `mailInfoUitMaileon`. `null` als Maileon hem niet
+ * meer kent; het type is leeg als dat niet lukt.
+ */
+export async function mailInfoPerId(get: MaileonGet, id: number): Promise<MailInfo | null> {
+  let naam: string;
+  try {
+    naam = xmlTekst(await get(`/mailings/${id}/name`, []), "name");
+  } catch (err) {
+    if (err instanceof MaileonFout && err.status === 404) return null;
+    throw err;
+  }
+  const type = await get(`/mailings/${id}/type`, [])
+    .then((xml) => xmlTekst(xml, "type"))
+    .catch(() => "");
+  return naam ? { naam, type, verzonden: null } : null;
+}
 
 /**
  * Naam, type en verzendmoment van de mails: de campagnes die vanaf `vanaf`
@@ -358,10 +443,17 @@ export interface MailOverzicht {
 export const AUTOMATISCH = "Automatische mails";
 export const OVERIG = "Overig";
 
-/** De exploitatie uit de naam van een mail, volgens de naamgeving van Maileon. */
+/**
+ * De exploitatie uit de naam van een mail, volgens de naamgeving van Maileon:
+ * "[DATUM] [EXPLOITATIE] - [ONDERWERP] - …". Ook met een streepje na de datum
+ * ("2026.08.29 - PSV Kaartverkoop - …"), een maand of dag van één cijfer, en
+ * een streepje met maar aan één kant een spatie ("info- Vlaggenparade"). Een
+ * woord dat twee keer staat ("PSV PSV Play") telt één keer.
+ */
 export function exploitatieVan(naam: string, type: string): string {
-  const m = naam.match(/^\s*\d{4}[.\-/]\d{2}[.\-/]\d{2}\s+(.+?)\s+[-–]\s+/);
-  if (m) return m[1].trim();
+  const m = naam.match(/^\s*\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}\s*(?:[-–—]\s*)?(.+?)(?:\s*[-–—]\s+|\s+[-–—]\s*)/);
+  const exploitatie = m?.[1].replace(/\b(\S+)(\s+\1\b)+/gi, "$1").trim();
+  if (exploitatie) return exploitatie;
   return isTrigger(type) ? AUTOMATISCH : OVERIG;
 }
 
@@ -379,9 +471,9 @@ export function mailOverzicht(stand: MailStand | null, seizoen: string): MailOve
         const type = info?.type ?? "";
         return {
           id: Number(id),
-          naam: info?.naam ?? `Mail ${id}`,
+          naam: info?.naam || `Mail ${id}`,
           soort: isTrigger(type) ? "automatisch" : "campagne",
-          exploitatie: info ? exploitatieVan(info.naam, type) : OVERIG,
+          exploitatie: info?.naam ? exploitatieVan(info.naam, type) : OVERIG,
           verzonden: info?.verzonden ?? null,
           bereik: p.bereik[id] ?? 0,
           eersteKlik: p.eersteKlik[id] ?? 0,
