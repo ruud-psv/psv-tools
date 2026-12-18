@@ -38,13 +38,14 @@ git worktree add ../psv-tools-worktrees/<slug> -b agent/<slug> origin/main
 ## 3. Workspaces en agents
 
 Per worktree (absoluut pad: `$(cd ../psv-tools-worktrees/<slug> && pwd)`): maak een
-Herdr-workspace met `--cwd` naar die map, label `<slug>` en `--no-focus`, en start daarin een agent
-met de naam `<slug>`. Wissel af: taak 1 Claude, taak 2 Codex, taak 3 Claude, tenzij de gebruiker iets
+Herdr-workspace met `--cwd` naar die map, label `<slug>` en `--no-focus`, en start een agent met de
+naam `<slug>` in de root-pane van die workspace (pane-ID uit `.result.root_pane.pane_id` van het
+create-antwoord). Wissel af: taak 1 Claude, taak 2 Codex, taak 3 Claude, tenzij de gebruiker iets
 anders zegt. Bijvoorbeeld:
 
 ```bash
 herdr workspace create --cwd <pad> --label <slug> --no-focus
-herdr agent start <slug> --kind claude --workspace <slug>
+herdr agent start <slug> --kind claude --pane <root-pane>
 ```
 
 ## 4. Prompts

@@ -14,9 +14,11 @@ output staat; de URL staat op de regel `- Local:` (meestal http://localhost:3000
 1. Zoek een draaiende dev-server-pane (bijv. `herdr pane list`; een pane die `npm run dev` draait
    of die je eerder `dev-server` noemde). Gebruik die als hij er is.
 2. Zo niet: split een pane onder je eigen pane zonder focus
-   (bijv. `herdr pane split <eigen-pane> --direction down --no-focus`), geef hem de naam
-   `dev-server` als dat kan, en start daarin `npm run dev`.
-3. Wacht op de ready-tekst, bijv. `herdr pane wait-output <dev-pane> "Ready in" --timeout 120000`.
+   (bijv. `herdr pane split --current --direction down --cwd "$PWD" --no-focus`; de nieuwe
+   pane-ID staat in `.result.pane.pane_id`), geef hem de naam `dev-server`
+   (`herdr pane rename <dev-pane> dev-server`), en start daarin `npm run dev`
+   (`herdr pane run <dev-pane> "npm run dev"`).
+3. Wacht op de ready-tekst, bijv. `herdr pane wait-output <dev-pane> --match "Ready in" --timeout 120000`.
    Timeout: rapporteer de laatste output van de pane en stop.
 4. Doe de checks hieronder. Lees de laatste ~100 regels output van de pane.
 5. Laat de server en de pane draaien.

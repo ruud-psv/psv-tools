@@ -23,11 +23,11 @@ git status --short
 
 ## 2. Reviewer starten
 
-Bepaal je eigen pane (zie SKILL.md). Split een pane rechts zonder focus en start daarin Codex met
-de naam `reviewer`, bijvoorbeeld:
+Split je eigen pane (`--current`) naar rechts zonder focus en start daarin Codex met de naam
+`reviewer`. De nieuwe pane-ID staat in `.result.pane.pane_id`. Bijvoorbeeld:
 
 ```bash
-herdr pane split <eigen-pane> --direction right --no-focus
+herdr pane split --current --direction right --cwd "$PWD" --no-focus
 herdr agent start reviewer --kind codex --pane <nieuwe-pane>
 ```
 
