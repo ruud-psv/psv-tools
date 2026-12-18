@@ -31,3 +31,5 @@ config/settings.json
 .herdr-tmp/
 # Door scripts/herdr-setup.sh gegenereerd uit de lokale Herdr-versie
 .claude/skills/herdr/
+.claude/skills/hc/
+.claude/skills/herdr-app/

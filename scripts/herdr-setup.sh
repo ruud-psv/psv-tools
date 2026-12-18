@@ -15,31 +15,58 @@ fout() { printf '  \033[31m✗\033[0m %s\n' "$1"; FOUTEN=$((FOUTEN + 1)); }
 kop()  { printf '\n\033[1m%s\033[0m\n' "$1"; }
 FOUTEN=0
 
+heeft() { command -v "$1" >/dev/null 2>&1; }
+
+# Schrijft de handleiding van een Herdr-programma naar .claude/skills/<naam>/SKILL.md.
+skill() {
+  local prog="$1" dir=".claude/skills/$1"
+  mkdir -p "$dir"
+  if "$prog" --skill < /dev/null > "$dir/SKILL.md.tmp" 2>/dev/null && [ -s "$dir/SKILL.md.tmp" ]; then
+    mv "$dir/SKILL.md.tmp" "$dir/SKILL.md"
+    ok "$dir/SKILL.md bijgewerkt"
+  else
+    rm -f "$dir/SKILL.md.tmp"
+    fout "'$prog --skill' gaf geen uitvoer; $dir/SKILL.md niet bijgewerkt"
+  fi
+}
+
 kop "1. Programma's op PATH"
-for prog in herdr claude codex gh git; do
-  if command -v "$prog" >/dev/null 2>&1; then
+for prog in claude codex gh git; do
+  if heeft "$prog"; then
     ok "$prog ($(command -v "$prog"))"
   else
     fout "$prog ontbreekt"
   fi
 done
 
-kop "2. Herdr-skill voor Claude Code"
-if command -v herdr >/dev/null 2>&1; then
-  mkdir -p .claude/skills/herdr
-  if herdr --skill > .claude/skills/herdr/SKILL.md.tmp && [ -s .claude/skills/herdr/SKILL.md.tmp ]; then
-    mv .claude/skills/herdr/SKILL.md.tmp .claude/skills/herdr/SKILL.md
-    ok ".claude/skills/herdr/SKILL.md bijgewerkt"
-  else
-    rm -f .claude/skills/herdr/SKILL.md.tmp
-    fout "'herdr --skill' gaf geen uitvoer; SKILL.md niet bijgewerkt"
-  fi
+DESKTOP=0; TERMINAL=0
+if heeft hc && heeft herdr-app; then
+  DESKTOP=1
+  ok "Herdr-desktop-app: hc ($(command -v hc)) en herdr-app ($(command -v herdr-app))"
 else
-  fout "overgeslagen: herdr ontbreekt"
+  printf '  - Herdr-desktop-app: hc en/of herdr-app niet gevonden\n'
+fi
+if heeft herdr; then
+  TERMINAL=1
+  ok "Herdr in de terminal: herdr ($(command -v herdr))"
+else
+  printf '  - Herdr in de terminal: herdr niet gevonden\n'
+fi
+if [ "$DESKTOP" = 0 ] && [ "$TERMINAL" = 0 ]; then
+  fout "geen Herdr gevonden (desktop-app: hc + herdr-app; terminal: herdr)"
+fi
+if [ "$DESKTOP" = 0 ]; then
+  echo "    Gebruik je de desktop-app? Draai dit script dan in een terminal-tab van de app;"
+  echo "    daar staan hc en herdr-app waarschijnlijk wel op het PATH."
 fi
 
-kop "3. Herdr-integraties"
-if command -v herdr >/dev/null 2>&1; then
+kop "2. Herdr-handleidingen voor de agents"
+[ "$DESKTOP" = 1 ] && { skill hc; skill herdr-app; }
+[ "$TERMINAL" = 1 ] && skill herdr
+[ "$DESKTOP" = 0 ] && [ "$TERMINAL" = 0 ] && fout "overgeslagen: geen Herdr gevonden"
+
+kop "3. Integraties voor Herdr in de terminal"
+if [ "$TERMINAL" = 1 ]; then
   for agent in claude codex; do
     if herdr integration install "$agent"; then
       ok "integratie $agent geïnstalleerd"
@@ -50,11 +77,11 @@ if command -v herdr >/dev/null 2>&1; then
   echo
   herdr integration status || fout "'herdr integration status' mislukt"
 else
-  fout "overgeslagen: herdr ontbreekt"
+  echo "  - overgeslagen: herdr niet gevonden (alleen nodig voor Herdr in de terminal)"
 fi
 
 kop "4. GitHub CLI"
-if command -v gh >/dev/null 2>&1; then
+if heeft gh; then
   if gh auth status; then
     ok "gh is ingelogd"
   else

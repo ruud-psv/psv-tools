@@ -1,13 +1,22 @@
 ---
-description: Werk 2 of 3 taken parallel uit, elk in een eigen worktree en Herdr-workspace, elk resultaat als PR (alleen lokaal in Herdr).
+description: Werk 2 of 3 taken parallel uit, elk in een eigen worktree en Herdr-tab of -workspace, elk resultaat als PR (alleen lokaal in Herdr: desktop-app of terminal).
 argument-hint: taak 1 | taak 2 [| taak 3]
 ---
 
-Check `HERDR_ENV=1` en lees `.claude/skills/herdr/SKILL.md`. De herdr-commando's hieronder zijn
-voorbeelden; de syntax uit SKILL.md is leidend.
+Bepaal eerst in welke Herdr je zit:
 
-Is `HERDR_ENV` niet `1` (`echo "${HERDR_ENV:-}"`): zeg in één zin dat `/fanout` alleen lokaal in
-Herdr werkt, en stop. Probeer geen fallback.
+```bash
+if [ -n "${HC_TERMINAL_SOCKET:-}" ]; then echo desktop; elif [ "${HERDR_ENV:-}" = 1 ]; then echo terminal; else echo geen; fi
+```
+
+- `desktop` (Herdr-desktop-app): lees `.claude/skills/hc/SKILL.md` en
+  `.claude/skills/herdr-app/SKILL.md`, en volg de voorbeelden **Desktop**.
+- `terminal` (Herdr in de terminal): lees `.claude/skills/herdr/SKILL.md`, en volg de voorbeelden
+  **Terminal**.
+- `geen`: zeg in één zin dat `/fanout` alleen lokaal in Herdr werkt, en stop. Probeer geen
+  fallback.
+
+De commando's hieronder zijn voorbeelden; de syntax uit de SKILL.md-bestanden is leidend.
 
 Taken: $ARGUMENTS
 
@@ -35,22 +44,38 @@ Per taak: maak een slug (kleine letters, cijfers en `-`, max. 40 tekens, uniek).
 git worktree add ../psv-tools-worktrees/<slug> -b agent/<slug> origin/main
 ```
 
-## 3. Workspaces en agents
+## 3. Agents starten
 
-Per worktree (absoluut pad: `$(cd ../psv-tools-worktrees/<slug> && pwd)`): maak een
-Herdr-workspace met `--cwd` naar die map, label `<slug>` en `--no-focus`, en start een agent met de
-naam `<slug>` in de root-pane van die workspace (pane-ID uit `.result.root_pane.pane_id` van het
-create-antwoord). Wissel af: taak 1 Claude, taak 2 Codex, taak 3 Claude, tenzij de gebruiker iets
-anders zegt. Bijvoorbeeld:
+Maak vooraf `mkdir -p .herdr-tmp/fanout` aan in de hoofdcheckout, en verwijder oude
+`.herdr-tmp/fanout/<slug>.md`-bestanden van dezelfde slugs.
+
+Per worktree (absoluut pad: `$(cd ../psv-tools-worktrees/<slug> && pwd)`) start je één agent met de
+naam `<slug>`, die in die map werkt, zonder de focus te pakken. Wissel af: taak 1 Claude, taak 2
+Codex, taak 3 Claude, tenzij de gebruiker iets anders zegt. Geef elke agent de prompt uit stap 4 en
+wacht daar niet op, zodat ze parallel werken.
+
+**Terminal:** maak een workspace en start de agent in de root-pane (pane-ID uit
+`.result.root_pane.pane_id` van het create-antwoord), en prompt hem daarna zonder `--wait`.
 
 ```bash
 herdr workspace create --cwd <pad> --label <slug> --no-focus
 herdr agent start <slug> --kind claude --pane <root-pane>
 ```
 
-## 4. Prompts
+**Desktop:** open per taak een nieuwe tab in de huidige space, met de worktree als map, de agent als
+`argv` en de prompt als `task` (de eerste opdracht van de agent). Onthoud de terminal-ID uit het
+antwoord.
 
-Prompt elke agent zonder te wachten (zodat ze parallel werken). Gebruik dit, met de taak en paden ingevuld:
+```bash
+herdr-app do tab.new --name <slug> --folder <pad> --argv '["claude"]' --task "<prompt>" --focus false
+```
+
+Gebruik voor Codex `--argv '["codex"]'`. Vraagt een agent eerst om een bevestiging (bijv. of je de
+map vertrouwt): meld dat de gebruiker die in de tab `<slug>` moet geven.
+
+## 4. Prompt
+
+Gebruik dit, met de taak en paden ingevuld:
 
 > Taak: <taak>
 > Lees eerst AGENTS.md. Werk alleen in deze worktree (<pad>, branch agent/<slug>); kom niet aan
@@ -61,13 +86,18 @@ Prompt elke agent zonder te wachten (zodat ze parallel werken). Gebruik dit, met
 > ter goedkeuring. Schrijf als laatste naar <hoofdcheckout>/.herdr-tmp/fanout/<slug>.md: de branch,
 > de PR-link, de status (klaar / mislukt + reden) en de uitkomst van build en test.
 
-Maak vooraf `mkdir -p .herdr-tmp/fanout` aan in de hoofdcheckout.
-
 ## 5. Wachten
 
-Wacht op alle agents tot de status done/idle is, met een ruime gezamenlijke timeout (45 minuten,
-`--timeout 2700000`). Wordt een agent `blocked`: meld welke en waarom (als dat te zien is), en wacht
-niet langer op die agent. De gebruiker beslist. Wacht op de rest door.
+Wacht op alle agents, met een ruime gezamenlijke timeout van 45 minuten. Een agent is klaar als
+`.herdr-tmp/fanout/<slug>.md` bestaat, of als zijn status done/idle is.
+
+- **Terminal:** wacht op de status met `--timeout 2700000` (zie de skill).
+- **Desktop:** kijk elke 30 s of de bestanden er zijn, en kijk naar de status van de agents (bijv.
+  in `hc ls --json` of met `hc wait`, zie de skill). Een Bash-aanroep duurt hoogstens 10 minuten,
+  dus wacht in stukken van hoogstens 10 minuten tot de 45 minuten om zijn.
+
+Wordt een agent `blocked` of wacht hij op invoer van de gebruiker: meld welke en waarom (als dat te
+zien is), en wacht niet langer op die agent. De gebruiker beslist. Wacht op de rest door.
 
 ## 6. Eindrapport
 
@@ -80,4 +110,4 @@ git worktree remove ../psv-tools-worktrees/<slug>
 git branch -d agent/<slug>
 ```
 
-De Herdr-workspaces blijven open; de gebruiker sluit ze zelf.
+De Herdr-workspaces (terminal) of -tabs (desktop) blijven open; de gebruiker sluit ze zelf.

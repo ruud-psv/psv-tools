@@ -2,14 +2,39 @@
 description: Start de dev-server (in Herdr als sidecar-pane), test de belangrijkste routes met curl en lees het serverlog.
 ---
 
-Check `HERDR_ENV=1` (`echo "${HERDR_ENV:-}"`) en lees in dat geval eerst
-`.claude/skills/herdr/SKILL.md`; de syntax daarin gaat vóór de voorbeelden hieronder.
-Zonder Herdr: gebruik de variant "Zonder Herdr" en noem Herdr niet.
+Bepaal eerst in welke Herdr je zit:
+
+```bash
+if [ -n "${HC_TERMINAL_SOCKET:-}" ]; then echo desktop; elif [ "${HERDR_ENV:-}" = 1 ]; then echo terminal; else echo geen; fi
+```
+
+- `desktop`: lees `.claude/skills/hc/SKILL.md` en `.claude/skills/herdr-app/SKILL.md`, en volg
+  "Met Herdr-desktop-app".
+- `terminal`: lees `.claude/skills/herdr/SKILL.md`, en volg "Met Herdr in de terminal".
+- `geen`: volg "Zonder Herdr" en noem Herdr niet.
+
+De syntax in de SKILL.md-bestanden gaat vóór de voorbeelden hieronder.
 
 Ontbreekt `node_modules`, draai dan eerst `npm ci`. De dev-server is klaar als `✓ Ready in` in de
 output staat; de URL staat op de regel `- Local:` (meestal http://localhost:3000).
 
-## Met Herdr (`HERDR_ENV=1`)
+## Met Herdr-desktop-app (`desktop`)
+
+1. Zoek een draaiende dev-server-terminal (bijv. `hc ls --json`: een terminal met label
+   `naam=dev-server` of die `npm run dev` draait). Gebruik die als hij er is.
+2. Zo niet: open een pane onder je eigen pane die meteen de dev-server start, zonder de focus te
+   pakken, in de map van de repo (geef de map mee als de pane anders ergens anders start). Onthoud
+   de terminal-ID uit het antwoord en geef hem het label `naam=dev-server`:
+   ```bash
+   herdr-app do pane.split --direction down --argv '["npm","run","dev"]'
+   hc label <dev-terminal> naam=dev-server
+   ```
+3. Wacht maximaal 120 s op de ready-tekst door het scherm te lezen (bijv. `hc read <dev-terminal>
+   --lines 50` elke 2 s, tot `Ready in` erin staat). Timeout: rapporteer het scherm en stop.
+4. Doe de checks hieronder. Lees de laatste ~100 regels: `hc read <dev-terminal> --lines 100`.
+5. Laat de server en de pane draaien.
+
+## Met Herdr in de terminal (`terminal`)
 
 1. Zoek een draaiende dev-server-pane (bijv. `herdr pane list`; een pane die `npm run dev` draait
    of die je eerder `dev-server` noemde). Gebruik die als hij er is.
@@ -73,4 +98,4 @@ Fout = elke 5xx, of een regel met `⨯`, `Error` of `Unhandled` in het log. Waar
 ## Rapport
 
 Kort: welke routes werken (pad + code), wat faalt met de bijbehorende logregels, en of de server
-nog draait (Herdr: ja, in pane `dev-server`; zonder Herdr: gestopt, tenzij hij al draaide).
+nog draait (Herdr: ja, in de pane `dev-server`; zonder Herdr: gestopt, tenzij hij al draaide).

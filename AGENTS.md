@@ -22,16 +22,25 @@ een assistent met Claude, beheer en meldingen. Inloggen gaat via SAML; deellinks
 - **Secrets:** API-keys staan in Vercel en lokaal in `.env*` en `config/settings.json`. Nooit lezen
   of committen.
 
-## Twee omgevingen
+## Omgevingen
 
 1. **Cloud** — Claude Code-sessie in de Claude-app. Verse checkout per sessie op een eigen branch
    (`claude/...`), geen Herdr, geen Codex, geen Vercel-secrets. Draai eerst `npm ci`.
-2. **Lokaal** — op de Mac in Herdr, met Claude Code en Codex naast elkaar. In een Herdr-pane is
-   `HERDR_ENV=1` gezet.
+2. **Lokaal, Herdr-desktop-app** (de standaard) — op de Mac, met Claude Code en Codex naast
+   elkaar. De app draait op herdr-core. Je herkent hem aan `HC_TERMINAL_SOCKET`; besturen gaat
+   met `hc` en `herdr-app`.
+3. **Lokaal, Herdr in de terminal** — `herdr` gestart in een terminal. Je herkent het aan
+   `HERDR_ENV=1`; besturen gaat met `herdr`.
 
-Check met `echo "${HERDR_ENV:-}"`. Is dat niet `1`, werk dan gewoon zoals normaal, sla de sectie
-"Werken in Herdr" over en noem Herdr niet tegen de gebruiker, behalve als die zelf `/codex-review`
-of `/fanout` aanroept.
+De twee Herdr-varianten zijn aparte programma's: ze delen geen panes of agents, en `herdr`
+werkt niet in de desktop-app (en andersom). Check zo waar je zit:
+
+```bash
+if [ -n "${HC_TERMINAL_SOCKET:-}" ]; then echo desktop; elif [ "${HERDR_ENV:-}" = 1 ]; then echo terminal; else echo geen; fi
+```
+
+Bij `geen` werk je gewoon zoals normaal. Sla dan de sectie "Werken in Herdr" over en noem Herdr
+niet tegen de gebruiker, behalve als die zelf `/codex-review` of `/fanout` aanroept.
 
 ## Commando's
 
@@ -156,17 +165,27 @@ Gebruik in componenten:
 
 ## Werken in Herdr
 
-Deze sectie geldt alleen als `HERDR_ENV=1`. Dan draai je in een Herdr-pane en mag je de `herdr`
-CLI gebruiken.
+Deze sectie geldt alleen als de check hierboven `desktop` of `terminal` geeft.
 
-- Lees eerst `.claude/skills/herdr/SKILL.md`. Daarin staat de exacte syntax van de geïnstalleerde
-  versie, en die gaat vóór de voorbeelden elders (ook in `.claude/commands/`). Ontbreekt het
-  bestand, laat de gebruiker dan `scripts/herdr-setup.sh` draaien.
-- Gebruik altijd `--no-focus`: pak de focus van de gebruiker niet af.
-- Sluit alleen panes die je zelf hebt aangemaakt.
-- Geef agents die je start een herkenbare naam (bijv. `reviewer`, of de slug van de taak).
+Lees eerst de handleiding van jouw variant. Daarin staat de exacte syntax van de geïnstalleerde
+versie, en die gaat vóór de voorbeelden elders (ook in `.claude/commands/`). Ontbreekt een bestand,
+laat de gebruiker dan `scripts/herdr-setup.sh` draaien.
+
+| | Desktop-app (`desktop`) | Terminal (`terminal`) |
+|---|---|---|
+| Handleiding | `.claude/skills/hc/SKILL.md` en `.claude/skills/herdr-app/SKILL.md` | `.claude/skills/herdr/SKILL.md` |
+| Programma's | `hc` (terminals en agents starten, lezen, tekst sturen, wachten), `herdr-app` (venster: panes, tabs, spaces) | `herdr` |
+| Zonder focus | `focus: false` waar de actie dat kent (bijv. `tab.new`) | `--no-focus` |
+
+Regels voor beide:
+
+- Pak de focus van de gebruiker niet af.
+- Sluit of stop alleen panes, tabs en terminals die je zelf hebt aangemaakt. Sluiten in de
+  desktop-app stopt ook de terminals erin.
+- Geef agents en terminals die je start een herkenbare naam of label (bijv. `reviewer`, of de
+  slug van de taak).
 - Gebruik bij wachten altijd een timeout.
 - Wissel met andere agents uit via bestanden in `.herdr-tmp/` (staat in `.gitignore`), niet door
-  terminaltekst te parsen.
-- Is `HERDR_ENV` niet gezet en vraagt de taak om Herdr: zeg dat de taak in Herdr gestart moet
-  worden, en gebruik de fallback die het command beschrijft (als het die heeft).
+  terminaltekst te parsen. Wacht bij voorkeur tot zo'n bestand er is.
+- Zit je niet in Herdr en vraagt de taak erom: zeg dat de taak in Herdr gestart moet worden, en
+  gebruik de fallback die het command beschrijft (als het die heeft).

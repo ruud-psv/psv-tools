@@ -1,12 +1,21 @@
 ---
-description: Tweede mening van een ander model. Codex reviewt de diff in een Herdr-pane ernaast (alleen lokaal in Herdr).
+description: Tweede mening van een ander model. Codex reviewt de diff in een Herdr-pane ernaast (alleen lokaal in Herdr: desktop-app of terminal).
 ---
 
-Check `HERDR_ENV=1` en lees `.claude/skills/herdr/SKILL.md`. De herdr-commando's hieronder zijn
-voorbeelden; de syntax uit SKILL.md is leidend.
+Bepaal eerst in welke Herdr je zit:
 
-Is `HERDR_ENV` niet `1` (`echo "${HERDR_ENV:-}"`): zeg in één zin dat `/codex-review` alleen
-lokaal in Herdr werkt, en stop. Probeer geen fallback.
+```bash
+if [ -n "${HC_TERMINAL_SOCKET:-}" ]; then echo desktop; elif [ "${HERDR_ENV:-}" = 1 ]; then echo terminal; else echo geen; fi
+```
+
+- `desktop` (Herdr-desktop-app): lees `.claude/skills/hc/SKILL.md` en
+  `.claude/skills/herdr-app/SKILL.md`, en volg de voorbeelden **Desktop**.
+- `terminal` (Herdr in de terminal): lees `.claude/skills/herdr/SKILL.md`, en volg de voorbeelden
+  **Terminal**.
+- `geen`: zeg in één zin dat `/codex-review` alleen lokaal in Herdr werkt, en stop. Probeer geen
+  fallback.
+
+De commando's hieronder zijn voorbeelden; de syntax uit de SKILL.md-bestanden is leidend.
 
 ## 1. Diff bepalen
 
@@ -23,19 +32,41 @@ git status --short
 
 ## 2. Reviewer starten
 
-Split je eigen pane (`--current`) naar rechts zonder focus en start daarin Codex met de naam
-`reviewer`. De nieuwe pane-ID staat in `.result.pane.pane_id`. Bijvoorbeeld:
+Open rechts naast je eigen pane een pane met Codex, zonder de focus te pakken, en geef die de naam
+`reviewer`. Bestaat er al een `reviewer` die jij eerder in deze sessie startte, gebruik die dan
+opnieuw.
+
+**Terminal:** de nieuwe pane-ID staat in `.result.pane.pane_id`.
 
 ```bash
 herdr pane split --current --direction right --cwd "$PWD" --no-focus
 herdr agent start reviewer --kind codex --pane <nieuwe-pane>
 ```
 
-Bestaat er al een agent `reviewer` die jij eerder in deze sessie startte, gebruik die dan opnieuw.
+**Desktop:** `pane.split` opent een nieuwe pane naast de huidige, met `argv` als programma. Onthoud
+de terminal-ID uit het antwoord en geef de terminal een label (bijv. `naam=reviewer`).
+
+```bash
+herdr-app do pane.split --direction right --argv '["codex"]'
+hc label <terminal> naam=reviewer
+```
+
+Wacht tot Codex klaar is voor invoer (bijv. met `hc wait` of `hc read <terminal>`, zie de skill).
+Vraagt Codex eerst om een bevestiging, zoals of je de map vertrouwt: laat de gebruiker die geven.
 
 ## 3. Prompten en wachten
 
-Bijvoorbeeld `herdr agent prompt reviewer "<opdracht>" --wait --timeout 600000`, met als opdracht:
+Stuur de reviewer deze opdracht:
+
+- **Terminal:** `herdr agent prompt reviewer "<opdracht>" --wait --timeout 600000`
+- **Desktop:** `hc send <terminal> "<opdracht>"` (zorg dat de opdracht ook verstuurd wordt, zie de
+  skill). Wacht daarna tot het bestand klaar is, maximaal 10 minuten (draai dit met een
+  Bash-timeout van 600000 ms):
+  ```bash
+  for i in $(seq 1 115); do grep -q '^KLAAR' .herdr-tmp/codex-review.md 2>/dev/null && break; sleep 5; done
+  ```
+
+De opdracht:
 
 > Je bent reviewer. Lees AGENTS.md en de diff in .herdr-tmp/review.diff (en de bestanden die
 > erin genoemd worden). Review op bugs, security, edge cases en consistentie met AGENTS.md
@@ -57,5 +88,5 @@ bevindingen je moet verwerken. Wijzig niets voordat de gebruiker heeft geantwoor
 
 ## 5. Afsluiten
 
-Laat de reviewer-pane open, zodat de gebruiker kan meelezen. Zeg dat de gebruiker hem met
-`ctrl+b x` kan sluiten.
+Laat de reviewer-pane open, zodat de gebruiker kan meelezen. Zeg dat de gebruiker hem zelf kan
+sluiten: in de terminalversie met `ctrl+b x`, in de desktop-app via de pane zelf.
