@@ -135,8 +135,12 @@ onder de herkomst):
 - **Exploitatie** komt uit de naam, volgens de naamgeving
   "[DATUM] [EXPLOITATIE] - [ONDERWERP] - [DMID]". Automatische mails (trigger,
   bevestiging) zonder die naam staan onder "Automatische mails", de rest onder
-  "Overig". Namen, type en verzendmoment komen uit `/mailings/filter/scheduletime`
-  (vanaf twee maanden voor het seizoen) en `/mailings/filter/types`.
+  "Overig". Een streepje na de datum, een maand van één cijfer en een dubbel
+  woord ("PSV PSV Play") worden goed gelezen. Namen, type en verzendmoment komen
+  uit `/mailings/filter/scheduletime` (vanaf twee maanden voor het seizoen) en
+  `/mailings/filter/types`; oudere mails die nog klikken krijgen, per mail uit
+  `/mailings/{id}/name` en `/type` (hooguit 150 per run). Kent Maileon een mail
+  niet meer, dan blijft hij "Mail [ID]" en wordt hij niet opnieuw gevraagd.
 
 **Inlezen** (`/api/fans/mails/inlezen`): los van de telling en met een eigen
 slot (`fans/mails-status.json`). Gaat daar iets mis, dan blijven de doelcijfers

@@ -22,7 +22,8 @@
  */
 
 import { IndexBuilder, dayAt, dayOf, isoToDay } from "../database/index-format";
-import { alleMailings, isTrigger, type MaileonGet } from "../maileon/dm-performance";
+import { alleMailings, isTrigger, metLimiet, type MaileonGet } from "../maileon/dm-performance";
+import { MaileonFout } from "../maileon/rapport";
 import { doelenVoor, DOELEN, type SeizoenDoelen } from "./doelen";
 import type { Klik } from "./maileon";
 import { LEGE_SET, naarBytes, uitBytes, type FanSet } from "./sets";
@@ -183,6 +184,8 @@ export async function mailsRun(opties: {
   maileon: { klikkenOpDag(dag: string): Promise<Klik[]> };
   /** Naam, type en verzendmoment van mails; zonder blijven de namen leeg. */
   mailInfo?: (vanaf: string) => Promise<Map<number, MailInfo>>;
+  /** Naam en type van één mail, voor oudere mails die niet in `mailInfo` staan; `null` als hij niet meer bestaat. */
+  mailNaam?: (id: number) => Promise<MailInfo | null>;
   nu: Date;
   budgetMs: number;
   doelen?: SeizoenDoelen[];
@@ -330,6 +333,18 @@ export async function mailsRun(opties: {
       namenFout = err instanceof Error ? err.message : String(err);
     }
   }
+  // Oudere mails die nog klikken krijgen: per mail. Bestaat hij niet meer, dan niet elke run opnieuw vragen.
+  const nogZonder = stand.index.filter((id) => !stand.mails[String(id)]).slice(0, MAX_NAMEN_PER_RUN);
+  if (nogZonder.length && opties.mailNaam) {
+    const mailNaam = opties.mailNaam;
+    await metLimiet(nogZonder, 4, async (id) => {
+      try {
+        stand.mails[String(id)] = (await mailNaam(id)) ?? ONBEKENDE_MAIL;
+      } catch (err) {
+        namenFout ??= err instanceof Error ? err.message : String(err);
+      }
+    });
+  }
 
   await bewaar();
   const volgende = stand.tot ? plusDagen(stand.tot, 1) : seizoen.start;
@@ -337,6 +352,38 @@ export async function mailsRun(opties: {
 }
 
 /* ---------- Namen uit Maileon ---------- */
+
+/** Zoveel mails per run los opvragen; de rest volgt de volgende run. */
+const MAX_NAMEN_PER_RUN = 150;
+/** Een mail die Maileon niet meer kent: zo staat hij in de stand, zodat hij niet elke run opnieuw gevraagd wordt. */
+const ONBEKENDE_MAIL: MailInfo = { naam: "", type: "", verzonden: null };
+
+/** De tekst uit `<tag>…</tag>`, of het hele antwoord; CDATA en entiteiten eraf. */
+function xmlTekst(xml: string, tag: string): string {
+  const m = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`));
+  const ruw = (m ? m[1] : xml.replace(/^\s*<\?xml[^>]*\?>/, "")).replace(/^\s*<!\[CDATA\[/, "").replace(/\]\]>\s*$/, "").trim();
+  if (ruw.startsWith("<")) return "";
+  return ruw.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+/**
+ * Naam en type van één mail (`/mailings/{id}/name` en `/type`), voor oudere
+ * mails buiten de lijst van `mailInfoUitMaileon`. `null` als Maileon hem niet
+ * meer kent; het type is leeg als dat niet lukt.
+ */
+export async function mailInfoPerId(get: MaileonGet, id: number): Promise<MailInfo | null> {
+  let naam: string;
+  try {
+    naam = xmlTekst(await get(`/mailings/${id}/name`, []), "name");
+  } catch (err) {
+    if (err instanceof MaileonFout && err.status === 404) return null;
+    throw err;
+  }
+  const type = await get(`/mailings/${id}/type`, [])
+    .then((xml) => xmlTekst(xml, "type"))
+    .catch(() => "");
+  return naam ? { naam, type, verzonden: null } : null;
+}
 
 /**
  * Naam, type en verzendmoment van de mails: de campagnes die vanaf `vanaf`
@@ -396,10 +443,17 @@ export interface MailOverzicht {
 export const AUTOMATISCH = "Automatische mails";
 export const OVERIG = "Overig";
 
-/** De exploitatie uit de naam van een mail, volgens de naamgeving van Maileon. */
+/**
+ * De exploitatie uit de naam van een mail, volgens de naamgeving van Maileon:
+ * "[DATUM] [EXPLOITATIE] - [ONDERWERP] - …". Ook met een streepje na de datum
+ * ("2026.08.29 - PSV Kaartverkoop - …"), een maand of dag van één cijfer, en
+ * een streepje met maar aan één kant een spatie ("info- Vlaggenparade"). Een
+ * woord dat twee keer staat ("PSV PSV Play") telt één keer.
+ */
 export function exploitatieVan(naam: string, type: string): string {
-  const m = naam.match(/^\s*\d{4}[.\-/]\d{2}[.\-/]\d{2}\s+(.+?)\s+[-–]\s+/);
-  if (m) return m[1].trim();
+  const m = naam.match(/^\s*\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}\s*(?:[-–—]\s*)?(.+?)(?:\s*[-–—]\s+|\s+[-–—]\s*)/);
+  const exploitatie = m?.[1].replace(/\b(\S+)(\s+\1\b)+/gi, "$1").trim();
+  if (exploitatie) return exploitatie;
   return isTrigger(type) ? AUTOMATISCH : OVERIG;
 }
 
@@ -417,9 +471,9 @@ export function mailOverzicht(stand: MailStand | null, seizoen: string): MailOve
         const type = info?.type ?? "";
         return {
           id: Number(id),
-          naam: info?.naam ?? `Mail ${id}`,
+          naam: info?.naam || `Mail ${id}`,
           soort: isTrigger(type) ? "automatisch" : "campagne",
-          exploitatie: info ? exploitatieVan(info.naam, type) : OVERIG,
+          exploitatie: info?.naam ? exploitatieVan(info.naam, type) : OVERIG,
           verzonden: info?.verzonden ?? null,
           bereik: p.bereik[id] ?? 0,
           eersteKlik: p.eersteKlik[id] ?? 0,

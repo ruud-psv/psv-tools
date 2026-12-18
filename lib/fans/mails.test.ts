@@ -9,6 +9,7 @@ import {
   exploitatieVan,
   grensVoor,
   leesStand,
+  mailInfoPerId,
   mailInfoUitMaileon,
   mailOverzicht,
   mailsRun,
@@ -17,6 +18,7 @@ import {
   voegRecordsSamen,
   type MailInfo,
 } from "./mails";
+import { MaileonFout } from "../maileon/rapport";
 import { fansRun } from "./run";
 import { geheugenOpslag } from "./store";
 
@@ -231,6 +233,14 @@ test("exploitatie uit de naam, en het overzicht voor de pagina", async () => {
   assert.equal(exploitatieVan("2026.05.03 PSV Vrouwen - Kampioenschap - Mail personeel - DMID26-11566", "regular"), "PSV Vrouwen");
   assert.equal(exploitatieVan("Welkom bij MijnPSV", "trigger"), AUTOMATISCH);
   assert.equal(exploitatieVan("Losse test", "regular"), OVERIG);
+  // Uit het echte overzicht: streepje na de datum, maand van één cijfer, streepje zonder spatie ervoor, dubbel woord.
+  assert.equal(exploitatieVan("2026.08.29 - PSV Kaartverkoop - Scenario eerst thuis - SCC Regulier - DMID26-17428", "regular"), "PSV Kaartverkoop");
+  assert.equal(exploitatieVan("2026.8.25 PSV Partner - EuroJackpot - Nieuwe mouwponsor Campagne - DMID26-17633", "regular"), "PSV Partner");
+  assert.equal(exploitatieVan("2026.07.16 FC PSV O16 Laatste info- Vlaggenparade PSV - Villarreal", "regular"), "FC PSV O16 Laatste info");
+  assert.equal(exploitatieVan("2026.01.15 PSV PSV Play - Shopping Cart Abandonment Email", "trigger"), "PSV Play");
+  assert.equal(exploitatieVan("2026.08.05 PSV Vrouwen - Pre-match - PSVSFK - DMID26-14819", "regular"), "PSV Vrouwen");
+  assert.equal(exploitatieVan("2025.06.27 - PSV - Nieuwe Member PSV Plus", "trigger"), "PSV");
+  assert.equal(exploitatieVan("Welkomstcampagne mail 1 - 0-6 jaar niet-lid - zonder SSO", "trigger"), AUTOMATISCH);
 
   const { opslag } = await naEersteNacht();
   const o = mailOverzicht(await leesStand(opslag, "2026-27"), "2026-27");
@@ -269,4 +279,40 @@ test("namen uit Maileon: campagnes vanaf een dag en de automatische mails", asyn
   assert.deepEqual(info.get(1), { naam: "2026.11.01 PSV 1 - Pre-match", type: "regular", verzonden: "2026-11-01 09:00:00" });
   assert.deepEqual(info.get(9), { naam: "Welkom", type: "trigger", verzonden: null });
   assert.ok(vragen.some(([pad, p]) => pad === "/mailings/filter/scheduletime" && p.some(([k, v]) => k === "scheduleTime" && v === "2026-05-01 00:00:00")));
+});
+
+test("namen van oudere mails: per mail, en een mail die niet meer bestaat niet elke run opnieuw", async () => {
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const get = async (pad: string) => {
+    if (pad === "/mailings/3/name") return `${xml}<name><![CDATA[2025.03.01 PSV FANstore - Oud & nieuw]]></name>`;
+    if (pad === "/mailings/3/type") return `${xml}<type>regular</type>`;
+    if (pad === "/mailings/4/name") return `${xml}<name>Welkom</name>`;
+    if (pad === "/mailings/4/type") throw new MaileonFout("Kapot", 500);
+    throw new MaileonFout("Not found", 404);
+  };
+  assert.deepEqual(await mailInfoPerId(get, 3), { naam: "2025.03.01 PSV FANstore - Oud & nieuw", type: "regular", verzonden: null });
+  assert.deepEqual(await mailInfoPerId(get, 4), { naam: "Welkom", type: "", verzonden: null });
+  assert.equal(await mailInfoPerId(get, 5), null);
+
+  // In een run: mail 3 staat niet in de lijst van Maileon en krijgt zijn naam per mail.
+  const opslag = geheugenOpslag();
+  await fansRun({ opslag, maileon: nepMaileon(), mijnpsv: null, nu: new Date("2026-11-02T21:30:00Z"), budgetMs: 60_000, doelen: KORT });
+  const gevraagd: number[] = [];
+  const mailNaam = async (id: number) => {
+    gevraagd.push(id);
+    return id === 3 ? { naam: "2025.03.01 PSV FANstore - Oud", type: "regular", verzonden: null } : null;
+  };
+  const mailInfo = async () => new Map<number, MailInfo>([[1, { naam: "2026.10.30 PSV 1 - Pre-match", type: "regular", verzonden: null }]]);
+  const nu = new Date("2026-11-03T04:40:00Z");
+  await mailsRun({ opslag, maileon: nepMaileon(), mailInfo, mailNaam, nu, budgetMs: 60_000, doelen: KORT });
+  assert.deepEqual(gevraagd.sort(), [2, 3, 4]);
+  const o = mailOverzicht(await leesStand(opslag, "2026-27"), "2026-27");
+  const rijen = new Map(o.perioden[0].mails.map((m) => [m.id, m]));
+  assert.equal(rijen.get(3)?.exploitatie, "PSV FANstore");
+  assert.equal(rijen.get(2)?.naam, "Mail 2");
+
+  // De volgende run vraagt niets meer: mail 2 en 4 bestaan niet, en dat staat in de stand.
+  gevraagd.length = 0;
+  await mailsRun({ opslag, maileon: nepMaileon(), mailInfo, mailNaam, nu, budgetMs: 60_000, doelen: KORT });
+  assert.deepEqual(gevraagd, []);
 });

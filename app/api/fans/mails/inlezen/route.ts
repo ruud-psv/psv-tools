@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { maileonKlikken } from "@/lib/fans/maileon";
-import { mailInfoUitMaileon, mailsRun } from "@/lib/fans/mails";
+import { mailInfoPerId, mailInfoUitMaileon, mailsRun } from "@/lib/fans/mails";
 import { blobOpslag, isBezig, leesStatus, paden, schrijfStatus } from "@/lib/fans/store";
 import { maileonGet } from "@/lib/maileon/dm-performance";
 import { MaileonFout, maileonConfig } from "@/lib/maileon/rapport";
@@ -39,10 +39,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const config = maileonConfig();
+    const get = maileonGet(config.apiKey);
     const verslag = await mailsRun({
       opslag: blobOpslag,
       maileon: maileonKlikken(config),
-      mailInfo: (vanaf) => mailInfoUitMaileon(maileonGet(config.apiKey), vanaf),
+      mailInfo: (vanaf) => mailInfoUitMaileon(get, vanaf),
+      mailNaam: (id) => mailInfoPerId(get, id),
       nu: new Date(),
       budgetMs: BUDGET_MS,
     });
