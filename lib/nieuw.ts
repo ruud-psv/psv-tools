@@ -41,15 +41,6 @@ export const NIEUW_HREF = "/dashboard/nieuw";
 
 export const NIEUW: NieuwItem[] = [
   {
-    id: "2026-12-fans-mails",
-    datum: "2026-12-18",
-    soort: "nieuw-in",
-    titel: "Zien welke mails fans lieten meetellen",
-    tekst:
-      "Bij Active & Engaged Fans zie je nu per mail hoeveel fans erop klikten, en voor hoeveel fans het hun eerste mail van de maand of het seizoen was. Zo zie je welke mails en exploitaties de meeste fans binnenhalen.",
-    href: "/dashboard/fans",
-  },
-  {
     id: "2026-12-paid-ads-ticketing-teams",
     datum: "2026-12-17",
     soort: "nieuw-in",
