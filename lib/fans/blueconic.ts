@@ -84,19 +84,19 @@ export function blueconicConfig(env: Record<string, string | undefined> = proces
 
 type Json = Record<string, unknown>;
 
-function isObject(v: unknown): v is Json {
+export function isObject(v: unknown): v is Json {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** De eerste lijst onder een van deze sleutels, of het antwoord zelf als dat een lijst is. */
-function lijst(body: unknown, sleutels: string[]): unknown[] {
+export function lijst(body: unknown, sleutels: string[]): unknown[] {
   if (Array.isArray(body)) return body;
   if (!isObject(body)) return [];
   for (const k of sleutels) if (Array.isArray(body[k])) return body[k] as unknown[];
   return [];
 }
 
-function tekst(v: unknown): string | null {
+export function tekst(v: unknown): string | null {
   if (typeof v === "string") return v;
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
   return null;

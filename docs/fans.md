@@ -88,6 +88,7 @@ achteraf niet na te rekenen. Daarom:
 | `GET /api/fans` | De cijfers voor de pagina: handmatig plus automatisch, met niveaus, tempo en prognose (met de registraties). Ingelogd, met toegang tot de pagina. |
 | `GET /api/fans/snapshot` | De telling (`lib/fans/run.ts`). De cron met `CRON_SECRET`, of ingelogd via de knop **Nu bijwerken**. Geeft 409 als er al een telling loopt. |
 | `GET /api/fans/blueconic` | Controle van de BlueConic-koppeling, zonder SSO-id's. Ingelogd. |
+| `GET /api/fans/blueconic/verken` | Verkenning voor de verdieping per platform: segmenten, eigenschappen en timeline-events over inloggen, met een steekproef uit het fansegment. Zonder persoonsgegevens. Ingelogd. |
 
 ## De telling
 
@@ -162,6 +163,18 @@ token lukt, het segment met zijn aantal volgens BlueConic, de gekozen
 eigenschappen, en de eerste pagina profielen met hoe lang die duurde. Zonder
 SSO-id's: van elke waarde alleen de lengte, van de logindatum de dag.
 
+**Verkenning per platform**: open `/api/fans/blueconic/verken` (ingelogd,
+`?aantal=` voor een grotere steekproef, standaard 2.000, hooguit 10.000). Die
+zoekt in alle segmenten, eigenschappen en soorten timeline-events naar
+inloggen, SSO, MijnPSV, de app, Play, de FANstore, Playable, platform, kanaal
+en client (`lib/fans/blueconic-verkenning.ts`). Van de gevonden eigenschappen
+toont hij uit een steekproef van het fansegment hoe vol ze zijn. Van datums
+toont hij de verdeling per maand. Waarden toont hij alleen als er hooguit 30
+verschillende zijn, en dan alleen die bij minstens 5 profielen voorkomen. Het
+SSO-id en eigenschappen als naam, e-mail of adres vraagt hij niet op. Zo is te
+zien of BlueConic per login het platform bewaart, voordat de telling daarop
+gebouwd wordt.
+
 ## Omgevingsvariabelen
 
 | Variabele | Nodig | Wat |
@@ -220,11 +233,11 @@ Vercel Blob, privé, onder `fans/`:
 | SSO-registraties (voor de prognose) | `lib/fans/registraties.ts` |
 | Datums (Nederlandse tijd) | `lib/fans/tijd.ts` |
 | Maileon-lezer | `lib/fans/maileon.ts` |
-| BlueConic-lezer | `lib/fans/blueconic.ts` |
+| BlueConic-lezer | `lib/fans/blueconic.ts`, verkenning in `lib/fans/blueconic-verkenning.ts` |
 | Hash-sets | `lib/fans/sets.ts` |
 | Telling en opslag | `lib/fans/run.ts`, `lib/fans/store.ts`, `lib/fans/types.ts` |
 | Cijfers en prognose voor de pagina | `lib/fans/bereken.ts`, `lib/fans/venn.ts` |
-| Routes | `app/api/fans/route.ts`, `app/api/fans/snapshot/route.ts`, `app/api/fans/blueconic/route.ts` |
+| Routes | `app/api/fans/route.ts`, `app/api/fans/snapshot/route.ts`, `app/api/fans/blueconic/route.ts`, `app/api/fans/blueconic/verken/route.ts` |
 | Pagina | `app/dashboard/fans/page.tsx`, `components/fans/fans-dashboard.tsx` |
 
 Tests: `npm test` (`lib/fans/*.test.ts`, met nep-antwoorden van Maileon en
