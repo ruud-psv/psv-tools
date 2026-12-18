@@ -50,6 +50,13 @@ const OTHER_JOBS = [
     description: "Telt de unieke fans uit Maileon (klikken) en, zodra gekoppeld, MijnPSV (BlueConic), voor de seizoensdoelen.",
   },
   {
+    id: "fans-mails",
+    name: "Fans per mail",
+    path: "/api/fans/mails/inlezen",
+    schedule: "Elke dag om 04:40 (UTC)",
+    description: "Telt per mail hoeveel fans klikten en voor hoeveel het de eerste klik was, voor Active & Engaged Fans.",
+  },
+  {
     id: "asana-automaat",
     name: "Asana-automaat",
     path: "/api/marnix/asana/automaat",

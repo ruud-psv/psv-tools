@@ -25,6 +25,10 @@
       "schedule": "30 21 * * *"
     },
     {
+      "path": "/api/fans/mails/inlezen",
+      "schedule": "40 4 * * *"
+    },
+    {
       "path": "/api/cron/notify",
       "schedule": "*/10 * * * *"
     },

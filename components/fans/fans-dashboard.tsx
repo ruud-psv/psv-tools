@@ -27,6 +27,7 @@ import { vennVorm } from "@/lib/fans/venn";
 import type { Tone } from "@/lib/paid-ads/derive";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/gebruik/client";
+import { MailsBijdrage } from "./mails-bijdrage";
 
 /* ---------- Opmaak ---------- */
 
@@ -82,6 +83,7 @@ export function FansDashboard() {
   const [fout, setFout] = useState<string | null>(null);
   const [laden, setLaden] = useState(true);
   const [bijwerken, setBijwerken] = useState<{ bezig: boolean; melding: string | null }>({ bezig: false, melding: null });
+  const [mailsVersie, setMailsVersie] = useState(0);
 
   const haal = useCallback(async () => {
     setLaden(true);
@@ -111,6 +113,10 @@ export function FansDashboard() {
       else if (!r.ok) setBijwerken({ bezig: false, melding: body.error ?? `Bijwerken mislukt (${r.status}).` });
       else {
         track("cijfers_bijgewerkt");
+        // Daarna de klikken per mail; die route gaat zelf door tot hij bij is.
+        void fetch("/api/fans/mails/inlezen", { cache: "no-store" })
+          .catch(() => {})
+          .finally(() => setMailsVersie((v) => v + 1));
         setBijwerken({
           bezig: false,
           melding: body.chained ? "Maileon wordt vanaf 1 juli ingelezen. Dat loopt op de achtergrond door; kijk over een kwartier opnieuw." : null,
@@ -176,6 +182,8 @@ export function FansDashboard() {
       </div>
 
       <Herkomst o={o} />
+
+      <MailsBijdrage versie={mailsVersie} />
 
       <Toelichting />
 
@@ -866,6 +874,13 @@ function Toelichting() {
           <b className="text-foreground">Voorzichtige variant</b>: unieke fans groeien steeds langzamer, omdat wie al meetelt niet
           opnieuw telt. Die variant schat hoe snel de groei per dag afneemt en trekt die afname door tot 30 juni. Zonder registraties is
           dit de prognose; neemt de groei niet af, dan is het een rechte lijn.
+        </p>
+        <p>
+          <b className="text-foreground">Welke mails droegen bij</b>: per mail het bereik (hoeveel fans met een SSO-id erop klikten) en
+          de eerste klikken (voor hoeveel fans het hun eerste mail in de maand of het seizoen was). Zo telt elke fan één keer, bij de mail
+          waarmee de fan in die periode voor het eerst meetelde via e-mail. Logins op MijnPSV tellen hier niet mee: BlueConic bewaart alleen
+          de laatste logindatum, dus een login is niet voor of na een klik te zetten. De exploitatie komt uit de naam van de mail. De
+          klikken per mail worden elke nacht ingelezen, tot en met de dag ervoor.
         </p>
         <p>
           <b className="text-foreground">Handmatig en automatisch</b>: juli tot en met oktober komen uit de handmatige updates in Asana.

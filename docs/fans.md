@@ -88,6 +88,8 @@ achteraf niet na te rekenen. Daarom:
 | `GET /api/fans` | De cijfers voor de pagina: handmatig plus automatisch, met niveaus, tempo en prognose (met de registraties). Ingelogd, met toegang tot de pagina. |
 | `GET /api/fans/snapshot` | De telling (`lib/fans/run.ts`). De cron met `CRON_SECRET`, of ingelogd via de knop **Nu bijwerken**. Geeft 409 als er al een telling loopt. |
 | `GET /api/fans/blueconic` | Controle van de BlueConic-koppeling, zonder SSO-id's. Ingelogd. |
+| `GET /api/fans/mails` | Welke mails droegen bij: per mail bereik en eerste klikken, per maand en over het seizoen. Ingelogd, met toegang tot de pagina. |
+| `GET /api/fans/mails/inlezen` | Leest de klikken per mail in (`lib/fans/mails.ts`). De cron met `CRON_SECRET`, of ingelogd (**Nu bijwerken** start hem na de telling). Geeft 409 als hij al loopt. |
 | `GET /api/fans/blueconic/verken` | Verkenning voor de verdieping per platform: segmenten, eigenschappen en timeline-events over inloggen, met een steekproef uit het fansegment. Zonder persoonsgegevens. Ingelogd. |
 
 ## De telling
@@ -117,6 +119,34 @@ Een fout bij BlueConic laat Maileon en de vorige BlueConic-stand staan, en komt
 als laatste fout op de pagina. De volgende lezing begint dan weer bij het begin
 van het segment. Loopt een lezing nog, dan staat op de pagina hoeveel profielen
 er gelezen zijn.
+
+## Welke mails droegen bij
+
+Per mail, per maand en over het seizoen (`lib/fans/mails.ts`, op de pagina
+onder de herkomst):
+
+- **Bereik**: hoeveel fans met een SSO-id op de mail klikten.
+- **Eerste klik**: voor hoeveel fans dit de eerste mail was waarop ze in die
+  maand (of in het seizoen) klikten. Op dezelfde dag telt het vroegste moment;
+  zonder moment de mail met het laagste ID. Zo telt elke fan één keer, en is de
+  som van de eerste klikken het aantal Maileon-fans in die periode.
+- Logins op MijnPSV tellen hier niet mee: BlueConic bewaart alleen de laatste
+  logindatum, dus een login is niet voor of na een klik te zetten.
+- **Exploitatie** komt uit de naam, volgens de naamgeving
+  "[DATUM] [EXPLOITATIE] - [ONDERWERP] - [DMID]". Automatische mails (trigger,
+  bevestiging) zonder die naam staan onder "Automatische mails", de rest onder
+  "Overig". Namen, type en verzendmoment komen uit `/mailings/filter/scheduletime`
+  (vanaf twee maanden voor het seizoen) en `/mailings/filter/types`.
+
+**Inlezen**: elke nacht om 04.40 uur UTC (`/api/fans/mails/inlezen`), los van de
+telling en met een eigen slot (`fans/mails-status.json`). Gaat daar iets mis,
+dan blijven de doelcijfers kloppen. Hij leest dezelfde klikrapporten als de
+telling, nu met het mailing-ID en het moment van elke klik, en alleen dagen
+die af zijn (tot en met gisteren) en die de telling al gelezen heeft: of een
+klik de eerste was, volgt uit de eerste dag per fan in de sets van de telling.
+De eerste keer leest hij het seizoen vanaf 1 juli; past dat niet in één run,
+dan start hij zelf de volgende. Geeft Maileon bij de klikken geen mailing-ID
+mee, dan stopt hij met die melding.
 
 ## BlueConic
 
@@ -203,6 +233,11 @@ Vercel Blob, privé, onder `fans/`:
   staat **geen SSO-id** in. De sets zijn nodig om van dag tot dag te
   ontdubbelen zonder een lijst met SSO-id's te bewaren. Een botsing van twee
   hashes scheelt hooguit één fan in de telling.
+- `<seizoen>/mails/stand.json`: per mail en periode het bereik en de eerste
+  klikken, de namen van de mails, en tot waar ingelezen.
+- `<seizoen>/mails/<seizoen|JJJJ-MM>.bin`: wie op welke mail klikte, als één
+  record per fan en mail: de 48-bits hash van het SSO-id met in de onderste 16
+  bits de plek van de mail in `stand.json`. Geen SSO-id.
 
 ## Bekende beperkingen
 
@@ -237,7 +272,8 @@ Vercel Blob, privé, onder `fans/`:
 | Hash-sets | `lib/fans/sets.ts` |
 | Telling en opslag | `lib/fans/run.ts`, `lib/fans/store.ts`, `lib/fans/types.ts` |
 | Cijfers en prognose voor de pagina | `lib/fans/bereken.ts`, `lib/fans/venn.ts` |
-| Routes | `app/api/fans/route.ts`, `app/api/fans/snapshot/route.ts`, `app/api/fans/blueconic/route.ts`, `app/api/fans/blueconic/verken/route.ts` |
+| Welke mails droegen bij | `lib/fans/mails.ts`, `components/fans/mails-bijdrage.tsx` |
+| Routes | `app/api/fans/route.ts`, `app/api/fans/snapshot/route.ts`, `app/api/fans/mails/route.ts`, `app/api/fans/mails/inlezen/route.ts`, `app/api/fans/blueconic/route.ts`, `app/api/fans/blueconic/verken/route.ts` |
 | Pagina | `app/dashboard/fans/page.tsx`, `components/fans/fans-dashboard.tsx` |
 
 Tests: `npm test` (`lib/fans/*.test.ts`, met nep-antwoorden van Maileon en

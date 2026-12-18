@@ -24,6 +24,10 @@ export const paden = {
   status: `${PREFIX}/status.json`,
   historie: (seizoen: string) => `${PREFIX}/${seizoen}/historie.json`,
   set: (seizoen: string, bron: BronSleutel, sleutel: string) => `${PREFIX}/${seizoen}/sets/${bron}/${sleutel}.bin`,
+  /** De bijdrage per mail (`mails.ts`): een eigen slot, de stand, en per maand en seizoen wie op welke mail klikte. */
+  mailsStatus: `${PREFIX}/mails-status.json`,
+  mailsStand: (seizoen: string) => `${PREFIX}/${seizoen}/mails/stand.json`,
+  mailsSet: (seizoen: string, sleutel: string) => `${PREFIX}/${seizoen}/mails/${sleutel}.bin`,
 };
 
 export async function leesHistorie(opslag: Opslag, seizoen: string): Promise<Historie | null> {
@@ -65,17 +69,17 @@ export function isBezig(status: FansStatus, nu = Date.now()): boolean {
   return Number.isFinite(tot) && tot > nu;
 }
 
-export async function leesStatus(opslag: Opslag): Promise<FansStatus> {
-  const bytes = await opslag.lees(paden.status);
+export async function leesStatus(opslag: Opslag, pad: string = paden.status): Promise<FansStatus> {
+  const bytes = await opslag.lees(pad);
   if (!bytes) return { ...LEGE_STATUS };
   try {
     return { ...LEGE_STATUS, ...(JSON.parse(bytes.toString("utf8")) as Partial<FansStatus>) };
   } catch {
-    console.error(`[fans] ${paden.status} niet te lezen.`);
+    console.error(`[fans] ${pad} niet te lezen.`);
     return { ...LEGE_STATUS };
   }
 }
 
-export async function schrijfStatus(opslag: Opslag, status: FansStatus): Promise<void> {
-  await opslag.schrijf(paden.status, JSON.stringify(status), "application/json");
+export async function schrijfStatus(opslag: Opslag, status: FansStatus, pad: string = paden.status): Promise<void> {
+  await opslag.schrijf(pad, JSON.stringify(status), "application/json");
 }

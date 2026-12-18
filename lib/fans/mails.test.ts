@@ -1,0 +1,235 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DOELEN, type SeizoenDoelen } from "./doelen";
+import type { Klik, MaileonKlikken } from "./maileon";
+import {
+  AUTOMATISCH,
+  OVERIG,
+  eersteKlikken,
+  exploitatieVan,
+  leesStand,
+  mailInfoUitMaileon,
+  mailOverzicht,
+  mailsRun,
+  maakRecords,
+  perPlek,
+  voegRecordsSamen,
+  type MailInfo,
+} from "./mails";
+import { fansRun } from "./run";
+import { geheugenOpslag } from "./store";
+
+// Een kort seizoen, zodat de eerste vulling een handvol dagen is.
+const KORT: SeizoenDoelen[] = [{ ...DOELEN[0], start: "2026-10-30" }];
+
+/** Per dag de klikken: [sso, mailing, moment]. */
+const KLIKKEN: Record<string, [string, number | null, number | null][]> = {
+  "2026-10-30": [
+    ["a", 1, 10],
+    ["b", 1, 20],
+    ["b", 2, 5],
+  ],
+  "2026-10-31": [
+    ["b", 2, 30],
+    ["c", 3, 1],
+    ["c", 2, 2],
+  ],
+  "2026-11-01": [
+    ["c", 3, 7],
+    ["d", 2, 8],
+  ],
+  // Zonder moment: dan de mail met het laagste ID.
+  "2026-11-02": [
+    ["d", 4, 9],
+    ["e", 4, null],
+    ["e", 1, null],
+  ],
+  "2026-11-03": [["f", 4, 3]],
+};
+
+function nepMaileon(gelezen: string[] = [], klikken = KLIKKEN): MaileonKlikken {
+  const opDag = async (dag: string): Promise<Klik[]> => (klikken[dag] ?? []).map(([sso, mailing, moment]) => ({ sso, mailing, moment }));
+  return {
+    async klikkersOpDag(dag) {
+      return (await opDag(dag)).map((k) => k.sso);
+    },
+    async klikkenOpDag(dag) {
+      gelezen.push(dag);
+      return opDag(dag);
+    },
+    endpoint: () => "/reports/clicks/unique",
+  };
+}
+
+/** De telling op 2 november om 22.30 uur, en de mails de nacht erna om 05.40 uur. */
+async function naEersteNacht() {
+  const opslag = geheugenOpslag();
+  await fansRun({ opslag, maileon: nepMaileon(), mijnpsv: null, nu: new Date("2026-11-02T21:30:00Z"), budgetMs: 60_000, doelen: KORT });
+  const gelezen: string[] = [];
+  const verslag = await mailsRun({
+    opslag,
+    maileon: nepMaileon(gelezen),
+    mailInfo: async () =>
+      new Map<number, MailInfo>([
+        [1, { naam: "2026.10.30 PSV 1 - Pre-match Ajax - DMID26-1", type: "regular", verzonden: "2026-10-30 09:00:00" }],
+        [2, { naam: "2026.10.29 FANstore - Uitshirt - DMID26-2", type: "regular", verzonden: "2026-10-29 10:00:00" }],
+        [4, { naam: "Welkom bij MijnPSV", type: "trigger", verzonden: null }],
+      ]),
+    nu: new Date("2026-11-03T04:40:00Z"),
+    budgetMs: 60_000,
+    doelen: KORT,
+  });
+  return { opslag, verslag, gelezen };
+}
+
+test("eerste klik en bereik per mail, per maand en over het seizoen", async () => {
+  const { opslag, verslag, gelezen } = await naEersteNacht();
+  // Tot en met gisteren (2 november), die de telling de avond ervoor al las.
+  assert.deepEqual(gelezen, ["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"]);
+  assert.equal(verslag.tot, "2026-11-02");
+  assert.equal(verslag.klaar, true);
+
+  const stand = (await leesStand(opslag, "2026-27"))!;
+  // Oktober: a op mail 1, b eerst op mail 2 (om 5, voor 1 om 20), c eerst op mail 3.
+  assert.deepEqual(stand.perioden["2026-10"].eersteKlik, { "1": 1, "2": 1, "3": 1 });
+  assert.deepEqual(stand.perioden["2026-10"].bereik, { "1": 2, "2": 2, "3": 1 });
+  // November: c en d zijn nieuw in de maand; e klikte zonder moment op 4 en 1: de laagste.
+  assert.deepEqual(stand.perioden["2026-11"].eersteKlik, { "3": 1, "2": 1, "1": 1 });
+  assert.deepEqual(stand.perioden["2026-11"].bereik, { "3": 1, "2": 1, "4": 2, "1": 1 });
+  // Seizoen: elke fan één keer, bij de eerste mail van het seizoen. c telt in november niet opnieuw.
+  assert.deepEqual(stand.perioden.seizoen.eersteKlik, { "1": 2, "2": 2, "3": 1 });
+  assert.deepEqual(stand.perioden.seizoen.bereik, { "1": 3, "2": 3, "3": 1, "4": 2 });
+
+  // Mail 3 staat niet in de lijst van Maileon: die houdt geen naam.
+  assert.deepEqual(Object.keys(stand.mails).sort(), ["1", "2", "4"]);
+
+  // Geen SSO-id's in de opslag.
+  for (const [pad, bytes] of opslag.inhoud) {
+    if (pad.includes("/mails/")) assert.ok(!/"[a-f]"/.test(bytes.toString("latin1")), `${pad} bevat een SSO-id`);
+  }
+});
+
+test("een volgende run leest alleen nieuwe dagen, en de dag die de telling nog open had telt goed", async () => {
+  const { opslag } = await naEersteNacht();
+
+  // Dezelfde nacht nog een keer: niets nieuws.
+  const nogEens: string[] = [];
+  const v = await mailsRun({ opslag, maileon: nepMaileon(nogEens), nu: new Date("2026-11-03T05:00:00Z"), budgetMs: 60_000, doelen: KORT });
+  assert.deepEqual([nogEens, v.dagen, v.klaar], [[], [], true]);
+
+  // De telling op 3 november, dan de mails de nacht erna: alleen 3 november.
+  await fansRun({ opslag, maileon: nepMaileon(), mijnpsv: null, nu: new Date("2026-11-03T21:30:00Z"), budgetMs: 60_000, doelen: KORT });
+  const gelezen: string[] = [];
+  await mailsRun({ opslag, maileon: nepMaileon(gelezen), nu: new Date("2026-11-04T04:40:00Z"), budgetMs: 60_000, doelen: KORT });
+  assert.deepEqual(gelezen, ["2026-11-03"]);
+  const stand = (await leesStand(opslag, "2026-27"))!;
+  assert.equal(stand.perioden["2026-11"].eersteKlik["4"], 1);
+  assert.equal(stand.perioden["2026-11"].bereik["4"], 3);
+  assert.equal(stand.perioden.seizoen.eersteKlik["4"], 1);
+  const fans = Object.values(stand.perioden.seizoen.eersteKlik).reduce((s, n) => s + n, 0);
+  assert.equal(fans, 6, "de som van de eerste klikken is het aantal fans");
+});
+
+test("niet verder dan de telling: zonder telling niets, en een dag verder dan de telling wacht", async () => {
+  const leeg = geheugenOpslag();
+  const v = await mailsRun({ opslag: leeg, maileon: nepMaileon(), nu: new Date("2026-11-03T04:40:00Z"), budgetMs: 60_000, doelen: KORT });
+  assert.equal(v.dagen.length, 0);
+  assert.match(v.reden ?? "", /nog niet ingelezen/);
+
+  const opslag = geheugenOpslag();
+  // De telling las tot en met 31 oktober (1 november open); een week later wacht de rest.
+  await fansRun({ opslag, maileon: nepMaileon(), mijnpsv: null, nu: new Date("2026-11-01T21:30:00Z"), budgetMs: 60_000, doelen: KORT });
+  const gelezen: string[] = [];
+  await mailsRun({ opslag, maileon: nepMaileon(gelezen), nu: new Date("2026-11-08T04:40:00Z"), budgetMs: 60_000, doelen: KORT });
+  assert.deepEqual(gelezen, ["2026-10-30", "2026-10-31", "2026-11-01"]);
+});
+
+test("op budget stoppen, en klikken zonder mail zijn een fout", async () => {
+  const opslag = geheugenOpslag();
+  await fansRun({ opslag, maileon: nepMaileon(), mijnpsv: null, nu: new Date("2026-11-02T21:30:00Z"), budgetMs: 60_000, doelen: KORT });
+  const v = await mailsRun({ opslag, maileon: nepMaileon(), nu: new Date("2026-11-03T04:40:00Z"), budgetMs: -1, doelen: KORT });
+  assert.deepEqual([v.dagen, v.klaar], [[], false]);
+
+  const zonder = { "2026-10-30": [["a", null, null]] } as typeof KLIKKEN;
+  await assert.rejects(
+    mailsRun({ opslag, maileon: nepMaileon([], zonder), nu: new Date("2026-11-03T04:40:00Z"), budgetMs: 60_000, doelen: KORT }),
+    /geen mail mee/
+  );
+  const stand = await leesStand(opslag, "2026-27");
+  assert.deepEqual([stand?.tot, stand?.index, stand?.perioden], [null, [], {}], "na een fout geen halve stand");
+});
+
+test("de eerste klik van een dag: het vroegste moment, anders het laagste mailing-ID", () => {
+  const k = (sso: string, mailing: number | null, moment: number | null): Klik => ({ sso, mailing, moment });
+  const uit = eersteKlikken([k("a", 5, 30), k("a", 7, 10), k("b", 9, null), k("b", 3, null), k("c", null, 1), k("c", 8, 50)]);
+  assert.deepEqual([...uit].sort(), [
+    ["a", 7],
+    ["b", 3],
+    ["c", 8],
+  ]);
+});
+
+test("records: per fan en mail één keer, samenvoegen ontdubbelt, en per plek tellen", () => {
+  const a = maakRecords([
+    ["x", 0],
+    ["x", 0],
+    ["x", 1],
+    ["y", 1],
+  ]);
+  assert.equal(a.count, 3);
+  const b = maakRecords([
+    ["y", 1],
+    ["z", 2],
+  ]);
+  const samen = voegRecordsSamen(a, b);
+  assert.equal(samen.count, 4);
+  assert.deepEqual([...perPlek(samen)].sort(), [
+    [0, 1],
+    [1, 2],
+    [2, 1],
+  ]);
+});
+
+test("exploitatie uit de naam, en het overzicht voor de pagina", async () => {
+  assert.equal(exploitatieVan("2026.05.03 PSV Vrouwen - Kampioenschap - Mail personeel - DMID26-11566", "regular"), "PSV Vrouwen");
+  assert.equal(exploitatieVan("Welkom bij MijnPSV", "trigger"), AUTOMATISCH);
+  assert.equal(exploitatieVan("Losse test", "regular"), OVERIG);
+
+  const { opslag } = await naEersteNacht();
+  const o = mailOverzicht(await leesStand(opslag, "2026-27"), "2026-27");
+  assert.deepEqual(o.perioden.map((p) => p.sleutel), ["seizoen", "2026-11", "2026-10"]);
+  const seizoen = o.perioden[0];
+  assert.equal(seizoen.fans, 5);
+  // Eerst op eerste klik, dan op bereik.
+  assert.deepEqual(seizoen.mails.map((m) => [m.id, m.eersteKlik, m.bereik]), [
+    [1, 2, 3],
+    [2, 2, 3],
+    [3, 1, 1],
+    [4, 0, 2],
+  ]);
+  assert.deepEqual(seizoen.mails.map((m) => m.naam), ["2026.10.30 PSV 1 - Pre-match Ajax - DMID26-1", "2026.10.29 FANstore - Uitshirt - DMID26-2", "Mail 3", "Welkom bij MijnPSV"]);
+  assert.deepEqual(seizoen.mails.map((m) => m.soort), ["campagne", "campagne", "campagne", "automatisch"]);
+  assert.deepEqual(seizoen.exploitaties, [
+    { naam: "FANstore", mails: 1, eersteKlik: 2 },
+    { naam: "PSV 1", mails: 1, eersteKlik: 2 },
+    { naam: OVERIG, mails: 1, eersteKlik: 1 },
+    { naam: AUTOMATISCH, mails: 1, eersteKlik: 0 },
+  ]);
+  assert.deepEqual(mailOverzicht(null, "2026-27").perioden, []);
+});
+
+test("namen uit Maileon: campagnes vanaf een dag en de automatische mails", async () => {
+  const vragen: [string, [string, string][]][] = [];
+  const mailing = (id: number, naam: string, type: string, tijd = "") =>
+    `<mailing><id>${id}</id><fields><field><name>name</name><value>${naam}</value></field><field><name>type</name><value>${type}</value></field><field><name>state</name><value>done</value></field><field><name>scheduleTime</name><value>${tijd}</value></field></fields></mailing>`;
+  const get = async (pad: string, params: [string, string][]) => {
+    vragen.push([pad, params]);
+    return pad === "/mailings/filter/types"
+      ? `<mailings>${mailing(9, "Welkom", "trigger")}</mailings>`
+      : `<mailings>${mailing(1, "2026.11.01 PSV 1 - Pre-match", "regular", "2026-11-01 09:00:00")}</mailings>`;
+  };
+  const info = await mailInfoUitMaileon(get, "2026-05-01");
+  assert.deepEqual(info.get(1), { naam: "2026.11.01 PSV 1 - Pre-match", type: "regular", verzonden: "2026-11-01 09:00:00" });
+  assert.deepEqual(info.get(9), { naam: "Welkom", type: "trigger", verzonden: null });
+  assert.ok(vragen.some(([pad, p]) => pad === "/mailings/filter/scheduletime" && p.some(([k, v]) => k === "scheduleTime" && v === "2026-05-01 00:00:00")));
+});
