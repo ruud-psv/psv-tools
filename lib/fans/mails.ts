@@ -26,6 +26,7 @@ import { alleMailings, isTrigger, metLimiet, type MaileonGet } from "../maileon/
 import { MaileonFout } from "../maileon/rapport";
 import { doelenVoor, DOELEN, type SeizoenDoelen } from "./doelen";
 import type { Klik } from "./maileon";
+import type { MailCijfers } from "./mails-cijfers";
 import { LEGE_SET, naarBytes, uitBytes, type FanSet } from "./sets";
 import { leesHistorie, leesSet, paden, type Opslag } from "./store";
 import { amsterdamDag, maandVan, plusDagen } from "./tijd";
@@ -415,11 +416,19 @@ export interface MailRij {
   id: number;
   naam: string;
   soort: MailSoort;
+  /** Het type uit Maileon: `regular`, `trigger`, `doi`, …; leeg als onbekend. */
+  type: string;
   /** Uit de naam: "[DATUM] [EXPLOITATIE] - [ONDERWERP] - [DMID]". */
   exploitatie: string;
   verzonden: string | null;
   bereik: number;
   eersteKlik: number;
+  /** Uit Maileon, over alle ontvangers: bij campagnes het totaal, bij automatische mails de periode. `null` als nog niet bekend. */
+  ontvangers: number | null;
+  /** Unieke klikken gedeeld door ontvangers, in procenten. */
+  klikPct: number | null;
+  /** Eerste klikken per 1.000 ontvangers. */
+  perDuizend: number | null;
 }
 
 export interface MailPeriode {
@@ -428,13 +437,14 @@ export interface MailPeriode {
   /** Fans met een klik in de periode: de som van de eerste klikken. */
   fans: number;
   mails: MailRij[];
-  exploitaties: { naam: string; mails: number; eersteKlik: number }[];
 }
 
 export interface MailOverzicht {
   seizoen: string;
   tot: string | null;
   bijgewerkt: string | null;
+  /** Wanneer ontvangers en klikken uit Maileon zijn bijgewerkt; `null` als nog nooit. */
+  cijfersBijgewerkt: string | null;
   zonderMail: number;
   /** Eerst het seizoen, dan de maanden van nieuw naar oud. */
   perioden: MailPeriode[];
@@ -457,8 +467,8 @@ export function exploitatieVan(naam: string, type: string): string {
   return isTrigger(type) ? AUTOMATISCH : OVERIG;
 }
 
-export function mailOverzicht(stand: MailStand | null, seizoen: string): MailOverzicht {
-  if (!stand) return { seizoen, tot: null, bijgewerkt: null, zonderMail: 0, perioden: [] };
+export function mailOverzicht(stand: MailStand | null, seizoen: string, cijfers: MailCijfers | null = null): MailOverzicht {
+  if (!stand) return { seizoen, tot: null, bijgewerkt: null, cijfersBijgewerkt: null, zonderMail: 0, perioden: [] };
   const sleutels = Object.keys(stand.perioden).filter((s) => s !== SEIZOEN).sort().reverse();
   if (stand.perioden[SEIZOEN]) sleutels.unshift(SEIZOEN);
 
@@ -469,34 +479,36 @@ export function mailOverzicht(stand: MailStand | null, seizoen: string): MailOve
       .map((id): MailRij => {
         const info = stand.mails[id];
         const type = info?.type ?? "";
+        const automatisch = isTrigger(type);
+        const eersteKlik = p.eersteKlik[id] ?? 0;
+        // Campagnes: het totaal van de mail; automatische mails: deze periode.
+        const c = automatisch ? cijfers?.perioden[sleutel]?.mails[id] : cijfers?.campagnes[id];
+        const metOntvangers = c && c.ontvangers > 0 ? c : null;
         return {
           id: Number(id),
           naam: info?.naam || `Mail ${id}`,
-          soort: isTrigger(type) ? "automatisch" : "campagne",
+          soort: automatisch ? "automatisch" : "campagne",
+          type,
           exploitatie: info?.naam ? exploitatieVan(info.naam, type) : OVERIG,
           verzonden: info?.verzonden ?? null,
           bereik: p.bereik[id] ?? 0,
-          eersteKlik: p.eersteKlik[id] ?? 0,
+          eersteKlik,
+          ontvangers: c ? c.ontvangers : null,
+          klikPct: metOntvangers ? (metOntvangers.kliks / metOntvangers.ontvangers) * 100 : null,
+          perDuizend: metOntvangers ? (eersteKlik / metOntvangers.ontvangers) * 1000 : null,
         };
       })
       .sort((a, b) => b.eersteKlik - a.eersteKlik || b.bereik - a.bereik || a.id - b.id);
 
-    // Per exploitatie, ongeacht hoofdletters; de naam zoals hij het eerst voorkomt.
-    const groepen = new Map<string, { naam: string; mails: number; eersteKlik: number }>();
-    for (const m of mails) {
-      const sleutel = m.exploitatie.toLowerCase();
-      const g = groepen.get(sleutel) ?? { naam: m.exploitatie, mails: 0, eersteKlik: 0 };
-      g.mails++;
-      g.eersteKlik += m.eersteKlik;
-      groepen.set(sleutel, g);
-    }
-    return {
-      sleutel,
-      fans: mails.reduce((s, m) => s + m.eersteKlik, 0),
-      mails,
-      exploitaties: [...groepen.values()].sort((a, b) => b.eersteKlik - a.eersteKlik || a.naam.localeCompare(b.naam)),
-    };
+    return { sleutel, fans: mails.reduce((s, m) => s + m.eersteKlik, 0), mails };
   });
 
-  return { seizoen: stand.seizoen, tot: stand.tot, bijgewerkt: stand.bijgewerkt, zonderMail: stand.zonderMail, perioden };
+  return {
+    seizoen: stand.seizoen,
+    tot: stand.tot,
+    bijgewerkt: stand.bijgewerkt,
+    cijfersBijgewerkt: cijfers?.bijgewerkt ?? null,
+    zonderMail: stand.zonderMail,
+    perioden,
+  };
 }

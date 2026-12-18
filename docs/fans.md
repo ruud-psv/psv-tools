@@ -140,7 +140,23 @@ onder de herkomst):
   uit `/mailings/filter/scheduletime` (vanaf twee maanden voor het seizoen) en
   `/mailings/filter/types`; oudere mails die nog klikken krijgen, per mail uit
   `/mailings/{id}/name` en `/type` (hooguit 150 per run). Kent Maileon een mail
-  niet meer, dan blijft hij "Mail [ID]" en wordt hij niet opnieuw gevraagd.
+  niet meer, dan blijft hij "Mail [ID]" en wordt hij niet opnieuw gevraagd. De
+  exploitatie staat onder de naam en telt mee bij het zoeken.
+- **Ontvangers** en **Click %** (`lib/fans/mails-cijfers.ts`) komen uit
+  Maileon en gaan over alle ontvangers, ook zonder SSO-id, zoals bij DM
+  Performance. Bij campagnes het totaal van de mail
+  (`/reports/mailing_summaries`); bij automatische mails de gekozen periode,
+  tot en met de dag tot waar de klikken zijn ingelezen
+  (`/reports/recipients/count` en `/reports/clicks/unique/count`). Een
+  afgesloten maand wordt niet opnieuw gevraagd. Ze worden bijgewerkt aan het
+  eind van een inleesrun die bij is.
+- **Per 1.000**: eerste klikken per 1.000 ontvangers, om een grote nieuwsbrief
+  eerlijk te vergelijken met een kleine, gerichte mail.
+
+De tabel werkt als de Mailings-tabel van DM Performance: tabs voor campagnes
+en triggers & automations, zoeken op naam of exploitatie, elke kolom
+sorteerbaar (campagnes standaard op datum, triggers op eerste klik), en een
+klik op een mail opent erboven de cijfers per maand en **Bekijk e-mail**.
 
 **Inlezen** (`/api/fans/mails/inlezen`): los van de telling en met een eigen
 slot (`fans/mails-status.json`). Gaat daar iets mis, dan blijven de doelcijfers
@@ -244,6 +260,8 @@ Vercel Blob, privé, onder `fans/`:
   hashes scheelt hooguit één fan in de telling.
 - `<seizoen>/mails/stand.json`: per mail en periode het bereik en de eerste
   klikken, de namen van de mails, en tot waar ingelezen.
+- `<seizoen>/mails/cijfers.json`: ontvangers en unieke klikken uit Maileon,
+  per campagne en per automatische mail en periode. Alleen aantallen.
 - `<seizoen>/mails/<seizoen|JJJJ-MM>.bin`: wie op welke mail klikte, als één
   record per fan en mail: de 48-bits hash van het SSO-id met in de onderste 16
   bits de plek van de mail in `stand.json`. Geen SSO-id.
@@ -281,7 +299,7 @@ Vercel Blob, privé, onder `fans/`:
 | Hash-sets | `lib/fans/sets.ts` |
 | Telling en opslag | `lib/fans/run.ts`, `lib/fans/store.ts`, `lib/fans/types.ts` |
 | Cijfers en prognose voor de pagina | `lib/fans/bereken.ts`, `lib/fans/venn.ts` |
-| Welke mails droegen bij | `lib/fans/mails.ts`, `components/fans/mails-bijdrage.tsx` |
+| Welke mails droegen bij | `lib/fans/mails.ts`, `lib/fans/mails-cijfers.ts`, `components/fans/mails-bijdrage.tsx` |
 | Routes | `app/api/fans/route.ts`, `app/api/fans/snapshot/route.ts`, `app/api/fans/mails/route.ts`, `app/api/fans/mails/inlezen/route.ts`, `app/api/fans/blueconic/route.ts`, `app/api/fans/blueconic/verken/route.ts` |
 | Pagina | `app/dashboard/fans/page.tsx`, `components/fans/fans-dashboard.tsx` |
 

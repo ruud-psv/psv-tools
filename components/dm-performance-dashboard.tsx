@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useCallback, useRef, type ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { RateBadge } from "@/components/maileon/rate-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -755,33 +756,6 @@ function SortTh({
         <SortIcon column={column} />
       </span>
     </th>
-  );
-}
-
-function RateBadge({
-  rate,
-  thresholds,
-  inverted = false,
-}: {
-  rate: number;
-  thresholds: [number, number]; // [low, high] — below low=bad, above high=good
-  inverted?: boolean;
-}) {
-  let variant: "destructive" | "warning" | "success" = "success";
-  if (inverted) {
-    // Higher is worse (e.g. bounce rate)
-    if (rate >= thresholds[0]) variant = "destructive";
-    else if (rate >= thresholds[1]) variant = "warning";
-  } else {
-    // Higher is better (e.g. open rate)
-    if (rate < thresholds[0]) variant = "destructive";
-    else if (rate < thresholds[1]) variant = "warning";
-  }
-
-  return (
-    <Badge variant={variant} className="text-xs tabular-nums">
-      {formatPct(rate)}
-    </Badge>
   );
 }
 
